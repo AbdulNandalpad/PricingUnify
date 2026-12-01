@@ -43,6 +43,12 @@ const MAX_PAGES = 20;
 // QUA (2026-12-01): two refused attempts cost ~1 s per quote opening, and the plain read that finally worked took 3.3 s.
 const learnedCustomerRead = new Map();
 
+/** C4C answers some errors as XML (<error><message>…</message></error>) instead of JSON: take just the message text. */
+function xmlMessage(text) {
+  const m = /<message[^>]*>([\s\S]*?)<\/message>/i.exec(String(text || ''));
+  return m ? m[1].trim() : '';
+}
+
 function chunked(list, size) {
   const out = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -74,9 +80,12 @@ function multipartBatch(ops) {
   let body = `--${batch}\r\nContent-Type: multipart/mixed; boundary=${change}\r\n\r\n`;
   ops.forEach((op, i) => {
     body += `--${change}\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\nContent-ID: ${i + 1}\r\n\r\n`;
-    body += `${op.method} ${op.path} HTTP/1.1\r\nContent-Type: application/json\r\nAccept: application/json\r\n`;
+    const hasBody = op.body !== undefined;
+    body += `${op.method} ${op.path} HTTP/1.1\r\n${hasBody ? 'Content-Type: application/json\r\n' : ''}Accept: application/json\r\n`;
     if (op.ifMatch) body += `If-Match: ${op.ifMatch}\r\n`;
-    body += op.body === undefined ? '\r\n' : `\r\n${JSON.stringify(op.body)}\r\n`;
+    // A request without a body (DELETE) still needs the blank line that ends its headers AND the line break before the next
+    // boundary: two blank lines in a row, as in SAP's own $batch examples. One was a malformed batch ("request could not be understood").
+    body += hasBody ? `\r\n${JSON.stringify(op.body)}\r\n` : '\r\n\r\n';
   });
   body += `--${change}--\r\n--${batch}--\r\n`;
   return { boundary: batch, body };
@@ -665,7 +674,7 @@ function createC4cClient({
      *  C4C's own error text when it sends one, or the CSRF hint it signals in a header. */
     function reasonFromText(text) {
       let msg = text;
-      try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
+      try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { msg = xmlMessage(text) || text; }
       msg = String(msg || '').replace(/\s+/g, ' ').trim();
       return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
     }
@@ -1053,7 +1062,7 @@ function createC4cClient({
         if (res.headers && typeof res.headers.get === 'function' && String(res.headers.get('x-csrf-token')).toLowerCase() === 'required') return 'CSRF token not accepted';
         const text = typeof res.text === 'function' ? await res.text() : '';
         let msg = text;
-        try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
+        try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { msg = xmlMessage(text) || text; }
         msg = String(msg || '').replace(/\s+/g, ' ').trim();
         return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
       } catch (e) { return ''; }
@@ -1095,7 +1104,7 @@ function createC4cClient({
         if (bad) {
           if (bad.status === 412) return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', deleted: 0 };
           let why = '';
-          try { why = bad.json && bad.json.error ? String((bad.json.error.message && (bad.json.error.message.value || bad.json.error.message)) || '') : String(bad.text || ''); } catch (e) { why = ''; }
+          try { why = bad.json && bad.json.error ? String((bad.json.error.message && (bad.json.error.message.value || bad.json.error.message)) || '') : (xmlMessage(bad.text) || String(bad.text || '')); } catch (e) { why = ''; }
           why = why.replace(/\s+/g, ' ').trim().slice(0, 200);
           return { status: 'C4C_ERROR', message: `C4C could not delete ${targets.length === 1 ? `item ${idOf(targets[0])}` : `these ${targets.length} items`} (HTTP ${bad.status}${why ? ': ' + why : ''}). Nothing was deleted.`, deleted: 0 };
         }
@@ -1318,4 +1327,4 @@ function createC4cClient({
 
 function resetLearnedReads() { learnedCustomerRead.clear(); }
 
-module.exports = { createC4cClient, DEFAULT_FIELD_MAP, DEFAULT_SERVICE_PATH, resetLearnedReads };
+module.exports = { createC4cClient, DEFAULT_FIELD_MAP, DEFAULT_SERVICE_PATH, resetLearnedReads, multipartBatch };

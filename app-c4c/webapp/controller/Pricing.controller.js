@@ -81,6 +81,14 @@ sap.ui.define([
       var check = function () { that._syncWithC4c(); };
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { check(); } });
       window.addEventListener("focus", check);
+      // Switching to this tab in C4C does not focus the frame and fires no visibility event (C4C hides the pane, it does not leave
+      // the page). What does happen: the frame gets a size again (resize), and the pointer enters it (mouseenter).
+      var lastWidth = window.innerWidth;
+      window.addEventListener("resize", function () {
+        if (lastWidth < 50 && window.innerWidth >= 50) { that._lastSync = 0; check(); } // was hidden (0 wide), shown again
+        lastWidth = window.innerWidth;
+      });
+      document.documentElement.addEventListener("mouseenter", check);
       try {
         // A hidden tab pane (display:none) fires neither of the above in every browser: its frame simply gets a size again.
         var seen = false;
@@ -100,7 +108,7 @@ sap.ui.define([
       if (!objectId || !session.getProperty("/hostContext") || session.getProperty("/sessionExpired")) { return; }
       if (vm.getProperty("/busy") || vm.getProperty("/enriching") || this._syncing) { return; }
       var now = Date.now();
-      if (this._lastSync && now - this._lastSync < 20000) { return; }
+      if (this._lastSync && now - this._lastSync < 8000) { return; }
       this._lastSync = now;
       this._syncing = true;
       this.callRest("/rest/pricing/listC4cItemIds", { body: { payload: { objectType: session.getProperty("/objectType"), objectId: objectId } } })

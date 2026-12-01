@@ -1081,3 +1081,18 @@ test('customer read: a property C4C refuses by name is left out and never asked 
     assert.doesNotMatch(acct()[2], /OOD_Routing_KUT/);
   } finally { console.warn = warn; }
 });
+
+test('$batch wire format: a DELETE has no body and no content type, and ends with the blank line + the line break before the next boundary', () => {
+  const { multipartBatch } = require('../lib/c4c-client');
+  const { boundary, body } = multipartBatch([
+    { method: 'DELETE', path: "SalesQuoteItemCollection('A1')", ifMatch: 'W/"1"' },
+    { method: 'PATCH', path: "SalesQuoteItemCollection('B2')", body: { Quantity: '2' } },
+  ]);
+  const change = /boundary=(changeset_\S+)/.exec(body)[1];
+  assert.ok(boundary.startsWith('batch_'));
+  const del = body.split(`--${change}`)[1];
+  assert.equal(del, '\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\nContent-ID: 1\r\n\r\n'
+    + 'DELETE SalesQuoteItemCollection(\'A1\') HTTP/1.1\r\nAccept: application/json\r\nIf-Match: W/"1"\r\n\r\n\r\n');
+  const patch = body.split(`--${change}`)[2];
+  assert.match(patch, /PATCH SalesQuoteItemCollection\('B2'\) HTTP\/1\.1\r\nContent-Type: application\/json\r\nAccept: application\/json\r\n\r\n\{"Quantity":"2"\}\r\n$/);
+});
