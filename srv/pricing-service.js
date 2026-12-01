@@ -753,7 +753,7 @@ module.exports = (srv) => {
     return res;
   };
 
-  const TIMED = ['fetchC4cObject', 'fetchC4cProductDetails', 'fetchC4cOriginOfData', 'writeBackToC4C'];
+  const TIMED = ['fetchC4cObject', 'fetchC4cProductDetails', 'fetchC4cOriginOfData', 'writeBackToC4C', 'listC4cItemIds', 'deleteC4cItems'];
   srv.before(TIMED, (req) => { req._tssStarted = Date.now(); });
   srv.after(TIMED, (res, req) => reportTiming(req.event, res, req._tssStarted || Date.now()));
 
@@ -963,6 +963,20 @@ module.exports = (srv) => {
       items,
       user: req.user.id, // PricedBy_SDK is always the logged-in user, never caller-supplied
     });
+  });
+
+  // The item numbers C4C holds now (cheap read) — lets the screen drop lines that were deleted in the C4C Products tab.
+  srv.on('listC4cItemIds', async (req) => {
+    const { objectType, objectId } = req.data.payload || {};
+    return currentC4c().listItemIds({ objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE', objectId });
+  });
+
+  // The user removed lines in the app and confirmed that they are deleted in C4C too.
+  srv.on('deleteC4cItems', async (req) => {
+    const { objectType, objectId, itemIds } = req.data.payload || {};
+    if (!Array.isArray(itemIds) || itemIds.length === 0) return req.reject(400, 'payload.itemIds must be a non-empty array.');
+    if (itemIds.length > 200) return req.reject(413, 'At most 200 items per request.');
+    return currentC4c().deleteItems({ objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE', objectId, itemIds });
   });
 
   // Viewer for everyone who is authenticated, unless TSS_VIEWER_FOR_ALL=false (then the PricingViewer role is required).

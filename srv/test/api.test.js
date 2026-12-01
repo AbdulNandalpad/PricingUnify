@@ -962,6 +962,22 @@ test('writeBackToC4C is a Viewer capability; dev (tenant+user defaulted, no pass
   assert.equal(noRole.status, 403);
 });
 
+test('listC4cItemIds / deleteC4cItems: typed outcome without C4C credentials, 400 on an empty id list, no anonymous access', async () => {
+  const post = (action, payload, user = 'alice') => fetch(`${BASE}/rest/pricing/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(user ? { Authorization: basicAuthHeader(user) } : {}) },
+    body: JSON.stringify({ payload }),
+  });
+  const ids = await post('listC4cItemIds', { objectType: 'QUOTE', objectId: 'Q-1' });
+  assert.equal(ids.status, 200);
+  assert.equal((await ids.json()).status, 'C4C_CREDENTIALS_MISSING');
+  const del = await post('deleteC4cItems', { objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['10'] });
+  assert.equal(del.status, 200);
+  assert.equal((await del.json()).status, 'C4C_CREDENTIALS_MISSING'); // typed, never a faked deletion
+  assert.equal((await post('deleteC4cItems', { objectType: 'QUOTE', objectId: 'Q-1', itemIds: [] })).status, 400);
+  assert.equal((await post('deleteC4cItems', { objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['10'] }, null)).status, 401);
+});
+
 // --- C4C facade: the exact contract the ABSL retrivePriceBI / getPricePoints scripts speak ---
 
 test('getCustomerPriceList accepts the raw ABSL payload and answers the calculatedPriceList contract', async () => {

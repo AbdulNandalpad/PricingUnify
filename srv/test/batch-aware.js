@@ -9,7 +9,7 @@ function batchAware(inner) {
     if (!(init && init.method === 'POST' && String(url).endsWith('/$batch'))) return inner(url, init);
     const root = String(url).slice(0, -'/$batch'.length);
     const ops = String(init.body).split(/--changeset_\S+/).filter((c) => /^\s*Content-Type: application\/http/m.test(c)).map((c) => {
-      const line = c.match(/^(POST|PATCH) (\S+) HTTP\/1\.1/m);
+      const line = c.match(/^(POST|PATCH|DELETE) (\S+) HTTP\/1\.1/m);
       const after = c.slice(c.indexOf(line[0]) + line[0].length);
       const json = after.slice(after.search(/\r?\n\r?\n/)).trim();
       const ifMatch = (c.match(/^If-Match: (.*)\r?$/m) || [])[1];

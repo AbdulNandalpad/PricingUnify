@@ -61,6 +61,12 @@ service PricingService {
   @requires: 'authenticated-user'
   action writeBackToC4C(payload: Map) returns Map;
 
+  // The item numbers C4C holds for an object now, and deleting items of it (the user confirmed in the app).
+  @requires: 'authenticated-user'
+  action listC4cItemIds(payload: Map) returns Map;
+  @requires: 'authenticated-user'
+  action deleteC4cItems(payload: Map) returns Map;
+
   // KIT / BOM explosion (generic, every region): the components of one or more kit headers, fetched from the ERP
   // behind each header's Origin of Data through API6 getKitComponents: the common endpoint (api6.kitEndpoint), or that OOD's individual one (api6.kitEndpoints).
   // Components come back with SAP-style item numbers (header 10 -> 11, 12, 13 ...). A typed status per kit

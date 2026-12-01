@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node node_modules/@sap/approuter/approuter.js",
-    "stage": "rm -rf resources && cp -r ../app-c4c/webapp resources"
+    "stage": "rm -rf resources && cp -r ../app-c4c/webapp resources && node scripts/build-preload.js resources"
   },
   "engines": {
     "node": "^22.0.0 || ^24.0.0"

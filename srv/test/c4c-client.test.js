@@ -27,11 +27,12 @@ function fakeC4c({ patchStatus = 204, items } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') {
+    const tokenHeaders = init.headers && init.headers['x-csrf-token'] === 'fetch' ? { 'x-csrf-token': 'csrf-123' } : {};
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) {
       return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123' } });
     }
     if (init.method === 'GET' && url.includes('SalesQuoteCollection') || (init.method === 'GET' && url.includes('OpportunityCollection'))) {
-      return jsonRes({ d: { results: [{ ObjectID: 'HDR-OBJ-1', __metadata: { etag: 'W/"hdr-1"' } }] } });
+      return jsonRes({ d: { results: [{ ObjectID: 'HDR-OBJ-1', __metadata: { etag: 'W/"hdr-1"' } }] } }, { headers: tokenHeaders });
     }
     if (init.method === 'GET' && (url.includes('SalesQuoteItemCollection') || url.includes('OpportunityItemCollection'))) {
       return jsonRes({ d: { results: items || [
@@ -478,7 +479,7 @@ function fakeC4cSessionBound({ patchStatus = 204, patchBody = null } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') {
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) {
       return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123', 'set-cookie': 'sap-usercontext=sap-client=100; path=/; secure; HttpOnly' } });
     }
     if (init.method === 'GET' && url.includes('SalesQuoteCollection')) {
@@ -526,7 +527,7 @@ test('a refused update says WHY (C4C error text or the CSRF hint), not just the 
 
   // and the CSRF case is named when C4C signals it (no cookie jar support -> simulate by a fetch that never sets one)
   const noCookie = async (url, init) => {
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123' } });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123' } });
     if (init.method === 'GET' && url.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'H', __metadata: {} }] } });
     if (init.method === 'GET' && url.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [{ ObjectID: 'I', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: {} }] } });
     return jsonRes({}, { status: 403, headers: { 'x-csrf-token': 'Required' } });
@@ -735,7 +736,7 @@ function fakeC4cCreate({ existing = [], failCreateFor = null } = {}) {
   const fetchImpl = async (url, init) => {
     const u = decodeURIComponent(url);
     calls.push({ url: u, method: init.method, body: init.body ? JSON.parse(init.body) : null });
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
     if (init.method === 'GET' && u.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'HDR', __metadata: { etag: 'h' } }] } });
     if (init.method === 'GET' && u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: existing } });
     if (init.method === 'POST') {
@@ -815,7 +816,7 @@ function countingC4c() {
   const fetchImpl = async (url, init) => {
     const u = decodeURIComponent(url);
     calls.push({ method: init.method, url: u, body: init.body ? JSON.parse(init.body) : null });
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
     if (init.method === 'GET' && u.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'HDR', __metadata: { etag: 'h' } }] } });
     if (init.method === 'GET' && u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [] } });
     if (init.method === 'POST') {
@@ -887,7 +888,7 @@ test('OPPORTUNITY items use the opportunity entity\'s own names (from the Excel-
   const fetchImpl = async (url, init) => {
     const u = decodeURIComponent(url);
     calls.push({ method: init.method, url: u, body: init.body ? JSON.parse(init.body) : null });
-    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch' && /\/$/.test(url)) return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
     if (init.method === 'GET' && u.includes('OpportunityCollection')) return jsonRes({ d: { results: [{ ObjectID: 'OPP-H', __metadata: { etag: 'h' } }] } });
     if (init.method === 'GET' && u.includes('OpportunityItemCollection')) return jsonRes({ d: { results: [] } });
     if (init.method === 'POST') { const id = String(next); next += 10; return jsonRes({ d: { ObjectID: 'N' + id, ID: id } }, { status: 201 }); }
@@ -956,6 +957,7 @@ test('items come back from C4C in item-number order, whatever order C4C answered
 });
 
 test('the customer read is NARROW ($select of the used properties only) and the account row is cached; the two-step load splits items from customer', async () => {
+  require('../lib/c4c-client').resetLearnedReads();
   const urls = [];
   const fetchImpl = async (url) => {
     const u = decodeURIComponent(url);
@@ -991,4 +993,91 @@ test('the customer read is NARROW ($select of the used properties only) and the 
   assert.equal(acct().length, 1, 'served from the cache');
   await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true, fresh: true });
   assert.equal(acct().length, 2, 'fresh bypasses the cache');
+});
+
+// ---- Deleting items / listing item numbers (the Products tab and the app must agree about which items exist) ----
+
+function fakeC4cWithDelete({ deleteStatus = 204, items } = {}) {
+  const base = fakeC4c({ items });
+  const deletes = [];
+  const fetchImpl = async (url, init) => {
+    if (init.method === 'DELETE') {
+      deletes.push({ url, ifMatch: init.headers['If-Match'] });
+      return jsonRes({}, { status: deleteStatus });
+    }
+    return base.fetchImpl(url, init);
+  };
+  return { calls: base.calls, deletes, fetchImpl };
+}
+
+test('listItemIds: only the item numbers, via one narrow read (header, then items with $select)', async () => {
+  const c4c = fakeC4c();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const res = await client.listItemIds({ objectType: 'QUOTE', objectId: 'Q-1' });
+  assert.deepEqual(res, { status: 'OK', objectId: 'Q-1', itemIds: ['10', '20'], timing: res.timing });
+  const itemCall = c4c.calls.find((c) => c.url.includes('SalesQuoteItemCollection'));
+  assert.match(itemCall.url, /\$select=ItemID/);
+});
+
+test('listItemIds: not configured -> typed outcome, nothing called', async () => {
+  const client = createC4cClient({ resolveDestination: () => null, fetchImpl: () => { throw new Error('must not be called'); } });
+  const res = await client.listItemIds({ objectType: 'QUOTE', objectId: 'Q-1' });
+  assert.equal(res.status, 'C4C_NOT_CONFIGURED');
+});
+
+test('deleteItems: ONE $batch of DELETEs, each guarded by its own ETag; an item already gone is reported, not an error', async () => {
+  const c4c = fakeC4cWithDelete();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const res = await client.deleteItems({ objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['20', '30', '20'] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.deleted, 1);
+  assert.deepEqual(res.deletedIds, ['20']);
+  assert.deepEqual(res.alreadyGone, ['30']);
+  assert.equal(c4c.deletes.length, 1);
+  assert.match(c4c.deletes[0].url, /SalesQuoteItemCollection\('ITM-2'\)/);
+  assert.equal(c4c.deletes[0].ifMatch, 'W/"itm-2"');
+});
+
+test('deleteItems: nothing to delete (all already gone) never calls DELETE; a refusal deletes nothing and says why', async () => {
+  const none = fakeC4cWithDelete();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: none.fetchImpl });
+  const res = await client.deleteItems({ objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['99'] });
+  assert.deepEqual([res.status, res.deleted, res.alreadyGone], ['OK', 0, ['99']]);
+  assert.equal(none.deletes.length, 0);
+
+  const refused = fakeC4cWithDelete({ deleteStatus: 403 });
+  const client2 = createC4cClient({ resolveDestination: () => DEST, fetchImpl: refused.fetchImpl });
+  const bad = await client2.deleteItems({ objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['10'] });
+  assert.equal(bad.status, 'C4C_ERROR');
+  assert.match(bad.message, /HTTP 403/);
+  assert.equal(bad.deleted, 0);
+});
+
+test('customer read: a property C4C refuses by name is left out and never asked for again (learned once, not paid for on every opening)', async () => {
+  require('../lib/c4c-client').resetLearnedReads();
+  const urls = [];
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    urls.push(u);
+    if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H1', ID: '1', BuyerPartyID: '9', CurrencyCode: 'EUR' }] } });
+    if (u.includes('CorporateAccountCollection?')) {
+      if (u.includes('OOD_Routing_KUT')) return { ok: false, status: 400, headers: { get: () => null }, text: async () => "{\"error\":{\"message\":{\"value\":\"Property 'OOD_Routing_KUT' not found\"}}}" };
+      return jsonRes({ d: { results: [{ ObjectID: 'A1', ExternalID: '0001', CountryCode: 'DE', CorporateAccountSalesData: { results: [{ PriceGroupCode: 'X0' }] } }] } });
+    }
+    return jsonRes({ d: { results: [] } });
+  };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+    const acct = () => urls.filter((u) => u.includes('CorporateAccountCollection?'));
+    const first = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true });
+    assert.equal(first.customer.customerId, '0001');
+    assert.equal(first.customer.priceGroup, 'X0', 'the expand still worked once the unknown property was dropped');
+    assert.equal(acct().length, 2, 'one refused, one accepted');
+    assert.doesNotMatch(acct()[1], /OOD_Routing_KUT/);
+    const second = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true });
+    assert.equal(second.customer.customerId, '0001');
+    assert.equal(acct().length, 3, 'the next opening asks once, without the refused property');
+    assert.doesNotMatch(acct()[2], /OOD_Routing_KUT/);
+  } finally { console.warn = warn; }
 });

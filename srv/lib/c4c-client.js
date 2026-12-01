@@ -38,6 +38,11 @@ const LOOKUP_PARALLEL = 3;
 const LOOKUP_MAX_PARTS = 500; // = the pricing API's own line cap
 const MAX_PAGES = 20;
 
+// What the tenant accepted for the customer read (which properties, with or without the sales-data expand). The client is built per
+// request, so this lives at module level: a property C4C refuses is dropped ONCE and never asked for (and paid for) again. Measured on
+// QUA (2026-12-01): two refused attempts cost ~1 s per quote opening, and the plain read that finally worked took 3.3 s.
+const learnedCustomerRead = new Map();
+
 function chunked(list, size) {
   const out = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -71,7 +76,7 @@ function multipartBatch(ops) {
     body += `--${change}\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\nContent-ID: ${i + 1}\r\n\r\n`;
     body += `${op.method} ${op.path} HTTP/1.1\r\nContent-Type: application/json\r\nAccept: application/json\r\n`;
     if (op.ifMatch) body += `If-Match: ${op.ifMatch}\r\n`;
-    body += `\r\n${JSON.stringify(op.body)}\r\n`;
+    body += op.body === undefined ? '\r\n' : `\r\n${JSON.stringify(op.body)}\r\n`;
   });
   body += `--${change}--\r\n--${batch}--\r\n`;
   return { boundary: batch, body };
@@ -489,16 +494,28 @@ function createC4cClient({
             // CorporateAccount is a wide entity: asking for the whole row (and the whole sales-data node) took 4.3-4.7 s on QUA.
             // Only the properties used here are requested ($select, and just the price group of the sales data). A tenant that
             // rejects the narrow query gets the older full query, then the plainest one — slower, never broken.
-            const picked = [r.accountKey, 'ObjectID', r.accountExternalId, r.accountOod, r.accountOodRouting, r.accountClass,
-              r.accountSegment, r.accountCountry, r.accountTerritory, r.accountCurrency].filter(Boolean);
-            const attempts = [];
-            if (wantExpand) attempts.push(`${accUrl}&$select=${[...picked, `${r.accountSalesDataNav}/${r.accountPriceGroup}`].join(',')}&$expand=${r.accountSalesDataNav}`);
-            attempts.push(`${accUrl}&$select=${picked.join(',')}`); // narrow, no expand: the price group is then read by its own small call below
-            attempts.push(accUrl);
-            for (const url of attempts) {
-              accRes = await fetchImpl(url, { method: 'GET', headers: base });
-              if (accRes.ok) break;
+            const planKey = `${destination.url}|${r.accountCollection}`;
+            const learned = learnedCustomerRead.get(planKey);
+            const plan = learned
+              ? { picked: [...learned.picked], expand: learned.expand }
+              : { picked: [r.accountKey, 'ObjectID', r.accountExternalId, r.accountOod, r.accountOodRouting, r.accountClass,
+                r.accountSegment, r.accountCountry, r.accountTerritory, r.accountCurrency].filter(Boolean), expand: wantExpand };
+            accRes = { ok: false, status: 0 };
+            for (let attempt = 0; attempt < 6 && !accRes.ok; attempt++) {
+              const sel = [...plan.picked, ...(plan.expand ? [`${r.accountSalesDataNav}/${r.accountPriceGroup}`] : [])];
+              accRes = await fetchImpl(`${accUrl}&$select=${sel.join(',')}${plan.expand ? `&$expand=${r.accountSalesDataNav}` : ''}`, { method: 'GET', headers: base });
+              if (accRes.ok) { learnedCustomerRead.set(planKey, { picked: [...plan.picked], expand: plan.expand }); break; }
+              // C4C names the property it does not know ("Property 'X' not found"): leave exactly that one out and ask again.
+              let text = '';
+              try { text = typeof accRes.text === 'function' ? await accRes.text() : ''; } catch (e) { text = ''; }
+              const named = /Property '([^']+)'/.exec(text);
+              const bad = named && plan.picked.find((pn) => pn === named[1] || named[1].endsWith(`/${pn}`));
+              console.warn(`[c4c] customer read refused (HTTP ${accRes.status}): ${String(text).replace(/\s+/g, ' ').slice(0, 160)}`);
+              if (bad && bad !== r.accountKey && bad !== 'ObjectID') { plan.picked = plan.picked.filter((pn) => pn !== bad); }
+              else if (plan.expand) { plan.expand = false; }
+              else break;
             }
+            if (!accRes.ok) { accRes = await fetchImpl(accUrl, { method: 'GET', headers: base }); } // the plainest read: slower, never broken
             accRows = accRes.ok ? (((await accRes.json()).d || {}).results || []) : [];
             if (cache && accRows.length > 0) cache.set(accKey, accRows[0]);
           }
@@ -664,13 +681,17 @@ function createC4cClient({
     }
 
     try {
-      // 1. CSRF token (C4C OData requires one for modifying calls).
-      const tokenRes = await call('GET', `${root}/`, { headers: { 'x-csrf-token': 'fetch' } });
-      const csrf = tokenRes.headers.get('x-csrf-token') || '';
-
-      // 2. Resolve the header by its visible ID -> internal ObjectID.
+      // 1+2. Resolve the header by its visible ID -> internal ObjectID, and take the CSRF token (C4C OData requires one for modifying
+      //      calls) from the SAME answer: a separate call to the service root cost ~0.5 s and was refused by C4C anyway. Only when
+      //      the answer carries no token is the old separate fetch made.
       const headerRes = await call('GET',
-        `${root}/${collections.header}?$filter=${fields.headerIdField} eq '${odataLit(objectId)}'&$select=ObjectID`);
+        `${root}/${collections.header}?$filter=${fields.headerIdField} eq '${odataLit(objectId)}'&$select=ObjectID`,
+        { headers: { 'x-csrf-token': 'fetch' } });
+      let csrf = (headerRes.headers && typeof headerRes.headers.get === 'function' && headerRes.headers.get('x-csrf-token')) || '';
+      if (!csrf || String(csrf).toLowerCase() === 'required') {
+        const tokenRes = await call('GET', `${root}/`, { headers: { 'x-csrf-token': 'fetch' } });
+        csrf = tokenRes.headers.get('x-csrf-token') || '';
+      }
       if (!headerRes.ok) { return { status: 'C4C_ERROR', message: `C4C header lookup failed (HTTP ${headerRes.status}).` }; }
       const headerBody = await headerRes.json();
       const headerRows = (headerBody.d && headerBody.d.results) || [];
@@ -955,6 +976,137 @@ function createC4cClient({
   }
 
   /**
+   * The item numbers C4C holds for an object RIGHT NOW (one small read: header -> items, ItemID only). The screen compares them with
+   * its own lines when the tab is shown again, so an item deleted in the C4C Products tab disappears from the app too.
+   */
+  async function listItemIds({ objectType, objectId }) {
+    const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
+    const fields = fieldsFor(kind);
+    const gated = await gate(objectId);
+    if (gated.error) return gated.error;
+    const destination = gated.destination;
+    const root = destination.url.replace(/\/$/, '') + servicePath;
+    const base = { ...authHeaders(destination), Accept: 'application/json' };
+    const collections = fields.collections[kind];
+    const itemIdField = (fields.read && fields.read.itemId) || 'ItemID';
+    try {
+      const headerRes = await fetchImpl(`${root}/${collections.header}?$filter=${fields.headerIdField} eq '${odataLit(objectId)}'&$select=ObjectID`, { method: 'GET', headers: base });
+      if (!headerRes.ok) return { status: 'C4C_ERROR', message: `C4C header lookup failed (HTTP ${headerRes.status}).` };
+      const headerRows = ((await headerRes.json()).d || {}).results || [];
+      if (headerRows.length === 0) return { status: 'C4C_ERROR', message: `${kind} "${objectId}" not found in C4C.` };
+      let url = `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerRows[0].ObjectID}'&$select=${itemIdField}`;
+      const ids = [];
+      for (let page = 0; url && page < MAX_PAGES; page++) {
+        const res = await fetchImpl(url, { method: 'GET', headers: base });
+        if (!res.ok) return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${res.status}).` };
+        const body = await res.json();
+        ((body.d && body.d.results) || []).forEach((row) => {
+          const id = String(row[itemIdField] === undefined || row[itemIdField] === null ? '' : row[itemIdField]).trim().replace(/^0+(?=\d)/, '');
+          if (id) ids.push(id);
+        });
+        url = body.d && body.d.__next ? String(body.d.__next) : '';
+      }
+      return { status: 'OK', objectId, itemIds: ids };
+    } catch (err) {
+      return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
+    }
+  }
+
+  /**
+   * Delete items of a quote/opportunity in C4C (the user removed lines in the app and confirmed that they go from C4C too).
+   * One $batch changeset = all of them or none. Runs as the write user (no heavy item logic). An item that is already gone is
+   * simply not there to delete (counted as `alreadyGone`, never an error).
+   */
+  async function deleteItems({ objectType, objectId, itemIds }) {
+    const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
+    const fields = fieldsFor(kind);
+    let destination;
+    const wd = resolveWriteDestination ? await resolveWriteDestination(destinationName) : null;
+    if (wd && wd.url && wd.username && wd.password) {
+      if (!objectId) return { status: 'C4C_ERROR', message: 'objectId is required.' };
+      destination = wd;
+    } else {
+      const gated = await gate(objectId);
+      if (gated.error) return gated.error;
+      destination = gated.destination;
+    }
+    const wanted = [...new Set((itemIds || []).map((v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '')).filter(Boolean))];
+    if (wanted.length === 0) return { status: 'C4C_ERROR', message: 'itemIds must name at least one item.' };
+
+    const root = destination.url.replace(/\/$/, '') + servicePath;
+    const base = { ...authHeaders(destination), Accept: 'application/json' };
+    const collections = fields.collections[kind];
+    const itemIdField = (fields.read && fields.read.itemId) || 'ItemID';
+    const jar = new Map();
+    const call = async (method, url, { headers = {}, raw } = {}) => {
+      const cookie = jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {};
+      const res = await fetchImpl(url, { method, headers: { ...base, ...cookie, ...headers }, body: raw });
+      const h = res && res.headers;
+      if (h) {
+        const raws = typeof h.getSetCookie === 'function' ? h.getSetCookie() : (typeof h.get === 'function' && h.get('set-cookie') ? [h.get('set-cookie')] : []);
+        raws.forEach((c) => { const pair = String(c).split(';')[0]; const eq = pair.indexOf('='); if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()); });
+      }
+      return res;
+    };
+    const reason = async (res) => {
+      try {
+        if (res.headers && typeof res.headers.get === 'function' && String(res.headers.get('x-csrf-token')).toLowerCase() === 'required') return 'CSRF token not accepted';
+        const text = typeof res.text === 'function' ? await res.text() : '';
+        let msg = text;
+        try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
+        msg = String(msg || '').replace(/\s+/g, ' ').trim();
+        return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
+      } catch (e) { return ''; }
+    };
+    try {
+      const headerRes = await call('GET', `${root}/${collections.header}?$filter=${fields.headerIdField} eq '${odataLit(objectId)}'&$select=ObjectID`, { headers: { 'x-csrf-token': 'fetch' } });
+      let csrf = (headerRes.headers && typeof headerRes.headers.get === 'function' && headerRes.headers.get('x-csrf-token')) || '';
+      if (!csrf || String(csrf).toLowerCase() === 'required') {
+        const tokenRes = await call('GET', `${root}/`, { headers: { 'x-csrf-token': 'fetch' } });
+        csrf = tokenRes.headers.get('x-csrf-token') || '';
+      }
+      if (!headerRes.ok) return { status: 'C4C_ERROR', message: `C4C header lookup failed (HTTP ${headerRes.status}).` };
+      const headerRows = ((await headerRes.json()).d || {}).results || [];
+      if (headerRows.length === 0) return { status: 'C4C_ERROR', message: `${kind} "${objectId}" not found in C4C.` };
+      const itemsRes = await call('GET', `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerRows[0].ObjectID}'`);
+      if (!itemsRes.ok) return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${itemsRes.status}).` };
+      const c4cItems = ((await itemsRes.json()).d || {}).results || [];
+      const idOf = (it) => String(it[itemIdField] === undefined || it[itemIdField] === null ? '' : it[itemIdField]).trim().replace(/^0+(?=\d)/, '');
+      const targets = c4cItems.filter((it) => wanted.includes(idOf(it)));
+      const alreadyGone = wanted.filter((id) => !targets.some((it) => idOf(it) === id));
+      if (targets.length === 0) return { status: 'OK', deleted: 0, deletedIds: [], alreadyGone, objectId };
+
+      const ops = targets.map((it) => ({ method: 'DELETE', path: `${collections.item}('${it.ObjectID}')`, ifMatch: (it.__metadata && it.__metadata.etag) || null }));
+      const batch = multipartBatch(ops);
+      const res = await call('POST', `${root}/$batch`, { headers: { 'x-csrf-token': csrf, 'Content-Type': `multipart/mixed; boundary=${batch.boundary}`, Accept: 'multipart/mixed' }, raw: batch.body });
+      if (BATCH_UNSUPPORTED.has(res.status)) {
+        for (const it of targets) {
+          const one = await call('DELETE', `${root}/${collections.item}('${it.ObjectID}')`, { headers: { 'x-csrf-token': csrf, ...((it.__metadata && it.__metadata.etag) ? { 'If-Match': it.__metadata.etag } : {}) } });
+          if (!one.ok && one.status !== 204) {
+            const why = await reason(one);
+            return { status: 'C4C_ERROR', message: `C4C could not delete item ${idOf(it)} (HTTP ${one.status}${why ? ': ' + why : ''}).`, deleted: 0 };
+          }
+        }
+      } else {
+        let text = '';
+        try { text = typeof res.text === 'function' ? await res.text() : ''; } catch (e) { text = ''; }
+        const parts = parseBatchResponse(text);
+        const bad = parts.find((x) => x.status >= 400) || (!res.ok && parts.length === 0 ? { status: res.status, text } : null);
+        if (bad) {
+          if (bad.status === 412) return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', deleted: 0 };
+          let why = '';
+          try { why = bad.json && bad.json.error ? String((bad.json.error.message && (bad.json.error.message.value || bad.json.error.message)) || '') : String(bad.text || ''); } catch (e) { why = ''; }
+          why = why.replace(/\s+/g, ' ').trim().slice(0, 200);
+          return { status: 'C4C_ERROR', message: `C4C could not delete ${targets.length === 1 ? `item ${idOf(targets[0])}` : `these ${targets.length} items`} (HTTP ${bad.status}${why ? ': ' + why : ''}). Nothing was deleted.`, deleted: 0 };
+        }
+      }
+      return { status: 'OK', deleted: targets.length, deletedIds: targets.map(idOf), alreadyGone, objectId, writtenAs: destination.username };
+    } catch (err) {
+      return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
+    }
+  }
+
+  /**
    * Product-master type-ahead for the Add-item dialog: searches C4C materials by the typed
    * prefix. Same typed outcomes as every other C4C call; the caller decides what to do when
    * C4C isn't connected (srv falls back to the local recorded catalog, honestly labeled).
@@ -1154,6 +1306,8 @@ function createC4cClient({
   return {
     writeBack: timed(writeBack),
     fetchObjectItems: timed(fetchObjectItems),
+    listItemIds: timed(listItemIds),
+    deleteItems: timed(deleteItems),
     searchProducts: timed(searchProducts),
     fetchProductDetails: timed(fetchProductDetails),
     fetchOriginOfDataRows: timed(fetchOriginOfDataRows),
@@ -1162,4 +1316,6 @@ function createC4cClient({
   };
 }
 
-module.exports = { createC4cClient, DEFAULT_FIELD_MAP, DEFAULT_SERVICE_PATH };
+function resetLearnedReads() { learnedCustomerRead.clear(); }
+
+module.exports = { createC4cClient, DEFAULT_FIELD_MAP, DEFAULT_SERVICE_PATH, resetLearnedReads };
