@@ -4,7 +4,7 @@ Goal: verify the new build, **record every time**, and report what feels slow or
 what is listed. Use a quote that may be changed freely (e.g. 235063). Never type or paste passwords anywhere.
 
 ## 0. Which build is deployed
-Open the quote's "Pricing APP" tab → **Timings** button. The first line must read `App build: 2026-12-01-template`.
+Open the quote's "Pricing APP" tab → **Timings** button. The first line must read `App build: 2026-12-01-chunked-write`.
 If it does not, stop and report: the old build is still deployed (hard-refresh the tab once, then check again).
 
 ## 1. Upload (template .xlsx)
