@@ -795,6 +795,28 @@ test('a mix: an item that is already in C4C is updated, a new one is created nex
   assert.equal(c4c.calls.find((c) => c.method === 'POST').body.AlternativeToItemID, '10');
 });
 
+test('write-back writes lines WITHOUT a calculation as items only (create and update), no cost/price fields', async () => {
+  const c4c = fakeC4cCreate({ existing: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'A', __metadata: { etag: 'e1' } }] });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', itemId: '10', partNumber: 'A', quantity: 3 },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 5, ood: 'SMA' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.written, 2);
+  assert.equal(res.created, 1);
+  const post = c4c.calls.find((c) => c.method === 'POST' && c.url.endsWith('/SalesQuoteItemCollection'));
+  assert.equal(post.body.ProductInternalID, 'B');
+  assert.equal(post.body.Quantity, '5');
+  assert.equal(post.body.MainPrice, undefined);
+  assert.equal(post.body.CostAmountContent_KUT, undefined);
+  const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
+  assert.equal(patch.body.Quantity, '3');
+  assert.equal(patch.body.MainPrice, undefined);
+});
+
 test('a refused create says why; the group is one unit, so nothing from it is reported as written', async () => {
   const c4c = fakeC4cCreate({ failCreateFor: 'BAD' });
   const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({

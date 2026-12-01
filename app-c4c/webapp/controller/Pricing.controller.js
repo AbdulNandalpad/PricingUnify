@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-01-cowork-fixes";
+  var BUILD = "2026-12-01-write-all";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -510,11 +510,15 @@ sap.ui.define([
     /** Kit headers and components are not written back yet: how C4C stores a priced kit (ZKIT + ZCOM items) is not mapped. */
     _isKitRow: function (row) { return row.itemType === "ZKIT" || !!row.parentItemNo; },
 
-    /** Lines that can be written back: priced, still matching their inputs, and not part of a kit. */
+    /** A line carries calculated values (cost, price, margin, texts) only while it is priced and still matches its inputs. */
+    _isPricedCurrent: function (row) { return !!(row.line && row.line.status === "PRICED" && !row.stale); },
+
+    /** Lines that can be written back: every line with a product that is not part of a kit — calculated or not. A line without a
+     *  (current) calculation is written as an item only (product, quantity, …); calculated lines also carry cost, price and margin. */
     _writableRows: function (only) {
       var that = this;
       return (only || this._vm().getProperty("/items")).filter(function (row) {
-        return row.line && row.line.status === "PRICED" && !row.stale && !that._isKitRow(row);
+        return (row.partNumber || "").trim() && !that._isKitRow(row);
       });
     },
     _updateWritable: function () {
@@ -1177,20 +1181,17 @@ sap.ui.define([
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       var session = this.getSession();
       var objectId = session.getProperty("/objectId") || "";
-      var ticked = this._selectedRows(); // lines ticked = write back just those; nothing ticked = every priced line
+      var ticked = this._selectedRows(); // lines ticked = write back just those; nothing ticked = every line
       var lines = this._writableRows(ticked.length ? ticked : undefined);
       if (lines.length === 0) { return; }
       if (!objectId) { this._message(bundle.getText("writeBackNeedsObject"), "Warning"); return; }
       var allRows = ticked.length ? ticked : this._vm().getProperty("/items");
-      var skipped = allRows.filter(function (r) { return r.line && r.line.status === "PRICED" && r.stale; }).length;
-      this._writeLeftOut = allRows.filter(function (r) { return (r.partNumber || "").trim() && lines.indexOf(r) < 0; })
-        .map(function (r) {
-          var why = r.parentItemNo || r.itemType === "ZKIT" ? "kit line" : (!r.line ? "not calculated" : (r.stale ? "outdated" : "not priced"));
-          return r.itemNo + " " + r.partNumber + " (" + why + ")";
-        });
-      var kitRows = this._vm().getProperty("/items").filter(function (r) { return r.line && that._isKitRow(r); }).length;
+      var withValues = lines.filter(function (r) { return that._isPricedCurrent(r); }).length;
+      this._writeLeftOut = allRows.filter(function (r) { return (r.partNumber || "").trim() && that._isKitRow(r); })
+        .map(function (r) { return r.itemNo + " " + r.partNumber; });
+      var kitRows = this._writeLeftOut.length;
 
-      MessageBox.confirm(bundle.getText(ticked.length ? "writeBackConfirmSel" : "writeBackConfirm", [lines.length, objectId]) + (skipped ? " " + bundle.getText("writeBackSkipped", [skipped]) : "") + (kitRows ? " " + bundle.getText("writeBackKitSkipped") : ""), {
+      MessageBox.confirm(bundle.getText(ticked.length ? "writeBackConfirmSel" : "writeBackConfirm", [lines.length, objectId, withValues, lines.length - withValues]) + (kitRows ? " " + bundle.getText("writeBackKitSkipped") : ""), {
         title: bundle.getText("writeBack"),
         actions: [bundle.getText("writeBack"), MessageBox.Action.CANCEL],
         emphasizedAction: bundle.getText("writeBack"),
@@ -1228,8 +1229,9 @@ sap.ui.define([
     /** One grid row as the write-back item the server expects. Built when its chunk is sent, so it carries the item numbers
      *  adopted from earlier chunks (price-break / alternative links follow C4C's numbers). */
     _writeItemOf: function (row) {
+      var priced = this._isPricedCurrent(row); // not calculated / changed since: the item is written without cost, price and margin
       return {
-        partNumber: row.line.partNumber,
+        partNumber: (row.partNumber || "").trim(),
         itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
         create: !row.fromC4c,                         // built in this app, not an item of the C4C object yet -> C4C gets a NEW item
         lineNo: String(row.itemNo),
@@ -1245,16 +1247,23 @@ sap.ui.define([
         alternativeToLine: row.alternativeToLine,
         quantity: row.quantity,
         additionalCost: row.additionalCost,
-        trace: this._slimTrace(row.line.trace), // the texts are built from the cost candidate, steps and config version only
-        result: row.line.result,
-        cost: row.cost,
-        landedCost: row.landedCost,
-        price: row.price || undefined,
-        marginPct: row.marginPct || undefined,
+        trace: priced ? this._slimTrace(row.line.trace) : undefined, // the texts are built from the cost candidate, steps and config version only
+        result: priced ? row.line.result : undefined,
+        cost: priced ? row.cost : undefined,
+        landedCost: priced ? row.landedCost : undefined,
+        price: priced ? (row.price || undefined) : undefined,
+        marginPct: priced ? (row.marginPct || undefined) : undefined,
         priceUnit: row.priceUnit || undefined,
-        pricingType: row.pricingType,
-        currency: row.line.result ? row.line.result.currency : undefined
+        pricingType: priced ? row.pricingType : undefined,
+        currency: priced && row.line.result ? row.line.result.currency : undefined
       };
+    },
+
+    /** What was last written for a line, ignoring the numbers C4C may renumber: pressing Write Back again skips lines whose signature is unchanged. */
+    _writeSig: function (row) {
+      var it = this._writeItemOf(row);
+      delete it.itemId; delete it.create; delete it.lineNo; delete it.alternativeToLine;
+      return JSON.stringify(it);
     },
 
     /** A line that points at another line of this write (price break / alternative) goes AFTER it: the chunks are separate requests,
@@ -1334,7 +1343,7 @@ sap.ui.define([
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       // Lines this run already wrote and that did not change since (same calculation, not outdated) are not written twice —
       // e.g. pressing Write Back again after a stop continues with the rest.
-      var already = lines.filter(function (r) { return r.writtenLine && r.writtenLine === r.line && !r.stale; });
+      var already = lines.filter(function (r) { return r.writtenSig && r.writtenSig === that._writeSig(r); });
       var todo = this._orderForWrite(lines.filter(function (r) { return already.indexOf(r) < 0; }));
       if (todo.length === 0) { this._message(bundle.getText("writeBackNothingNew", [already.length]), "Information"); return; }
       var chunks = this._chunkForWrite(todo);
@@ -1353,7 +1362,7 @@ sap.ui.define([
         }).then(function (res) {
           if (!res || (res.status && res.status !== "OK")) { that._adoptC4cItemNumbers(res && res.items); return res || { status: "C4C_ERROR", message: "No answer." }; }
           that._adoptC4cItemNumbers(res.items);
-          chunks[i].forEach(function (row) { row.writtenLine = row.line; });
+          chunks[i].forEach(function (row) { row.writtenSig = that._writeSig(row); });
           tally.done += chunks[i].length;
           tally.written += res.written || 0;
           tally.created += res.created || 0;
@@ -1374,8 +1383,10 @@ sap.ui.define([
           var updated = Math.max(0, tally.written - tally.created);
           var done = bundle.getText("writeBackDone", [tally.written]) + " " + bundle.getText("writeBackCounts", [tally.created, updated]);
           if (already.length) { done += " " + bundle.getText("writeBackAlready", [already.length]); }
+          var noValues = todo.filter(function (r) { return !that._isPricedCurrent(r); }).length;
+          if (noValues) { done += " " + bundle.getText("writeBackNoValues", [noValues]); }
           var left = that._writeLeftOut || [];
-          if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.join(", ")]); }
+          if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.slice(0, 3).join(", ") + (left.length > 3 ? " …" : "")]); }
           var refreshHint = " " + bundle.getText("writeBackRefreshHint");
           var warning = tally.warnings.join(" ");
           if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }

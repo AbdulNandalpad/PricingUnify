@@ -844,10 +844,7 @@ function createC4cClient({
       for (const line of items) {
         if (specErrors.length) break;
         if (line.create === true && norm(line.itemId) === '') {
-          const body = buildBody(line);
-          if (Object.keys(body).length === 0) {
-            return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
-          }
+          const body = buildBody(line); // may be empty: a line without a calculation is created as an item only (product, quantity, …)
           plan.push({ line, create: true, body });
           continue;
         }
@@ -876,7 +873,8 @@ function createC4cClient({
           }
         }
         const body = buildBody(line);
-        if (Object.keys(body).length === 0) {
+        const hasQty = fields.create && fields.create.quantity && line.quantity !== undefined && line.quantity !== null && String(line.quantity).trim() !== '';
+        if (Object.keys(body).length === 0 && !hasQty) {
           return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
         }
         plan.push({ line, target: candidates[0], body });
