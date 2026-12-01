@@ -846,6 +846,7 @@ sap.ui.define([
               return {
                 partNumber: row.line.partNumber,
                 itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
+                quantity: row.quantity,
                 cost: row.cost,
                 landedCost: row.landedCost,
                 price: row.price || undefined,
@@ -866,6 +867,8 @@ sap.ui.define([
             that._message(bundle.getText("writeBackConflict"), "Error");
           } else if (res && res.status === "C4C_ERROR") {
             that._message(res.message, "Error");
+          } else if (res && res.warning) {
+            that._message(bundle.getText("writeBackDone", [res.written]) + " " + res.warning, "Warning");
           } else {
             that._message(bundle.getText("writeBackDone", [res.written]), "Success");
           }

@@ -14,12 +14,13 @@
  * comes back as the typed C4C_CONFLICT outcome ("Object changed in C4C, reload") — never a
  * blind overwrite.
  *
- * FIELD/PATH NAMES: the owner's spec says not to invent C4C field names. The three _SDK
- * audit fields above are the spec's own. Everything else (item cost/price field names,
- * service path, collection names, filter fields) is CONFIGURATION with placeholder
- * defaults marked TO-CONFIRM below — correcting them when the owner supplies the real
- * names is a `C4C_FIELD_MAP` / `C4C_SERVICE_PATH` env change, not a code change.
+ * FIELD/PATH NAMES: the item write fields are the REAL names from the tenant's quote-item feed
+ * (see DEFAULT_FIELD_MAP). The three _SDK header audit fields are the owner spec's own and
+ * are NOT yet confirmed on the tenant: a refusal there is a warning, not a failure. Everything
+ * is CONFIGURATION — correcting a name is a Connections-tab / `C4C_FIELD_MAP` change, not code.
  */
+
+const Decimal = require('decimal.js');
 
 /** Value for use INSIDE an OData single-quoted string literal in a URL: the quote is doubled
  *  (otherwise a value could close the literal and rewrite the filter) and the rest URL-encoded. */
@@ -35,13 +36,25 @@ const DEFAULT_FIELD_MAP = {
   pricedBy: 'PricedBy_SDK',
   pricedOn: 'PricedOn_SDK',
 
-  // TO-CONFIRM placeholders (owner to supply the exact C4C item field names; override via
-  // the C4C_FIELD_MAP env variable, JSON-merged over these):
-  cost: 'Cost_SDK',
-  landedCost: 'LandedCost_SDK',
-  price: 'Price_SDK',
-  marginPct: 'MarginPercent_SDK',
-  pricingType: 'PricingType_SDK',
+  // WRITE side of an item — names taken from the REAL quote-item feed of the my352500 tenant
+  // (quote 235616, 2026-12-01); the earlier *_SDK placeholders do not exist there (C4C answered
+  // "Property 'Cost_SDK' not found"). A blank name = that value is not written. Typed amount
+  // fields travel with their currency companion. Overridable on the Connections tab / C4C_FIELD_MAP.
+  //   landedCost -> C4C's CostAmount: the unit cost per price unit (what retrivePriceBI writes from costPlusUnitAmt)
+  //   lineCost   -> ZItemCost: the line's cost total (landed cost x quantity / price unit), computed here
+  //   price      -> ZRecommendPrice_KUT (the recommended selling price per price unit; the standard
+  //                 item price is derived by C4C and is not written directly)
+  //   marginPct  -> ZRecommendMargin_KUT (percent as the grid shows it)
+  // `cost` (the fetched base cost) and `pricingType` have no C4C home -> not written.
+  landedCost: 'CostAmountContent_KUT',
+  landedCostCurrency: 'CostAmountcurrencyCode_KUT',
+  lineCost: 'ZItemCostcontent',
+  lineCostCurrency: 'ZItemCostcurrencyCode',
+  price: 'ZRecommendPrice_KUTContent_KUT',
+  priceCurrency: 'ZRecommendPrice_KUTCurrencyCode_KUT',
+  marginPct: 'ZRecommendMargin_KUT',
+  cost: '',
+  pricingType: '',
 
   // Entity model knobs — CONFIRMED against the real my352500 tenant (quote 235063, 2026-11-24):
   headerIdField: 'ID',
@@ -408,6 +421,39 @@ function createC4cClient({
       const c4cItems = (itemsBody.d && itemsBody.d.results) || [];
       const norm = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '');
 
+      // Builds the PATCH body for one line from the (configurable) field map.
+      function buildBody(line) {
+        const body = {};
+        const has = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+        const put = (name, value) => { if (name && has(value)) body[name] = String(value); };
+        const cur = has(line.currency) ? String(line.currency) : undefined;
+
+        put(fields.cost, line.cost);
+        put(fields.pricingType, line.pricingType);
+        if (has(line.landedCost)) {
+          put(fields.landedCost, line.landedCost);
+          if (fields.landedCost) put(fields.landedCostCurrency, cur);
+          // Line cost total = unit cost per price unit x quantity / price unit. Only when the
+          // caller sent a valid quantity — never a guess.
+          const qty = Number(line.quantity);
+          const unit = has(line.priceUnit) ? Number(line.priceUnit) : 1;
+          if (fields.lineCost && Number.isFinite(qty) && qty > 0 && Number.isFinite(unit) && unit > 0) {
+            const total = new Decimal(String(line.landedCost)).times(String(line.quantity)).div(String(has(line.priceUnit) ? line.priceUnit : 1)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+            body[fields.lineCost] = total.toFixed(2);
+            put(fields.lineCostCurrency, cur);
+          }
+        }
+        // OPPORTUNITY never gets a price or margin — enforced here, not trusted from the caller.
+        if (kind === 'QUOTE') {
+          if (has(line.price)) {
+            put(fields.price, line.price);
+            if (fields.price) put(fields.priceCurrency, cur);
+          }
+          put(fields.marginPct, line.marginPct);
+        }
+        return body;
+      }
+
       // 4a. Resolve every line's C4C item BEFORE the first PATCH — a bad line must not leave
       //     the quote half written. By C4C ItemID when the caller sends one (price-break lines
       //     share a product, so the product alone is ambiguous); by product only when exactly
@@ -430,25 +476,17 @@ function createC4cClient({
             return { status: 'C4C_ERROR', message: `Product "${line.partNumber}" appears on ${candidates.length} items of ${kind} "${objectId}" — send the item number to say which one.`, written: 0 };
           }
         }
-        targets.push({ line, target: candidates[0] });
+        const body = buildBody(line);
+        if (Object.keys(body).length === 0) {
+          return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
+        }
+        targets.push({ line, target: candidates[0], body });
       }
 
       // 4b. PATCH each priced line's item, ETag-guarded.
       const conflicts = [];
       let written = 0;
-      for (const { line, target } of targets) {
-        const body = {
-          [fields.cost]: line.cost !== undefined && line.cost !== '' ? String(line.cost) : undefined,
-          [fields.landedCost]: line.landedCost !== undefined && line.landedCost !== '' ? String(line.landedCost) : undefined,
-          [fields.pricingType]: line.pricingType || undefined,
-        };
-        // OPPORTUNITY never gets a price or margin — enforced here, not trusted from the caller.
-        if (kind === 'QUOTE') {
-          if (line.price !== undefined && line.price !== '') { body[fields.price] = String(line.price); }
-          if (line.marginPct !== undefined && line.marginPct !== '') { body[fields.marginPct] = String(line.marginPct); }
-        }
-        Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
-
+      for (const { line, target, body } of targets) {
         const etag = (target.__metadata && target.__metadata.etag) || null;
         const patchRes = await call('PATCH', `${root}/${collections.item}('${target.ObjectID}')`, {
           headers: { 'x-csrf-token': csrf, ...(etag ? { 'If-Match': etag } : {}) },
@@ -466,24 +504,29 @@ function createC4cClient({
         return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', partNumbers: conflicts };
       }
 
-      // 5. Header audit flags — the three spec-given _SDK fields, on both object types.
-      const auditRes = await call('PATCH', `${root}/${collections.header}('${headerObjectId}')`, {
-        headers: { 'x-csrf-token': csrf, ...(headerEtag ? { 'If-Match': headerEtag } : {}) },
-        body: {
-          [fields.externallyPriced]: true,
-          [fields.pricedBy]: user || 'unknown',
-          [fields.pricedOn]: now().toISOString(),
-        },
-      });
-      if (auditRes.status === 412) {
-        return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', partNumbers: [] };
-      }
-      if (!auditRes.ok && auditRes.status !== 204) {
-        const why = await reasonOf(auditRes);
-        return { status: 'C4C_ERROR', message: `C4C rejected the header audit update (HTTP ${auditRes.status}${why ? ': ' + why : ''}).` };
+      // 5. Header audit flags — the three spec-given fields, on both object types. The item
+      //    values are already in C4C by now, so a refusal here is reported as a WARNING on an
+      //    OK result (never a silent success, never a failure that hides what was written).
+      //    A blank field name switches that audit field off.
+      const audit = {};
+      if (fields.externallyPriced) audit[fields.externallyPriced] = true;
+      if (fields.pricedBy) audit[fields.pricedBy] = user || 'unknown';
+      if (fields.pricedOn) audit[fields.pricedOn] = now().toISOString();
+      let warning;
+      if (Object.keys(audit).length > 0) {
+        const auditRes = await call('PATCH', `${root}/${collections.header}('${headerObjectId}')`, {
+          headers: { 'x-csrf-token': csrf, ...(headerEtag ? { 'If-Match': headerEtag } : {}) },
+          body: audit,
+        });
+        if (auditRes.status === 412) {
+          warning = 'The items were written, but the header audit fields were not (the object changed in C4C meanwhile).';
+        } else if (!auditRes.ok && auditRes.status !== 204) {
+          const why = await reasonOf(auditRes);
+          warning = `The items were written, but C4C rejected the header audit update (HTTP ${auditRes.status}${why ? ': ' + why : ''}).`;
+        }
       }
 
-      return { status: 'OK', written, objectId };
+      return { status: 'OK', written, objectId, ...(warning ? { warning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }

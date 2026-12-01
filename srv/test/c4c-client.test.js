@@ -56,7 +56,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
 
   const res = await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
-    items: [{ partNumber: 'EU-T100', cost: '100.00', landedCost: '130.78', price: '130.78', marginPct: '23.5 %', pricingType: 'COST_PLUS' }],
+    items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', cost: '100.00', landedCost: '130.78', price: '150.00', marginPct: '12.8', pricingType: 'COST_PLUS' }],
   });
   assert.equal(res.status, 'OK');
   assert.equal(res.written, 1);
@@ -65,10 +65,15 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
   assert.ok(itemPatch, 'item ITM-1 was patched');
   assert.equal(itemPatch.headers['If-Match'], 'W/"itm-1"'); // never a blind overwrite
   assert.equal(itemPatch.headers['x-csrf-token'], 'csrf-123');
-  assert.equal(itemPatch.body.Price_SDK, '130.78');
-  assert.equal(itemPatch.body.LandedCost_SDK, '130.78');
-  assert.equal(itemPatch.body.Cost_SDK, '100.00');
-  assert.equal(itemPatch.body.PricingType_SDK, 'COST_PLUS');
+  // the REAL C4C item fields (from the tenant's own quote-item feed), amounts with their currency
+  assert.deepEqual(itemPatch.body, {
+    CostAmountContent_KUT: '130.78', CostAmountcurrencyCode_KUT: 'EUR', // unit cost per 100
+    ZItemCostcontent: '65.39', ZItemCostcurrencyCode: 'EUR',            // 130.78 x 50 / 100
+    ZRecommendPrice_KUTContent_KUT: '150.00', ZRecommendPrice_KUTCurrencyCode_KUT: 'EUR',
+    ZRecommendMargin_KUT: '12.8',
+  });
+  // the old placeholder names are gone: C4C answered "Property 'Cost_SDK' not found"
+  assert.equal(itemPatch.body.Cost_SDK, undefined);
 
   const headerPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes("SalesQuoteCollection('HDR-OBJ-1')"));
   assert.ok(headerPatch, 'header audit flags were written');
@@ -89,9 +94,10 @@ test('OPPORTUNITY write-back NEVER writes a price or margin, whatever the caller
 
   const itemPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityItemCollection'));
   assert.ok(itemPatch);
-  assert.equal(itemPatch.body.Price_SDK, undefined);
-  assert.equal(itemPatch.body.MarginPercent_SDK, undefined);
-  assert.equal(itemPatch.body.LandedCost_SDK, '130.78'); // cost fields still go
+  assert.equal(itemPatch.body.ZRecommendPrice_KUTContent_KUT, undefined);
+  assert.equal(itemPatch.body.ZRecommendPrice_KUTCurrencyCode_KUT, undefined);
+  assert.equal(itemPatch.body.ZRecommendMargin_KUT, undefined);
+  assert.equal(itemPatch.body.CostAmountContent_KUT, '130.78'); // cost fields still go
   const headerPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityCollection('));
   assert.equal(headerPatch.body.ExternallyPriced_SDK, true); // audit flags on both object types
 });
@@ -124,7 +130,7 @@ test('the field map is configuration: an override changes what gets written, not
   const client = createC4cClient({
     resolveDestination: () => DEST,
     fetchImpl: c4c.fetchImpl,
-    fieldMap: { price: 'zNetPrice', landedCost: 'zLandedCost' },
+    fieldMap: { price: 'zNetPrice', landedCost: 'zLandedCost', priceCurrency: '' },
   });
   await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
@@ -133,7 +139,44 @@ test('the field map is configuration: an override changes what gets written, not
   const itemPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
   assert.equal(itemPatch.body.zNetPrice, '130.78');
   assert.equal(itemPatch.body.zLandedCost, '130.78');
-  assert.equal(itemPatch.body.Price_SDK, undefined);
+  assert.equal(itemPatch.body.ZRecommendPrice_KUTContent_KUT, undefined);
+  assert.equal(itemPatch.body.CostAmountContent_KUT, undefined);
+});
+
+test('write-back: header audit refused by C4C is a WARNING on an OK result (items already written), and blank names switch it off', async () => {
+  const refuse = async (url, init) => {
+    if (init.method === 'PATCH' && url.includes('SalesQuoteCollection(')) {
+      return { ...jsonRes({}, { status: 400 }), text: async () => JSON.stringify({ error: { message: { value: "Property 'PricedBy_SDK' not found" } } }) };
+    }
+    return base.fetchImpl(url, init);
+  };
+  const base = fakeC4c();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: refuse });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1' }] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.written, 1);
+  assert.match(res.warning, /items were written, but C4C rejected the header audit update \(HTTP 400: Property 'PricedBy_SDK' not found\)/);
+
+  const off = fakeC4c();
+  const quiet = createC4cClient({ resolveDestination: () => DEST, fetchImpl: off.fetchImpl, fieldMap: { externallyPriced: '', pricedBy: '', pricedOn: '' } });
+  const ok = await quiet.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1' }] });
+  assert.equal(ok.status, 'OK');
+  assert.equal(ok.warning, undefined);
+  assert.equal(off.calls.filter((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteCollection(')).length, 0);
+});
+
+test('write-back: a line with nothing mapped is refused before any PATCH; no quantity -> no line total (never a guess)', async () => {
+  const c4c = fakeC4c();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const none = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', cost: '5', pricingType: 'COST_PLUS' }] });
+  assert.equal(none.status, 'C4C_ERROR');
+  assert.match(none.message, /Nothing to write/);
+  assert.equal(c4c.calls.filter((c) => c.method === 'PATCH').length, 0);
+
+  const noQty = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '2.5', currency: 'USD' }] });
+  assert.equal(noQty.status, 'OK');
+  const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
+  assert.deepEqual(patch.body, { CostAmountContent_KUT: '2.5', CostAmountcurrencyCode_KUT: 'USD' });
 });
 
 // --- READ side: fetchObjectItems (fill the pricing grid from a C4C object) ---
@@ -353,7 +396,7 @@ test('write-back: a line carrying its C4C item number patches THAT item, even wh
   assert.equal(res.status, 'OK');
   assert.equal(res.written, 2);
   const patches = c4c.calls.filter((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
-  assert.deepEqual(patches.map((c) => [c.url.match(/'(ITM-\w)'/)[1], c.body.LandedCost_SDK]), [['ITM-A', '1.00'], ['ITM-B', '2.00']]);
+  assert.deepEqual(patches.map((c) => [c.url.match(/'(ITM-\w)'/)[1], c.body.CostAmountContent_KUT]), [['ITM-A', '1.00'], ['ITM-B', '2.00']]);
 });
 
 test('write-back: a repeated product with no item number is ambiguous -> typed error, and NOTHING is written', async () => {
@@ -422,7 +465,7 @@ test('write-back sends the session cookie from the CSRF request back on every up
   const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
   const res = await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
-    items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1.19', price: '1.50' }],
+    items: [{ partNumber: 'EU-T100', itemId: '10', landedCost: '1.19', price: '1.50' }],
   });
   assert.equal(res.status, 'OK');
   const patches = c4c.calls.filter((c) => c.method === 'PATCH');
@@ -434,12 +477,12 @@ test('write-back sends the session cookie from the CSRF request back on every up
 });
 
 test('a refused update says WHY (C4C error text or the CSRF hint), not just the HTTP status', async () => {
-  const body = JSON.stringify({ error: { code: 'X', message: { lang: 'en', value: 'Property Cost_SDK is invalid in SalesQuoteItem' } } });
+  const body = JSON.stringify({ error: { code: 'X', message: { lang: 'en', value: 'Property Foo_X is invalid in SalesQuoteItem' } } });
   const c4c = fakeC4cSessionBound({ patchStatus: 400, patchBody: body });
   const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
-  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1' }] });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', landedCost: '1' }] });
   assert.equal(res.status, 'C4C_ERROR');
-  assert.match(res.message, /HTTP 400: Property Cost_SDK is invalid/);
+  assert.match(res.message, /HTTP 400: Property Foo_X is invalid/);
 
   // and the CSRF case is named when C4C signals it (no cookie jar support -> simulate by a fetch that never sets one)
   const noCookie = async (url, init) => {
@@ -449,6 +492,6 @@ test('a refused update says WHY (C4C error text or the CSRF hint), not just the 
     return jsonRes({}, { status: 403, headers: { 'x-csrf-token': 'Required' } });
   };
   const client2 = createC4cClient({ resolveDestination: () => DEST, fetchImpl: noCookie });
-  const res2 = await client2.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1' }] });
+  const res2 = await client2.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', landedCost: '1' }] });
   assert.match(res2.message, /HTTP 403: CSRF token not accepted/);
 });
