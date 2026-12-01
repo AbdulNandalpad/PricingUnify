@@ -166,6 +166,20 @@ sap.ui.define([
       } catch (e) { /* measuring must never break the screen */ }
     },
 
+    /** One line in the Timings list for what the USER waits for (press -> result on screen), next to the per-call lines. */
+    _recordStep: function (op, startedAt) {
+      try {
+        var session = this.getSession();
+        var list = session.getProperty("/timings") || [];
+        var d = new Date();
+        list.unshift({
+          when: ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2),
+          op: "▶ " + op, ms: Date.now() - startedAt, server: null, phases: []
+        });
+        session.setProperty("/timings", list.slice(0, 40));
+      } catch (e) { /* measuring must never break the screen */ }
+    },
+
     onAfterRendering: function () {
       if (this._openingRecorded) { return; }
       this._openingRecorded = true;
@@ -619,9 +633,15 @@ sap.ui.define([
       var vm = this._vm();
       var fresh = !!this._freshLookups; // "Reload from C4C" asks C4C again instead of using the server's few-minute cache
       this._freshLookups = false;
+      var t0 = Date.now();
+      var lineCount = vm.getProperty("/items").filter(function (r) { return (r.partNumber || "").trim(); }).length;
+      var that = this;
       vm.enrichStart();
       return Promise.all([this._enrichFromOriginOfData(fresh), this._enrichFromProductDetails(fresh)])
-        .finally(function () { vm.enrichEnd(); });
+        .finally(function () {
+          vm.enrichEnd();
+          if (lineCount > 0) { that._recordStep("Lines ready — supplier / stock type / warehouse / description lookups (" + lineCount + " line" + (lineCount === 1 ? "" : "s") + (fresh ? ", fresh" : "") + ")", t0); }
+        });
     },
 
     /** Supplier ID / external ID / name and the warehouse's stock class from C4C's custom
@@ -907,11 +927,13 @@ sap.ui.define([
     onCalculate: function () {
       var that = this;
       var fillPrices = this.getSession().getProperty("/objectType") !== "OPPORTUNITY";
-      if (!this._customerPending) { this._runPricing(fillPrices); return; }
+      var pressed = Date.now();
+      if (!this._customerPending) { this._runPricing(fillPrices, pressed); return; }
       // The customer (country, price group, class, Origin of Data) is still being read in the background: wait for it, the pricing call needs it.
       var vm = this._vm();
       vm.busyStart();
-      this._customerPending.then(function () { vm.busyEnd(); that._runPricing(fillPrices); }, function () { vm.busyEnd(); that._runPricing(fillPrices); });
+      var go = function () { vm.busyEnd(); that._recordStep("Calculate waited for the customer read to finish", pressed); that._runPricing(fillPrices, Date.now()); };
+      this._customerPending.then(go, go);
     },
 
     /** Display-only order summary (sum of (price||landed cost) x rule-adjusted qty, per
@@ -993,8 +1015,9 @@ sap.ui.define([
       row.cost = any ? String(parseFloat((sum * unit).toPrecision(12))) : "";
     },
 
-    _runPricing: function (fillPrices) {
+    _runPricing: function (fillPrices, pressedAt) {
       var that = this;
+      var t0 = pressedAt || Date.now();
       var session = this.getSession();
       var vm = this._vm();
       var built = this._payloadItems(fillPrices);
@@ -1076,7 +1099,7 @@ sap.ui.define([
           that._message(summary, (priced === (res.items || []).length && !recorded) ? "Success" : "Warning");
         })
         .catch(function (err) { that._message(String(err.message || err), "Error"); })
-        .finally(function () { vm.busyEnd(); });
+        .finally(function () { vm.busyEnd(); that._recordStep("Calculate — press to results on screen (" + built.payloadItems.length + " line" + (built.payloadItems.length === 1 ? "" : "s") + ")", t0); });
     },
 
     /** Write the priced, still-current lines back to the C4C object. Asks first (it changes
@@ -1128,6 +1151,7 @@ sap.ui.define([
 
     _doWriteBack: function (lines, objectId) {
       var that = this;
+      var t0 = Date.now();
       var session = this.getSession();
       var vm = this._vm();
       vm.busyStart();
@@ -1195,7 +1219,7 @@ sap.ui.define([
           if (err && (err.status === 502 || err.status === 503 || err.status === 504)) { that._message(bundle.getText("writeBackTimedOut"), "Warning"); }
           else { that._message(String(err.message || err), "Error"); }
         })
-        .finally(function () { vm.busyEnd(); });
+        .finally(function () { vm.busyEnd(); that._recordStep("Write Back — confirm to result message (" + lines.length + " line" + (lines.length === 1 ? "" : "s") + ")", t0); });
     },
 
     /** Load a quote/opportunity's items straight from C4C (fetchC4cObject) — the
