@@ -20,7 +20,7 @@ Press **Calculate Cost & Price**. Expect Cost, Landed cost, Price and Margin % o
 Record: `▶ Calculate` (seconds) and the `price` / `API6 getPriceList` lines. Note lines that are MISSING and the reason (hover Status).
 
 ## 3. Write Back — create 50 items
-Press **Write Back to C4C**, confirm. Record: `▶ Write Back` (seconds), the `POST $batch` line, and the message
+Press **Write Back to C4C**, confirm. A progress dialog shows the percentage (requests of 10 new items). Record: `▶ Write Back` (seconds), the `POST $batch` line, and the message
 ("N lines written back … created/updated"). Then refresh the quote in C4C and check: 50 items, numbers kept, price-break links,
 cost / price / margin and the description texts present, changed by `_C4C_DEV_ODA`.
 
@@ -33,6 +33,11 @@ Record all three times. Restore the original values afterwards.
 
 ## 5. Update path
 With the 50 items now in C4C: change a margin on all lines, Calculate, Write Back (this UPDATES). Record the seconds.
+
+## 5b. Selective update (new)
+With the 50 items in the grid: tick 2 lines → buttons read "(2 selected)". Type a different Margin % (or Price, or Cost) on one of them,
+press **Calculate** → only the 2 ticked lines recalculate (others untouched). Press **Write Back** → confirm text says "2 selected";
+check in C4C that only those 2 changed. Record both times.
 
 ## 6. Sync with the Products tab
 Delete 2 items in C4C's Products tab, switch back to the Pricing APP tab → they must disappear from the app within a few seconds.

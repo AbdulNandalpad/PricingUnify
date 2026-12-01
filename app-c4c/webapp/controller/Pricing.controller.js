@@ -11,8 +11,11 @@ sap.ui.define([
   "sap/m/Button",
   "sap/m/TextArea",
   "sap/m/MessageToast",
+  "sap/m/ProgressIndicator",
+  "sap/m/Text",
+  "sap/m/VBox",
   "com/tss/pricing/c4c/util/XlsxReader"
-], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem, Dialog, Button, TextArea, MessageToast, XlsxReader) {
+], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem, Dialog, Button, TextArea, MessageToast, ProgressIndicator, Text, VBox, XlsxReader) {
   "use strict";
 
   /**
@@ -22,7 +25,10 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-01-template"; // shown at the top of Timings: tells which build is really deployed
+  var BUILD = "2026-12-01-chunked-write";
+  // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
+  // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
+  var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
   var SPEC_FIELDS = ["easyText", "quotedLeadTime", "productSubCategory", "discountPct", "mtoFlag", "mtsMtcFlag", "expectedAnnualQty", "dimensionUom",
       "length", "insideDia", "outsideDia", "thickness", "width", "nato", "militaryUse", "institutionalApproval", "matCode", "matType",
       "qualityCharCode", "lotSize", "requestedSupplierLevel", "initialSampling", "sampleQuantity", "shoreHardness"];
@@ -43,7 +49,7 @@ sap.ui.define([
           { key: "AGN", text: "AGN - Product" }, { key: "ZCOM", text: "ZCOM - Kit Components" }, { key: "ZKIT", text: "ZKIT - Kit" },
           { key: "ZPRB", text: "ZPRB - Price Break" }, { key: "ZSMP", text: "ZSMP - Sample" }, { key: "ZSRV", text: "ZSRV - Service" }, { key: "ZTOL", text: "ZTOL - Tool" }
         ],
-        selectedCount: 0,
+        selectedCount: 0, selectedWritableCount: 0,
         orderTotal: "",
         message: "",
         messageType: "Information"
@@ -276,6 +282,24 @@ sap.ui.define([
 
     onSelectionChange: function () {
       this._vm().setProperty("/selectedCount", this.byId("itemTable").getSelectedIndices().length);
+      this._updateWritable();
+    },
+
+    /** The rows the user ticked (row objects, resolved through the table's binding so a search filter cannot shift them).
+     *  A ticked kit component stands for its whole kit (a kit is calculated and written as one). Empty = nothing ticked. */
+    _selectedRows: function () {
+      var table = this.byId("itemTable");
+      if (!table) { return []; }
+      var all = this._vm().getProperty("/items");
+      var out = [];
+      table.getSelectedIndices().forEach(function (i) {
+        var ctx = table.getContextByIndex(i);
+        var row = ctx ? ctx.getObject() : null;
+        if (!row) { return; }
+        if (row.parentItemNo) { row = all.find(function (r) { return r.itemNo === row.parentItemNo && r.itemType === "ZKIT"; }) || null; }
+        if (row && out.indexOf(row) < 0) { out.push(row); }
+      });
+      return out;
     },
 
     _addRow: function () {
@@ -476,14 +500,18 @@ sap.ui.define([
     _isKitRow: function (row) { return row.itemType === "ZKIT" || !!row.parentItemNo; },
 
     /** Lines that can be written back: priced, still matching their inputs, and not part of a kit. */
-    _writableRows: function () {
+    _writableRows: function (only) {
       var that = this;
-      return this._vm().getProperty("/items").filter(function (row) {
+      return (only || this._vm().getProperty("/items")).filter(function (row) {
         return row.line && row.line.status === "PRICED" && !row.stale && !that._isKitRow(row);
       });
     },
     _updateWritable: function () {
-      this._vm().setProperty("/writableCount", this._writableRows().length);
+      var vm = this._vm();
+      var selected = this._selectedRows();
+      vm.setProperty("/writableCount", this._writableRows().length);
+      // With lines ticked, Write Back (and Calculate) act on those lines only
+      vm.setProperty("/selectedWritableCount", selected.length ? this._writableRows(selected).length : 0);
     },
 
     /** Item type changed. Choosing ZKIT (a kit header) fetches its components from the ERP behind the
@@ -851,7 +879,7 @@ sap.ui.define([
      *  C4C / API6 calls inside it). Newest first. Meant for finding where the seconds go — nothing here is stored. */
     onShowTimings: function () {
       var list = this.getSession().getProperty("/timings") || [];
-      var build = "App build: " + BUILD + " (import: all upload-template columns, Margin %)\n\n";
+      var build = "App build: " + BUILD + " (chunked write with progress; import: all upload-template columns)\n\n";
       var text = build + (list.length === 0 ? "Nothing measured yet — load a quote, calculate or write back first." : list.map(function (t) {
         var head = t.when + "  " + t.op + "  —  " + (t.ms / 1000).toFixed(1) + " s" + (t.phases ? "" : " in the browser");
         if (t.server) {
@@ -912,7 +940,7 @@ sap.ui.define([
      *  position, never by guessing (blank rows are skipped, order is preserved). A kit header travels with
      *  its components inside it (quantity = quantity in ONE kit; the engine scales by the header quantity);
      *  component rows are never sent on their own, so a kit is never priced twice. */
-    _payloadItems: function () {
+    _payloadItems: function (fillPrices, only) {
       var that = this;
       var rows = this._vm().getProperty("/items");
       var payloadItems = [];
@@ -920,6 +948,7 @@ sap.ui.define([
       var componentRowIndexes = []; // parallel to payloadItems: the component rows of each kit header
       rows.forEach(function (row, i) {
         if (!(row.partNumber || "").trim() || row.parentItemNo) { return; }
+        if (only && only.indexOf(row) < 0) { return; } // selective calculation: only the ticked lines (a kit header takes its components along)
         var item = that._rowToItem(row);
         var compIdx = [];
         if (row.itemType === "ZKIT") {
@@ -954,11 +983,13 @@ sap.ui.define([
       var that = this;
       var fillPrices = this.getSession().getProperty("/objectType") !== "OPPORTUNITY";
       var pressed = Date.now();
-      if (!this._customerPending) { this._runPricing(fillPrices, pressed); return; }
+      var ticked = this._selectedRows();
+      var only = ticked.length ? ticked : undefined; // lines ticked = calculate just those (e.g. after typing a cost, price or margin on one line)
+      if (!this._customerPending) { this._runPricing(fillPrices, pressed, only); return; }
       // The customer (country, price group, class, Origin of Data) is still being read in the background: wait for it, the pricing call needs it.
       var vm = this._vm();
       vm.busyStart();
-      var go = function () { vm.busyEnd(); that._recordStep("Calculate waited for the customer read to finish", pressed); that._runPricing(fillPrices, Date.now()); };
+      var go = function () { vm.busyEnd(); that._recordStep("Calculate waited for the customer read to finish", pressed); that._runPricing(fillPrices, Date.now(), only); };
       this._customerPending.then(go, go);
     },
 
@@ -1041,12 +1072,12 @@ sap.ui.define([
       row.cost = any ? String(parseFloat((sum * unit).toPrecision(12))) : "";
     },
 
-    _runPricing: function (fillPrices, pressedAt) {
+    _runPricing: function (fillPrices, pressedAt, only) {
       var that = this;
       var t0 = pressedAt || Date.now();
       var session = this.getSession();
       var vm = this._vm();
-      var built = this._payloadItems(fillPrices);
+      var built = this._payloadItems(fillPrices, only);
       if (built.payloadItems.length === 0) {
         this._message(this.getView().getModel("i18n").getResourceBundle().getText("noItemsToPrice"), "Warning");
         return;
@@ -1088,7 +1119,7 @@ sap.ui.define([
           });
           vm.setProperty("/items", rows);
           // Re-build the payload so freshly resolved attributes flow into pricing too.
-          var rebuilt = that._payloadItems(fillPrices);
+          var rebuilt = that._payloadItems(fillPrices, only);
           return that.callRest("/rest/pricing/price", { body: { payload: Object.assign({}, payload, { items: rebuilt.payloadItems, includeTiming: true }) } })
             .then(function (res) { return { res: res, rowIndexes: rebuilt.rowIndexes, componentRowIndexes: rebuilt.componentRowIndexes }; });
         })
@@ -1135,10 +1166,11 @@ sap.ui.define([
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       var session = this.getSession();
       var objectId = session.getProperty("/objectId") || "";
-      var lines = this._writableRows();
+      var ticked = this._selectedRows(); // lines ticked = write back just those; nothing ticked = every priced line
+      var lines = this._writableRows(ticked.length ? ticked : undefined);
       if (lines.length === 0) { return; }
       if (!objectId) { this._message(bundle.getText("writeBackNeedsObject"), "Warning"); return; }
-      var allRows = this._vm().getProperty("/items");
+      var allRows = ticked.length ? ticked : this._vm().getProperty("/items");
       var skipped = allRows.filter(function (r) { return r.line && r.line.status === "PRICED" && r.stale; }).length;
       this._writeLeftOut = allRows.filter(function (r) { return (r.partNumber || "").trim() && lines.indexOf(r) < 0; })
         .map(function (r) {
@@ -1147,7 +1179,7 @@ sap.ui.define([
         });
       var kitRows = this._vm().getProperty("/items").filter(function (r) { return r.line && that._isKitRow(r); }).length;
 
-      MessageBox.confirm(bundle.getText("writeBackConfirm", [lines.length, objectId]) + (skipped ? " " + bundle.getText("writeBackSkipped", [skipped]) : "") + (kitRows ? " " + bundle.getText("writeBackKitSkipped") : ""), {
+      MessageBox.confirm(bundle.getText(ticked.length ? "writeBackConfirmSel" : "writeBackConfirm", [lines.length, objectId]) + (skipped ? " " + bundle.getText("writeBackSkipped", [skipped]) : "") + (kitRows ? " " + bundle.getText("writeBackKitSkipped") : ""), {
         title: bundle.getText("writeBack"),
         actions: [bundle.getText("writeBack"), MessageBox.Action.CANCEL],
         emphasizedAction: bundle.getText("writeBack"),
@@ -1182,78 +1214,173 @@ sap.ui.define([
       return { configVersion: trace.configVersion, costCandidate: trace.costCandidate, steps: trace.steps, stockClass: trace.stockClass };
     },
 
+    /** One grid row as the write-back item the server expects. Built when its chunk is sent, so it carries the item numbers
+     *  adopted from earlier chunks (price-break / alternative links follow C4C's numbers). */
+    _writeItemOf: function (row) {
+      return {
+        partNumber: row.line.partNumber,
+        itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
+        create: !row.fromC4c,                         // built in this app, not an item of the C4C object yet -> C4C gets a NEW item
+        lineNo: String(row.itemNo),
+        uom: row.uom,
+        ood: row.ood,
+        warehouse: row.warehouse,
+        picks: row.picks,
+        customerPartNumber: row.customerPartNumber,
+        itemType: row.itemType,
+        tssItemId: row.customItemId || undefined,
+        spec: this._specOf(row),
+        priceBreak: !!row.priceBreak,
+        alternativeToLine: row.alternativeToLine,
+        quantity: row.quantity,
+        additionalCost: row.additionalCost,
+        trace: this._slimTrace(row.line.trace), // the texts are built from the cost candidate, steps and config version only
+        result: row.line.result,
+        cost: row.cost,
+        landedCost: row.landedCost,
+        price: row.price || undefined,
+        marginPct: row.marginPct || undefined,
+        priceUnit: row.priceUnit || undefined,
+        pricingType: row.pricingType,
+        currency: row.line.result ? row.line.result.currency : undefined
+      };
+    },
+
+    /** A line that points at another line of this write (price break / alternative) goes AFTER it: the chunks are separate requests,
+     *  and C4C only accepts the link once the main line exists. Otherwise the grid order is kept. */
+    _orderForWrite: function (rows) {
+      var byNo = {};
+      rows.forEach(function (r) { byNo[String(r.itemNo)] = r; });
+      var out = [], seen = new Set();
+      var place = function (r, depth) {
+        if (seen.has(r)) { return; }
+        seen.add(r);
+        var target = r.alternativeToLine ? byNo[String(r.alternativeToLine)] : null;
+        if (target && target !== r && depth < 100) { place(target, depth + 1); }
+        out.push(r);
+      };
+      rows.forEach(function (r) { place(r, 0); });
+      return out;
+    },
+
+    /** Small requests, each far below the gateway's timeout: a new item costs C4C about 3-4 s, an update about 1-1.5 s, so a chunk
+     *  is ten new items or twenty-five updates (a mix fills a chunk by weight). More lines = more chunks, never a longer request. */
+    _chunkForWrite: function (rows) {
+      var chunks = [], cur = [], weight = 0;
+      rows.forEach(function (r) {
+        cur.push(r);
+        weight += r.fromC4c ? WRITE_UNITS_UPDATE : WRITE_UNITS_CREATE;
+        if (weight >= WRITE_UNITS_PER_REQUEST) { chunks.push(cur); cur = []; weight = 0; }
+      });
+      if (cur.length) { chunks.push(cur); }
+      return chunks;
+    },
+
+    /** Modal progress while lines are written: percentage of lines done, what is being written now, elapsed time and an estimate
+     *  of the rest (from the measured speed so far). Returns { update(done, total, next), close() }. */
+    _openWriteProgress: function (total) {
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var started = Date.now();
+      var state = { done: 0, next: 0 };
+      var bar = new ProgressIndicator({ percentValue: 0, displayValue: bundle.getText("writeProgressLines", [0, total, 0]), showValue: true, state: "Information", width: "100%", displayOnly: true });
+      var now = new Text({ text: "" });
+      var eta = new Text({ text: "" });
+      now.addStyleClass("sapUiTinyMarginTop");
+      eta.addStyleClass("sapUiTinyMarginTop");
+      var mmss = function (ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); };
+      var draw = function () {
+        var pct = total ? Math.round(state.done / total * 100) : 0;
+        bar.setPercentValue(pct);
+        bar.setDisplayValue(bundle.getText("writeProgressLines", [state.done, total, pct]));
+        now.setText(state.next ? bundle.getText("writeProgressNow", [state.done + 1, Math.min(total, state.done + state.next)]) : "");
+        var elapsed = Date.now() - started;
+        eta.setText(state.done > 0 && state.done < total
+          ? bundle.getText("writeProgressEta", [mmss(elapsed), mmss(elapsed / state.done * (total - state.done))])
+          : bundle.getText("writeProgressElapsed", [mmss(elapsed)]));
+      };
+      var dialog = new Dialog({
+        title: bundle.getText("writeProgressTitle"),
+        contentWidth: "30rem",
+        stretchOnPhone: true,
+        escapeHandler: function () { /* not closable while the write runs */ },
+        content: [new VBox({ items: [bar, now, eta] }).addStyleClass("sapUiSmallMargin")]
+      });
+      this.getView().addDependent(dialog);
+      dialog.open();
+      draw();
+      var timer = setInterval(draw, 1000);
+      return {
+        update: function (done, _total, next) { state.done = done; state.next = next; draw(); },
+        close: function () { clearInterval(timer); dialog.attachEventOnce("afterClose", function () { dialog.destroy(); }); dialog.close(); }
+      };
+    },
+
     _doWriteBack: function (lines, objectId) {
       var that = this;
       var t0 = Date.now();
       var session = this.getSession();
       var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      // Lines this run already wrote and that did not change since (same calculation, not outdated) are not written twice —
+      // e.g. pressing Write Back again after a stop continues with the rest.
+      var already = lines.filter(function (r) { return r.writtenLine && r.writtenLine === r.line && !r.stale; });
+      var todo = this._orderForWrite(lines.filter(function (r) { return already.indexOf(r) < 0; }));
+      if (todo.length === 0) { this._message(bundle.getText("writeBackNothingNew", [already.length]), "Information"); return; }
+      var chunks = this._chunkForWrite(todo);
       vm.busyStart();
-      this.callRest("/rest/pricing/writeBackToC4C", {
-        body: {
-          payload: {
-            objectType: session.getProperty("/objectType"),
-            objectId: objectId,
-            items: lines.map(function (row) {
-              return {
-                partNumber: row.line.partNumber,
-                itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
-                create: !row.fromC4c,                         // built in this app, not an item of the C4C object yet -> C4C gets a NEW item
-                lineNo: String(row.itemNo),
-                uom: row.uom,
-                ood: row.ood,
-                warehouse: row.warehouse,
-                picks: row.picks,
-                customerPartNumber: row.customerPartNumber,
-                itemType: row.itemType,
-                tssItemId: row.customItemId || undefined,
-                spec: that._specOf(row),
-                priceBreak: !!row.priceBreak,
-                alternativeToLine: row.alternativeToLine,
-                quantity: row.quantity,
-                additionalCost: row.additionalCost,
-                trace: that._slimTrace(row.line.trace), // the texts are built from the cost candidate, steps and config version only
-                result: row.line.result,
-                cost: row.cost,
-                landedCost: row.landedCost,
-                price: row.price || undefined,
-                marginPct: row.marginPct || undefined,
-                priceUnit: row.priceUnit || undefined,
-                pricingType: row.pricingType,
-                currency: row.line.result ? row.line.result.currency : undefined
-              };
-            })
+      var progress = this._openWriteProgress(todo.length);
+      var tally = { done: 0, written: 0, created: 0, warnings: [] };
+      var objectType = session.getProperty("/objectType");
+
+      // One request per chunk, one after the other (C4C refuses parallel creates on one quote). Returns null when every chunk
+      // went through, else the answer that stopped the run.
+      var step = function (i) {
+        if (i >= chunks.length) { return Promise.resolve(null); }
+        progress.update(tally.done, todo.length, chunks[i].length);
+        return that.callRest("/rest/pricing/writeBackToC4C", {
+          body: { payload: { objectType: objectType, objectId: objectId, items: chunks[i].map(function (row) { return that._writeItemOf(row); }) } }
+        }).then(function (res) {
+          if (!res || (res.status && res.status !== "OK")) { that._adoptC4cItemNumbers(res && res.items); return res || { status: "C4C_ERROR", message: "No answer." }; }
+          that._adoptC4cItemNumbers(res.items);
+          chunks[i].forEach(function (row) { row.writtenLine = row.line; });
+          tally.done += chunks[i].length;
+          tally.written += res.written || 0;
+          tally.created += res.created || 0;
+          if (res.warning) { tally.warnings.push(res.warning); }
+          return step(i + 1);
+        });
+      };
+
+      var partial = function () { return tally.done > 0 ? " " + bundle.getText("writeBackPartial", [tally.done, todo.length]) : ""; };
+      step(0)
+        .then(function (stopped) {
+          if (stopped) {
+            if (stopped.status === "C4C_NOT_CONFIGURED" || stopped.status === "C4C_CREDENTIALS_MISSING") { that._message(stopped.message, "Warning"); }
+            else if (stopped.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial(), "Error"); }
+            else { that._message(stopped.message + partial(), "Error"); }
+            return;
           }
-        }
-      })
-        .then(function (res) {
-          var bundle = that.getView().getModel("i18n").getResourceBundle();
-          if (res && (res.status === "C4C_NOT_CONFIGURED" || res.status === "C4C_CREDENTIALS_MISSING")) {
-            that._message(res.message, "Warning");
-          } else if (res && res.status === "C4C_CONFLICT") {
-            that._message(bundle.getText("writeBackConflict"), "Error");
-          } else if (res && res.status === "C4C_ERROR") {
-            that._adoptC4cItemNumbers(res.items); // lines created before the failure are C4C items now: a retry must update them, not create them again
-            that._message(res.message, "Error");
-          } else {
-            that._adoptC4cItemNumbers(res.items);
-            var created = res.created || 0;
-            var updated = Math.max(0, (res.written || 0) - created);
-            var done = bundle.getText("writeBackDone", [res.written]) + " " + bundle.getText("writeBackCounts", [created, updated]);
-            var left = that._writeLeftOut || [];
-            if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.join(", ")]); }
-            var refreshHint = " " + bundle.getText("writeBackRefreshHint");
-            if ((res && res.warning) || left.length) { that._message(done + (res && res.warning ? " " + res.warning : "") + refreshHint, "Warning"); }
-            else { that._message(done + refreshHint, "Success"); }
-            that._lastSync = Date.now();
-          }
+          var updated = Math.max(0, tally.written - tally.created);
+          var done = bundle.getText("writeBackDone", [tally.written]) + " " + bundle.getText("writeBackCounts", [tally.created, updated]);
+          if (already.length) { done += " " + bundle.getText("writeBackAlready", [already.length]); }
+          var left = that._writeLeftOut || [];
+          if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.join(", ")]); }
+          var refreshHint = " " + bundle.getText("writeBackRefreshHint");
+          var warning = tally.warnings.join(" ");
+          if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }
+          else { that._message(done + refreshHint, "Success"); }
+          that._lastSync = Date.now();
         })
         .catch(function (err) {
-          var bundle = that.getView().getModel("i18n").getResourceBundle();
-          // 502/503/504 = the gateway gave up waiting, but the server may well have finished the write: say so, never imply it failed.
-          if (err && (err.status === 502 || err.status === 503 || err.status === 504)) { that._message(bundle.getText("writeBackTimedOut"), "Warning"); }
-          else { that._message(String(err.message || err), "Error"); }
+          // 502/503/504 = the gateway gave up waiting, but the server may well have finished that chunk: say so, never imply it failed.
+          if (err && (err.status === 502 || err.status === 503 || err.status === 504)) { that._message(bundle.getText("writeBackTimedOut") + partial(), "Warning"); }
+          else { that._message(String(err.message || err) + partial(), "Error"); }
         })
-        .finally(function () { vm.busyEnd(); that._recordStep("Write Back — confirm to result message (" + lines.length + " line" + (lines.length === 1 ? "" : "s") + ")", t0); });
+        .finally(function () {
+          progress.close();
+          vm.busyEnd();
+          that._recordStep("Write Back — confirm to result message (" + lines.length + " line" + (lines.length === 1 ? "" : "s") + ", " + chunks.length + " request" + (chunks.length === 1 ? "" : "s") + ")", t0);
+        });
     },
 
     /** Load a quote/opportunity's items straight from C4C (fetchC4cObject) — the

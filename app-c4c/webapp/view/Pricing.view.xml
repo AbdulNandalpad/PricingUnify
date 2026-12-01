@@ -138,14 +138,14 @@
               <layoutData><OverflowToolbarLayoutData priority="High"/></layoutData>
             </Button>
             <Button id="calculateBtn" type="Emphasized" icon="sap-icon://simulate"
-              text="{= ${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCost} : ${i18n>calcCostPrice} }"
-              tooltip="{= ${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCostTip} : ${i18n>calcCostPriceTip} }"
+              text="{= (${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCost} : ${i18n>calcCostPrice}) + (${vm>/selectedCount} > 0 ? ' (' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} + ')' : '') }"
+              tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>calcSelectedTip} : (${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCostTip} : ${i18n>calcCostPriceTip}) }"
               press=".onCalculate" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} }">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
-            <Button id="writeBackBtn" text="{i18n>writeBack}" icon="sap-icon://journey-arrive"
-              press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} &amp;&amp; ${vm>/writableCount} > 0 }"
-              tooltip="{= ${vm>/writableCount} > 0 ? '' : ${i18n>writeBackDisabledTip} }" type="Default">
+            <Button id="writeBackBtn" text="{= ${i18n>writeBack} + (${vm>/selectedCount} > 0 ? ' (' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} + ')' : '') }" icon="sap-icon://journey-arrive"
+              press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} &amp;&amp; (${vm>/selectedCount} > 0 ? ${vm>/selectedWritableCount} > 0 : ${vm>/writableCount} > 0) }"
+              tooltip="{= (${vm>/selectedCount} > 0 ? ${vm>/selectedWritableCount} > 0 : ${vm>/writableCount} > 0) ? (${vm>/selectedCount} > 0 ? ${i18n>writeSelectedTip} : '') : ${i18n>writeBackDisabledTip} }" type="Default">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
           </OverflowToolbar>
