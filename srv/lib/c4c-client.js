@@ -90,6 +90,11 @@ const DEFAULT_FIELD_MAP = {
   lineMargin: 'ZItemMargincontent', // QUOTE only
   lineMarginCurrency: 'ZItemMargincurrencyCode',
   lineMarginPct: 'ZItemMarginPercent',
+  // After a calculation the cost stored on the item already CONTAINS the add-ons (landed cost), so C4C's own flow resets
+  // Additional Cost to 0 after a fetch; the same is written here so a later C4C "Fetch Price" does not add them a second time.
+  // Blank = leave the flag alone. Names the property; the value written is additionalCostResetValue.
+  additionalCostReset: 'ZAddCost_KUT',
+  additionalCostResetValue: '0',
   cost: '', // the fetched base cost has no C4C home
   // Explanation texts (C4C's own Cdesc / Pdesc / Mdesc / sDesc, tenant spellings from the item feed). This app keeps
   // nothing, so the calculation is RECORDED here, built from the trace (srv/lib/explain.js). Price/margin texts are
@@ -105,6 +110,20 @@ const DEFAULT_FIELD_MAP = {
   headerIdField: 'ID',
   itemProductField: 'ProductInternalID',
   itemParentField: 'ParentObjectID',
+  // CREATING an item in C4C (a line built in this app that is not on the quote yet). Names of the OData properties set on
+  // the new item besides the parent link and the product; they reuse the read-side names (the extension fields are the same
+  // properties). TO CONFIRM on the first live create: C4C answers with the property it rejects, and these are overridable on
+  // the Connections field map. A blank name = not sent.
+  create: {
+    quantity: 'Quantity',
+    quantityUnit: 'QuantityMeasureUnitCode',
+    originOfData: 'OriginOfDataID',
+    warehouse: 'WarehouseID',
+    picks: 'ZNumberOfPicks',
+    customerPartNumber: 'ZProductBuyerID',
+    priceBreak: 'PriceBreakIndicator_KUT',
+    alternativeTo: 'AlternativeToItemID',
+  },
   collections: {
     QUOTE: { header: 'SalesQuoteCollection', item: 'SalesQuoteItemCollection' },
     OPPORTUNITY: { header: 'OpportunityCollection', item: 'OpportunityItemCollection' },
@@ -152,6 +171,14 @@ const DEFAULT_FIELD_MAP = {
     accountPriceGroup: 'PriceGroupCode',
     priceBreak: 'PriceBreakIndicator_KUT',
     alternativeToLine: 'AlternativeToItemID',
+    // Values a previous write-back (or C4C's own fetch) left on the item — read back when a quote is opened so reopening the
+    // tab shows cost / price / margin again, not just the product. Names = the write-side names below.
+    savedCost: 'CostAmountContent_KUT',
+    savedCostCurrency: 'CostAmountcurrencyCode_KUT',
+    savedPrice: 'MainPrice',
+    savedPriceCurrency: 'MainPriceCurrencyCode',
+    savedPriceUnit: 'MainPriceBaseQuantity',
+    savedMargin: 'ZMarginBI_KUT',
     // Product master (Add-item type-ahead + blank-field enrichment). Confirmed against the
     // tenant's $metadata: entity set ProductCollection, Product.ID / .Description /
     // .UnitOfMeasureCode (ShortNumber and JDEMaterialNo_KUT also exist on it).
@@ -340,6 +367,24 @@ function createC4cClient({
       })().catch((err) => ({ error: { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` } }));
 
       const val = (row, key) => (key && row[key] !== undefined && row[key] !== null ? String(row[key]) : '');
+      // What a previous calculation left on the item (cost / price / margin / price unit). Only when there IS something: zero or
+      // blank means "never priced", and the screen then shows an empty line as before.
+      const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+      const savedValues = (row) => {
+        const cost = val(row, r.savedCost);
+        const price = val(row, r.savedPrice);
+        if (!positive(cost) && !positive(price)) return {};
+        return {
+          saved: {
+            landedCost: positive(cost) ? cost : '',
+            costCurrency: val(row, r.savedCostCurrency),
+            price: positive(price) ? price : '',
+            priceCurrency: val(row, r.savedPriceCurrency),
+            priceUnit: positive(val(row, r.savedPriceUnit)) ? val(row, r.savedPriceUnit) : '',
+            marginPct: val(row, r.savedMargin),
+          },
+        };
+      };
 
       // Customer master for the BI contract's customer block. A failed/empty account lookup
       // never fails the item fetch — the customer comes back with a `note` instead.
@@ -427,6 +472,7 @@ function createC4cClient({
           productCategory: val(row, r.productCategory),
           priceBreak: row[r.priceBreak] === true || row[r.priceBreak] === 'true' || row[r.priceBreak] === 'X',
           alternativeToLine: val(row, r.alternativeToLine),
+          ...savedValues(row),
         })),
       };
     } catch (err) {
@@ -549,6 +595,7 @@ function createC4cClient({
 
         put(fields.cost, line.cost);
         put(fields.pricingType, line.pricingType);
+        if (fields.additionalCostReset) put(fields.additionalCostReset, fields.additionalCostResetValue);
         // Line totals (C4C derives them itself on a normal edit; the write user skips that logic, so they are written):
         // cost total = landed x qty / unit. Only when quantity and unit are valid numbers — never a guess.
         let costTotal = null;
@@ -594,13 +641,21 @@ function createC4cClient({
         return body;
       }
 
-      // 4a. Resolve every line's C4C item BEFORE the first PATCH — a bad line must not leave
-      //     the quote half written. By C4C ItemID when the caller sends one (price-break lines
-      //     share a product, so the product alone is ambiguous); by product only when exactly
-      //     one C4C item carries it.
+      // 4a. Plan every line BEFORE the first write — a bad line must not leave the quote half written.
+      //     update: by C4C ItemID when the caller sends one (price-break lines share a product, so the product alone is
+      //             ambiguous); by product only when exactly one C4C item carries it.
+      //     create: a line the caller marks `create` (built in this app, not an item of the quote yet) becomes a NEW C4C item.
       const itemIdField = (fields.read && fields.read.itemId) || 'ItemID';
-      const targets = [];
+      const plan = [];
       for (const line of items) {
+        if (line.create === true && norm(line.itemId) === '') {
+          const body = buildBody(line);
+          if (Object.keys(body).length === 0) {
+            return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
+          }
+          plan.push({ line, create: true, body });
+          continue;
+        }
         let candidates;
         if (norm(line.itemId) !== '') {
           candidates = c4cItems.filter((it) => norm(it[itemIdField]) === norm(line.itemId));
@@ -629,13 +684,52 @@ function createC4cClient({
         if (Object.keys(body).length === 0) {
           return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
         }
-        targets.push({ line, target: candidates[0], body });
+        plan.push({ line, target: candidates[0], body });
       }
 
-      // 4b. PATCH each priced line's item, ETag-guarded.
+      // 4b. Write in request order: PATCH existing items (ETag-guarded), POST new ones. A new item's C4C ItemID is read from
+      //     C4C's answer so the price-break / alternative links of LATER lines can point at it.
       const conflicts = [];
+      const itemIds = []; // one entry per request line: { lineNo, itemId, created }
+      const idByLineNo = new Map();
+      for (const c of c4cItems) idByLineNo.set(norm(c[itemIdField]), norm(c[itemIdField]));
       let written = 0;
-      for (const { line, target, body } of targets) {
+      let createdCount = 0;
+      const cr = fields.create || {};
+      for (const entry of plan) {
+        const { line, target, body } = entry;
+        if (entry.create) {
+          const post = {
+            [fields.itemParentField]: headerObjectId,
+            [fields.itemProductField]: line.partNumber,
+            ...body,
+          };
+          const putNew = (name, value) => { if (name && value !== undefined && value !== null && String(value).trim() !== '') post[name] = String(value); };
+          putNew(cr.quantity, line.quantity);
+          putNew(cr.quantityUnit, line.uom);
+          putNew(cr.originOfData, line.ood);
+          putNew(cr.warehouse, line.warehouse);
+          putNew(cr.picks, line.picks);
+          putNew(cr.customerPartNumber, line.customerPartNumber);
+          if (cr.priceBreak && line.priceBreak === true) post[cr.priceBreak] = true;
+          if (cr.alternativeTo && String(line.alternativeToLine || '').trim() !== '') {
+            const linked = idByLineNo.get(norm(line.alternativeToLine));
+            if (linked) post[cr.alternativeTo] = linked; // the link points at the C4C number (new or existing) — never at the app's own number
+          }
+          const postRes = await call('POST', `${root}/${collections.item}`, { headers: { 'x-csrf-token': csrf }, body: post });
+          if (!postRes.ok && postRes.status !== 201) {
+            const why = await reasonOf(postRes);
+            return { status: 'C4C_ERROR', message: `C4C could not create the item for "${line.partNumber}" (HTTP ${postRes.status}${why ? ': ' + why : ''}).`, written, created: createdCount, items: itemIds };
+          }
+          let made = {};
+          try { made = ((await postRes.json()).d) || {}; } catch (e) { made = {}; }
+          const newId = norm(made[itemIdField]);
+          itemIds.push({ lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: newId, created: true });
+          if (newId) idByLineNo.set(norm(line.lineNo), newId);
+          written++;
+          createdCount++;
+          continue;
+        }
         const etag = (target.__metadata && target.__metadata.etag) || null;
         const patchRes = await call('PATCH', `${root}/${collections.item}('${target.ObjectID}')`, {
           headers: { 'x-csrf-token': csrf, ...(etag ? { 'If-Match': etag } : {}) },
@@ -644,8 +738,9 @@ function createC4cClient({
         if (patchRes.status === 412) { conflicts.push(line.partNumber); continue; }
         if (!patchRes.ok && patchRes.status !== 204) {
           const why = await reasonOf(patchRes);
-          return { status: 'C4C_ERROR', message: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).` };
+          return { status: 'C4C_ERROR', message: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).`, written, created: createdCount, items: itemIds };
         }
+        itemIds.push({ lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: norm(target[itemIdField]), created: false });
         written++;
       }
 
@@ -676,7 +771,7 @@ function createC4cClient({
       }
 
       const finalWarning = [warning, slowNote.trim()].filter(Boolean).join(' ');
-      return { status: 'OK', written, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
+      return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }

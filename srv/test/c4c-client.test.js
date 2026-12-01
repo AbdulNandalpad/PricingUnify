@@ -73,6 +73,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
     ZItemMargincontent: '9.61', ZItemMargincurrencyCode: 'EUR',          // line value 75.00 - cost total 65.39
     ZItemMarginPercent: '12.813',                                        // 9.61 / 75.00, 3 decimals like C4C's 68.995
     ZMarginBI_KUT: '12.8',                                               // percent, as C4C stores it
+    ZAddCost_KUT: '0',                                                   // the stored cost already contains the add-ons (C4C resets the flag after a fetch)
   }); // (the write user skips C4C's own derivation, so the totals are written; NetAmount is the pricing engine's)
   // the old placeholder names are gone: C4C answered "Property 'Cost_SDK' not found"
   assert.equal(itemPatch.body.Cost_SDK, undefined);
@@ -198,7 +199,8 @@ test('write-back: header audit is OFF by default (no header update at all); when
 test('write-back: a line with nothing mapped is refused before any PATCH; no quantity -> no line total (never a guess)', async () => {
   const c4c = fakeC4c();
   const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
-  const none = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', cost: '5', pricingType: 'COST_PLUS' }] });
+  const bare = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, fieldMap: { additionalCostReset: '' } });
+  const none = await bare.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', cost: '5', pricingType: 'COST_PLUS' }] });
   assert.equal(none.status, 'C4C_ERROR');
   assert.match(none.message, /Nothing to write/);
   assert.equal(c4c.calls.filter((c) => c.method === 'PATCH').length, 0);
@@ -206,7 +208,7 @@ test('write-back: a line with nothing mapped is refused before any PATCH; no qua
   const noQty = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '2.5', currency: 'USD' }] });
   assert.equal(noQty.status, 'OK');
   const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
-  assert.deepEqual(patch.body, { CostAmountContent_KUT: '2.5', CostAmountcurrencyCode_KUT: 'USD' });
+  assert.deepEqual(patch.body, { CostAmountContent_KUT: '2.5', CostAmountcurrencyCode_KUT: 'USD', ZAddCost_KUT: '0' });
 });
 
 // --- READ side: fetchObjectItems (fill the pricing grid from a C4C object) ---
@@ -716,4 +718,98 @@ test('opening a quote reads the customer AND its price group in one call (via $e
   const b = await slow.client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
   assert.equal(b.customer.priceGroup, 'X0', 'same answer on the fallback path');
   assert.equal(slow.calls.filter((u) => u.includes('CorporateAccount')).length, 3); // rejected expand + plain + sales data
+});
+
+// --- items built in the app are CREATED in C4C; values saved on an item are read back ---
+
+function fakeC4cCreate({ existing = [], failCreateFor = null } = {}) {
+  const calls = [];
+  let next = (existing.length + 1) * 10;
+  const fetchImpl = async (url, init) => {
+    const u = decodeURIComponent(url);
+    calls.push({ url: u, method: init.method, body: init.body ? JSON.parse(init.body) : null });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && u.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'HDR', __metadata: { etag: 'h' } }] } });
+    if (init.method === 'GET' && u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: existing } });
+    if (init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      if (failCreateFor && body.ProductInternalID === failCreateFor) return { ...jsonRes({}, { status: 400 }), text: async () => JSON.stringify({ error: { message: { value: "Property 'Foo' not found" } } }) };
+      const id = String(next); next += 10;
+      return jsonRes({ d: { ObjectID: 'NEW-' + id, ItemID: id, ProductInternalID: body.ProductInternalID } }, { status: 201 });
+    }
+    return jsonRes({}, { status: 204 });
+  };
+  return { calls, fetchImpl };
+}
+
+test('write-back CREATES the items that only exist in the app (and links price-break lines to the new C4C item numbers)', async () => {
+  const c4c = fakeC4cCreate({ existing: [] });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const common = { currency: 'USD', priceUnit: 100, create: true, ood: 'SMA', warehouse: 'LG01', picks: '1', uom: 'PC' };
+  const res = await client.writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { ...common, lineNo: '10', partNumber: 'ORAR00125-N7H07', quantity: 1, landedCost: '1.19', price: '1.59', marginPct: '25' },
+      { ...common, lineNo: '20', partNumber: 'ORAR00125-N7H07', quantity: 10, landedCost: '1.19', price: '1.83', marginPct: '35', priceBreak: true, alternativeToLine: '10' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.created, 2);
+  assert.deepEqual(res.items, [{ lineNo: '10', itemId: '10', created: true }, { lineNo: '20', itemId: '20', created: true }]);
+  const posts = c4c.calls.filter((c) => c.method === 'POST');
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].url.endsWith('/SalesQuoteItemCollection'), true);
+  assert.equal(posts[0].body.ParentObjectID, 'HDR');
+  assert.equal(posts[0].body.ProductInternalID, 'ORAR00125-N7H07');
+  assert.equal(posts[0].body.Quantity, '1');
+  assert.equal(posts[0].body.OriginOfDataID, 'SMA');
+  assert.equal(posts[0].body.WarehouseID, 'LG01');
+  assert.equal(posts[0].body.MainPrice, '1.59');          // the priced values go in the SAME create call
+  assert.equal(posts[0].body.CostAmountContent_KUT, '1.19');
+  assert.equal(posts[0].body.AlternativeToItemID, undefined);
+  assert.equal(posts[1].body.PriceBreakIndicator_KUT, true);
+  assert.equal(posts[1].body.AlternativeToItemID, '10', 'points at the C4C number of the line created just before');
+  assert.equal(c4c.calls.filter((c) => c.method === 'PATCH').length, 0);
+});
+
+test('a mix: an item that is already in C4C is updated, a new one is created next to it', async () => {
+  const c4c = fakeC4cCreate({ existing: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'A', __metadata: { etag: 'e1' } }] });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', itemId: '10', partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 5, landedCost: '2', currency: 'USD', priceBreak: true, alternativeToLine: '10' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.deepEqual(res.items, [{ lineNo: '10', itemId: '10', created: false }, { lineNo: '20', itemId: '20', created: true }]);
+  assert.equal(c4c.calls.filter((c) => c.method === 'PATCH').length, 1);
+  assert.equal(c4c.calls.find((c) => c.method === 'POST').body.AlternativeToItemID, '10');
+});
+
+test('a refused create says why and reports what was already written', async () => {
+  const c4c = fakeC4cCreate({ failCreateFor: 'BAD' });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [{ lineNo: '10', create: true, partNumber: 'GOOD', quantity: 1, landedCost: '1', currency: 'USD' }, { lineNo: '20', create: true, partNumber: 'BAD', quantity: 1, landedCost: '1', currency: 'USD' }],
+  });
+  assert.equal(res.status, 'C4C_ERROR');
+  assert.match(res.message, /could not create the item for "BAD" \(HTTP 400: Property 'Foo' not found\)/);
+  assert.equal(res.created, 1);
+  assert.deepEqual(res.items, [{ lineNo: '10', itemId: '10', created: true }]);
+});
+
+test('opening a quote reads back what was saved on each item (cost, price, margin, price unit); an unpriced item carries nothing', async () => {
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H1', ID: '1', CurrencyCode: 'USD' }] } });
+    if (u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [
+      { ObjectID: 'I1', ItemID: '10', ProductInternalID: 'A', CostAmountContent_KUT: '1.190000', CostAmountcurrencyCode_KUT: 'USD', MainPrice: '1.590000', MainPriceCurrencyCode: 'USD', MainPriceBaseQuantity: '100.00000000000000', ZMarginBI_KUT: '25.00' },
+      { ObjectID: 'I2', ItemID: '20', ProductInternalID: 'B', CostAmountContent_KUT: '0.000000', MainPrice: '0.000000' },
+    ] } });
+    return jsonRes({ d: { results: [] } });
+  };
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
+  assert.deepEqual(res.items[0].saved, { landedCost: '1.190000', costCurrency: 'USD', price: '1.590000', priceCurrency: 'USD', priceUnit: '100.00000000000000', marginPct: '25.00' });
+  assert.equal(res.items[1].saved, undefined);
 });

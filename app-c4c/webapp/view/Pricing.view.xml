@@ -293,6 +293,7 @@
                       text="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusText'}"
                       state="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusState'}"
                       active="{= !!${vm>line} }" press=".onShowTrace"/>
+                    <ObjectStatus visible="{= !${vm>status} &amp;&amp; !!${vm>statusNote} }" text="{i18n>statusSaved}" state="Information" tooltip="{vm>statusNote}"/>
                     <ObjectStatus visible="{vm>stale}" text="{i18n>statusOutdated}" state="Warning" icon="sap-icon://refresh" tooltip="{i18n>statusOutdatedTip}"/>
                   </HBox>
                 </t:template>

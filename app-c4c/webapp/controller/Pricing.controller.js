@@ -77,7 +77,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
+        priceBy: "", marginNote: "", statusNote: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         status: "", confidence: "", line: null
       };
     },
@@ -858,6 +858,26 @@ sap.ui.define([
       });
     },
 
+    /** After a write-back the lines C4C CREATED are C4C items: they take C4C's own item numbers (and the lines that point at them
+     *  — price breaks / alternatives — follow), so a second Write Back UPDATES them instead of creating duplicates. */
+    _adoptC4cItemNumbers: function (written) {
+      if (!Array.isArray(written) || written.length === 0) { return; }
+      var vm = this._vm();
+      var rows = vm.getProperty("/items");
+      var renamed = {};
+      written.forEach(function (w) { if (w.created && w.itemId && w.lineNo && w.itemId !== w.lineNo) { renamed[w.lineNo] = w.itemId; } });
+      rows.forEach(function (r) {
+        var hit = written.find(function (w) { return w.created && w.itemId && String(r.itemNo) === w.lineNo && !r.fromC4c; });
+        if (hit) { r.fromC4c = true; }
+      });
+      rows.forEach(function (r) {
+        if (!r.fromC4c) { return; }
+        if (renamed[String(r.itemNo)] && written.some(function (w) { return w.created && w.lineNo === String(r.itemNo); })) { r.itemNo = renamed[String(r.itemNo)]; }
+        if (r.alternativeToLine && renamed[String(r.alternativeToLine)]) { r.alternativeToLine = renamed[String(r.alternativeToLine)]; }
+      });
+      vm.setProperty("/items", rows);
+    },
+
     _doWriteBack: function (lines, objectId) {
       var that = this;
       var session = this.getSession();
@@ -872,6 +892,15 @@ sap.ui.define([
               return {
                 partNumber: row.line.partNumber,
                 itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
+                create: !row.fromC4c,                         // built in this app, not an item of the C4C object yet -> C4C gets a NEW item
+                lineNo: String(row.itemNo),
+                uom: row.uom,
+                ood: row.ood,
+                warehouse: row.warehouse,
+                picks: row.picks,
+                customerPartNumber: row.customerPartNumber,
+                priceBreak: !!row.priceBreak,
+                alternativeToLine: row.alternativeToLine,
                 quantity: row.quantity,
                 additionalCost: row.additionalCost,
                 trace: row.line.trace,
@@ -895,11 +924,13 @@ sap.ui.define([
           } else if (res && res.status === "C4C_CONFLICT") {
             that._message(bundle.getText("writeBackConflict"), "Error");
           } else if (res && res.status === "C4C_ERROR") {
+            that._adoptC4cItemNumbers(res.items); // lines created before the failure are C4C items now: a retry must update them, not create them again
             that._message(res.message, "Error");
-          } else if (res && res.warning) {
-            that._message(bundle.getText("writeBackDone", [res.written]) + " " + res.warning, "Warning");
           } else {
-            that._message(bundle.getText("writeBackDone", [res.written]), "Success");
+            that._adoptC4cItemNumbers(res.items);
+            var done = bundle.getText("writeBackDone", [res.written]) + (res.created ? " " + bundle.getText("writeBackCreated", [res.created]) : "");
+            if (res && res.warning) { that._message(done + " " + res.warning, "Warning"); }
+            else { that._message(done, "Success"); }
           }
         })
         .catch(function (err) { that._message(String(err.message || err), "Error"); })
@@ -951,6 +982,20 @@ sap.ui.define([
               row.productCategory = (it.productCategory || "").trim();
               row.priceBreak = !!it.priceBreak;
               row.alternativeToLine = (it.alternativeToLine || "").trim();
+              // What an earlier calculation left on the C4C item: shown again (cost already landed, price, margin). The stored
+              // cost is the landed cost, so it goes in as the line's explicit cost — Calculate hands it back as it is (Additional
+              // Cost 0 = nothing added a second time) and prices the margin on it; clear the Cost cell to fetch a fresh cost.
+              if (it.saved) {
+                var sv = it.saved;
+                var unit = Number(sv.priceUnit) > 0 ? Number(sv.priceUnit) : 100;
+                row.priceUnit = String(unit);
+                row.currency = (sv.costCurrency || sv.priceCurrency || "").trim();
+                if (sv.landedCost) { row.cost = String(Number(sv.landedCost)); row.landedCost = String(Number(sv.landedCost)); row.costManual = true; }
+                if (sv.price) { row.price = String(Number(sv.price)); }
+                if (sv.marginPct !== "" && Number.isFinite(Number(sv.marginPct))) { row.marginPct = String(Number(sv.marginPct)); row.priceBy = "MARGIN"; }
+                row.additionalCost = "0"; // the stored cost already contains the add-ons
+                row.statusNote = "Saved in C4C";
+              }
               return row;
             });
             if (rows.length === 0) { rows.push(that._newRow()); }
