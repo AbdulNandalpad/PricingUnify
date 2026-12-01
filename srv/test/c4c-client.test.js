@@ -387,3 +387,68 @@ test('OData literals: a quote character in an id is doubled, so it cannot rewrit
   const lookup = c4c.calls.find((c) => c.method === 'GET' && c.url.includes('SalesQuoteCollection'));
   assert.ok(lookup.url.includes("eq '1''%20or%20ID%20ne%20'''"), lookup.url); // every quote doubled: the value stays one literal
 });
+
+/** C4C ties the CSRF token to the session cookie issued with it. A client that fetches the
+ *  token and then sends the update WITHOUT that cookie is answered 403 — this fake models
+ *  exactly that, which the first live write-back hit. */
+function fakeC4cSessionBound({ patchStatus = 204, patchBody = null } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') {
+      return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123', 'set-cookie': 'sap-usercontext=sap-client=100; path=/; secure; HttpOnly' } });
+    }
+    if (init.method === 'GET' && url.includes('SalesQuoteCollection')) {
+      return jsonRes({ d: { results: [{ ObjectID: 'HDR-OBJ-1', __metadata: { etag: 'W/"hdr-1"' } }] } });
+    }
+    if (init.method === 'GET' && url.includes('SalesQuoteItemCollection')) {
+      return jsonRes({ d: { results: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: { etag: 'W/"itm-1"' } }] } });
+    }
+    if (init.method === 'PATCH') {
+      if (!init.headers.Cookie || !/sap-usercontext=/.test(init.headers.Cookie)) {
+        return jsonRes({}, { status: 403, headers: { 'x-csrf-token': 'Required' } });
+      }
+      const res = jsonRes({}, { status: patchStatus });
+      if (patchBody !== null) { res.text = async () => patchBody; }
+      return res;
+    }
+    throw new Error('unexpected call: ' + init.method + ' ' + url);
+  };
+  return { calls, fetchImpl };
+}
+
+test('write-back sends the session cookie from the CSRF request back on every update (else C4C answers 403)', async () => {
+  const c4c = fakeC4cSessionBound();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const res = await client.writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1.19', price: '1.50' }],
+  });
+  assert.equal(res.status, 'OK');
+  const patches = c4c.calls.filter((c) => c.method === 'PATCH');
+  assert.equal(patches.length, 2); // item + header audit
+  patches.forEach((p) => assert.match(p.headers.Cookie, /sap-usercontext=sap-client=100/));
+  // the cookie jar is per run: nothing leaks onto the plain reads that came before the token
+  const firstGet = c4c.calls[0];
+  assert.equal(firstGet.headers.Cookie, undefined);
+});
+
+test('a refused update says WHY (C4C error text or the CSRF hint), not just the HTTP status', async () => {
+  const body = JSON.stringify({ error: { code: 'X', message: { lang: 'en', value: 'Property Cost_SDK is invalid in SalesQuoteItem' } } });
+  const c4c = fakeC4cSessionBound({ patchStatus: 400, patchBody: body });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1' }] });
+  assert.equal(res.status, 'C4C_ERROR');
+  assert.match(res.message, /HTTP 400: Property Cost_SDK is invalid/);
+
+  // and the CSRF case is named when C4C signals it (no cookie jar support -> simulate by a fetch that never sets one)
+  const noCookie = async (url, init) => {
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-123' } });
+    if (init.method === 'GET' && url.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'H', __metadata: {} }] } });
+    if (init.method === 'GET' && url.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [{ ObjectID: 'I', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: {} }] } });
+    return jsonRes({}, { status: 403, headers: { 'x-csrf-token': 'Required' } });
+  };
+  const client2 = createC4cClient({ resolveDestination: () => DEST, fetchImpl: noCookie });
+  const res2 = await client2.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', cost: '1' }] });
+  assert.match(res2.message, /HTTP 403: CSRF token not accepted/);
+});

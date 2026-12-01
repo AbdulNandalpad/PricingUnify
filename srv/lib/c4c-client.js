@@ -336,13 +336,51 @@ function createC4cClient({
     const base = { ...authHeaders(destination), Accept: 'application/json' };
     const collections = fields.collections[kind];
 
+    // C4C binds the CSRF token to the SESSION: the token is only valid together with the
+    // cookie that came back on the request that issued it. Node's fetch keeps no cookies, so
+    // without this jar every update was answered 403 (token not accepted). The jar lives for
+    // this one write-back run only — never shared between users or calls.
+    const jar = new Map();
+    function remember(res) {
+      const h = res && res.headers;
+      if (!h) return;
+      let raw = [];
+      if (typeof h.getSetCookie === 'function') { raw = h.getSetCookie(); }
+      else if (typeof h.get === 'function' && h.get('set-cookie')) { raw = [h.get('set-cookie')]; }
+      raw.forEach((c) => {
+        const pair = String(c).split(';')[0];
+        const eq = pair.indexOf('=');
+        if (eq > 0) { jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()); }
+      });
+    }
+
     async function call(method, url, { headers = {}, body } = {}) {
+      const cookie = jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {};
       const res = await fetchImpl(url, {
         method,
-        headers: { ...base, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { ...base, ...cookie, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
+      remember(res);
       return res;
+    }
+
+    /** A short, safe reason for a refused update, so "HTTP 403" is never all the user sees:
+     *  C4C's own error text when it sends one, or the CSRF hint it signals in a header. */
+    async function reasonOf(res) {
+      try {
+        if (res.headers && typeof res.headers.get === 'function' && String(res.headers.get('x-csrf-token')).toLowerCase() === 'required') {
+          return 'CSRF token not accepted';
+        }
+        if (typeof res.text === 'function') {
+          const text = await res.text();
+          let msg = text;
+          try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
+          msg = String(msg || '').replace(/\s+/g, ' ').trim();
+          return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
+        }
+      } catch (e) { /* the reason is a courtesy; never fail because of it */ }
+      return '';
     }
 
     try {
@@ -418,7 +456,8 @@ function createC4cClient({
         });
         if (patchRes.status === 412) { conflicts.push(line.partNumber); continue; }
         if (!patchRes.ok && patchRes.status !== 204) {
-          return { status: 'C4C_ERROR', message: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}).` };
+          const why = await reasonOf(patchRes);
+          return { status: 'C4C_ERROR', message: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).` };
         }
         written++;
       }
@@ -440,7 +479,8 @@ function createC4cClient({
         return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', partNumbers: [] };
       }
       if (!auditRes.ok && auditRes.status !== 204) {
-        return { status: 'C4C_ERROR', message: `C4C rejected the header audit update (HTTP ${auditRes.status}).` };
+        const why = await reasonOf(auditRes);
+        return { status: 'C4C_ERROR', message: `C4C rejected the header audit update (HTTP ${auditRes.status}${why ? ': ' + why : ''}).` };
       }
 
       return { status: 'OK', written, objectId };
