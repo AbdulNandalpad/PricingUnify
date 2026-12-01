@@ -933,7 +933,12 @@ sap.ui.define([
             else { that._message(done, "Success"); }
           }
         })
-        .catch(function (err) { that._message(String(err.message || err), "Error"); })
+        .catch(function (err) {
+          var bundle = that.getView().getModel("i18n").getResourceBundle();
+          // 502/503/504 = the gateway gave up waiting, but the server may well have finished the write: say so, never imply it failed.
+          if (err && (err.status === 502 || err.status === 503 || err.status === 504)) { that._message(bundle.getText("writeBackTimedOut"), "Warning"); }
+          else { that._message(String(err.message || err), "Error"); }
+        })
         .finally(function () { vm.busyEnd(); });
     },
 

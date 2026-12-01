@@ -58,6 +58,9 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
+// Statuses where retrying one create on its own is reasonable (locked object, throttling, transient server error).
+const RETRYABLE = new Set([409, 423, 429, 500, 502, 503, 504]);
+
 const DEFAULT_SERVICE_PATH = '/sap/c4c/odata/v1/c4codataapi';
 
 const DEFAULT_FIELD_MAP = {
@@ -258,6 +261,7 @@ function createC4cClient({
   fieldMap,
   fetchImpl = fetch,
   now = () => new Date(),
+  writeConcurrency = Math.max(1, Number(process.env.C4C_WRITE_CONCURRENCY) || 4), // creates/updates in flight at once (1 = one after the other)
 } = {}) {
   // Every call to C4C is timed (label + milliseconds only) while a public method runs, and the sum per kind of call is
   // returned as `timing` so slowness can be MEASURED (see lib/timing.js). Nothing else about a request is kept.
@@ -696,7 +700,9 @@ function createC4cClient({
       let written = 0;
       let createdCount = 0;
       const cr = fields.create || {};
-      for (const entry of plan) {
+
+      // One entry = one C4C call. Returns { error } (a typed C4C_ERROR answer), or records its result.
+      async function runEntry(entry) {
         const { line, target, body } = entry;
         if (entry.create) {
           const post = {
@@ -719,29 +725,64 @@ function createC4cClient({
           const postRes = await call('POST', `${root}/${collections.item}`, { headers: { 'x-csrf-token': csrf }, body: post });
           if (!postRes.ok && postRes.status !== 201) {
             const why = await reasonOf(postRes);
-            return { status: 'C4C_ERROR', message: `C4C could not create the item for "${line.partNumber}" (HTTP ${postRes.status}${why ? ': ' + why : ''}).`, written, created: createdCount, items: itemIds };
+            return { error: `C4C could not create the item for "${line.partNumber}" (HTTP ${postRes.status}${why ? ': ' + why : ''}).`, retryable: RETRYABLE.has(postRes.status), entry };
           }
           let made = {};
           try { made = ((await postRes.json()).d) || {}; } catch (e) { made = {}; }
           const newId = norm(made[itemIdField]);
-          itemIds.push({ lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: newId, created: true });
+          entry.result = { lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: newId, created: true };
           if (newId) idByLineNo.set(norm(line.lineNo), newId);
           written++;
           createdCount++;
-          continue;
+          return {};
         }
         const etag = (target.__metadata && target.__metadata.etag) || null;
         const patchRes = await call('PATCH', `${root}/${collections.item}('${target.ObjectID}')`, {
           headers: { 'x-csrf-token': csrf, ...(etag ? { 'If-Match': etag } : {}) },
           body,
         });
-        if (patchRes.status === 412) { conflicts.push(line.partNumber); continue; }
+        if (patchRes.status === 412) { conflicts.push(line.partNumber); return {}; }
         if (!patchRes.ok && patchRes.status !== 204) {
           const why = await reasonOf(patchRes);
-          return { status: 'C4C_ERROR', message: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).`, written, created: createdCount, items: itemIds };
+          return { error: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).`, retryable: false, entry };
         }
-        itemIds.push({ lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: norm(target[itemIdField]), created: false });
+        entry.result = { lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: norm(target[itemIdField]), created: false };
         written++;
+        return {};
+      }
+
+      // C4C needs ~7 s to create ONE item (measured on QUA, 2026-12-01: 4 creates = 29.6 s one after the other, past the
+      // gateway's 30 s). Lines that do not depend on each other go out together; a line that points at a line created in this
+      // same run ("alternative to") waits for that line's new C4C ItemID — so it goes in a later wave. If C4C refuses a
+      // parallel create for a locking/transient reason the line is retried once on its own, so parallel is never less safe.
+      const pendingNew = new Set(plan.filter((e) => e.create).map((e) => norm(e.line.lineNo)).filter(Boolean));
+      const doneNew = new Set();
+      let remaining = plan.slice();
+      let failure = null;
+      while (remaining.length > 0 && !failure) {
+        const ready = remaining.filter((e) => {
+          const dep = e.create ? norm(e.line.alternativeToLine) : '';
+          return !dep || !pendingNew.has(dep) || doneNew.has(dep);
+        });
+        // a dependency that can never be met (cycle, or its main line failed) still goes — it just has no link to set
+        const wave = ready.length > 0 ? ready : remaining.slice(0, 1);
+        remaining = remaining.filter((e) => !wave.includes(e));
+        const answers = await mapLimit(wave, writeConcurrency, runEntry);
+        for (const a of answers) {
+          if (!a.error) continue;
+          if (a.retryable && wave.length > 1) {
+            const again = await runEntry(a.entry); // alone, no other call in flight
+            if (!again.error) continue;
+            failure = failure || again;
+          } else {
+            failure = failure || a;
+          }
+        }
+        for (const e of wave) if (e.result && e.create) doneNew.add(norm(e.line.lineNo));
+      }
+      for (const e of plan) if (e.result) itemIds.push(e.result); // request order, whatever order the calls finished in
+      if (failure) {
+        return { status: 'C4C_ERROR', message: failure.error, written, created: createdCount, items: itemIds };
       }
 
       if (conflicts.length > 0) {

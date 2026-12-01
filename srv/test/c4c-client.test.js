@@ -813,3 +813,74 @@ test('opening a quote reads back what was saved on each item (cost, price, margi
   assert.deepEqual(res.items[0].saved, { landedCost: '1.190000', costCurrency: 'USD', price: '1.590000', priceCurrency: 'USD', priceUnit: '100.00000000000000', marginPct: '25.00' });
   assert.equal(res.items[1].saved, undefined);
 });
+
+// Write-back speed: C4C needs several seconds per created item, so independent lines must not queue up one behind the other.
+function slowC4cCreate({ lockFirstOf = null } = {}) {
+  const posts = [];
+  let inFlight = 0; let maxInFlight = 0; let next = 10; let locked = false;
+  const fetchImpl = async (url, init) => {
+    const u = decodeURIComponent(url);
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && u.includes('SalesQuoteCollection')) return jsonRes({ d: { results: [{ ObjectID: 'HDR', __metadata: { etag: 'h' } }] } });
+    if (init.method === 'GET' && u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [] } });
+    if (init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      posts.push({ body, concurrentAtStart: inFlight });
+      const wasAlone = inFlight === 0; // decided when the call STARTS: nothing else was running
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 30));
+      inFlight--;
+      if (lockFirstOf && body.ProductInternalID === lockFirstOf && !locked && !wasAlone) { locked = true; return { ...jsonRes({}, { status: 423 }), text: async () => '{}' }; }
+      const id = String(next); next += 10;
+      return jsonRes({ d: { ObjectID: 'NEW-' + id, ItemID: id } }, { status: 201 });
+    }
+    return jsonRes({}, { status: 204 });
+  };
+  return { posts, fetchImpl, maxInFlight: () => maxInFlight };
+}
+
+test('write-back creates independent lines in parallel, but a line that points at a new line waits for its C4C number', async () => {
+  const c4c = slowC4cCreate();
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '30', create: true, partNumber: 'A', quantity: 10, landedCost: '1', currency: 'USD', priceBreak: true, alternativeToLine: '10' },
+      { lineNo: '40', create: true, partNumber: 'A', quantity: 20, landedCost: '1', currency: 'USD', priceBreak: true, alternativeToLine: '10' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.created, 4);
+  assert.ok(c4c.maxInFlight() >= 2, 'the two independent lines were created together');
+  assert.deepEqual(res.items.map((i) => i.lineNo), ['10', '20', '30', '40'], 'answer keeps the request order');
+  const mainId = res.items.find((i) => i.lineNo === '10').itemId;
+  for (const p of c4c.posts.filter((x) => x.body.PriceBreakIndicator_KUT)) assert.equal(p.body.AlternativeToItemID, mainId, 'linked to the C4C number of the main line, not the app number');
+});
+
+test('with writeConcurrency 1 the creates go out one after the other', async () => {
+  const c4c = slowC4cCreate();
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, writeConcurrency: 1 }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 1, landedCost: '1', currency: 'USD' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(c4c.maxInFlight(), 1);
+});
+
+test('a create C4C refuses as locked while others run is retried on its own and succeeds', async () => {
+  const c4c = slowC4cCreate({ lockFirstOf: 'B' });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 1, landedCost: '1', currency: 'USD' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.created, 2);
+  assert.equal(c4c.posts.filter((p) => p.body.ProductInternalID === 'B').length, 2, 'B was posted twice: refused, then alone');
+});

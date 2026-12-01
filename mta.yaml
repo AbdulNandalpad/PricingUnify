@@ -67,6 +67,7 @@ modules:
           name: srv-api
           url: ~{srv-url}
           forwardAuthToken: true
+          timeout: 300000 # ms; the approuter default (30 s) cut off a 33 s write-back with a 504
 
 resources:
   - name: tss-pricing-xsuaa
