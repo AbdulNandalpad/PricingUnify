@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-01-chunked-write";
+  var BUILD = "2026-12-01-cowork-fixes";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -75,6 +75,8 @@ sap.ui.define([
       vm.enrichEnd = function () { this._enrN = Math.max(0, (this._enrN || 1) - 1); this.setProperty("/enriching", this._enrN > 0); };
       this.getView().setModel(vm, "vm");
       this._addRow();
+      // Inside the C4C frame dialogs open near the top of the frame (see style.css), not centred in a frame taller than the visible page.
+      try { if (window.top !== window.self) { document.body.classList.add("tssEmbedded"); } } catch (e) { document.body.classList.add("tssEmbedded"); }
 
       // Opened from C4C with a quote/opportunity: load it straight away (no extra click) — the
       // host already told us which object this is. Standalone (no objectId) waits for a search.
@@ -90,10 +92,19 @@ sap.ui.define([
      *  there disappears here too; an item added there is announced (Reload brings it in). Cheap read, at most every 20 s. */
     _watchC4cItems: function () {
       var that = this;
+      try { if (window.top !== window.self) { document.body.classList.add("tssEmbedded"); } } catch (e) { document.body.classList.add("tssEmbedded"); } // cross-origin parent = framed
       // Showing the tab again is the real signal (short gap); focus / pointer / visibility fire all the time -> at most once a minute
       // (each check is a 1.6-2.6 s read of C4C, measured).
       var check = function () { that._syncWithC4c(60000); };
-      var checkShown = function () { that._syncWithC4c(8000); };
+      // C4C needs 15-20 s to finish saving a change made in its Products tab, so a check made right when the tab is shown can still
+      // see the old items: two follow-up checks (20 s and 45 s later) catch it, only while the tab stays visible.
+      var checkShown = function () {
+        that._syncWithC4c(8000);
+        (that._followUps || []).forEach(clearTimeout);
+        that._followUps = [20000, 45000].map(function (ms) {
+          return setTimeout(function () { if (window.innerWidth >= 50 && document.visibilityState !== "hidden") { that._syncWithC4c(10000); } }, ms);
+        });
+      };
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { check(); } });
       window.addEventListener("focus", check);
       // Switching to this tab in C4C does not focus the frame and fires no visibility event (C4C hides the pane, it does not leave

@@ -112,8 +112,12 @@
       <Panel class="itemsSection" backgroundDesign="Solid" width="auto">
         <headerToolbar>
           <OverflowToolbar>
-            <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' }" level="H4"/>
+            <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' + (${vm>/selectedCount} > 0 ? ' - ' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} : '') }" level="H4" tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>selectedActsOn} : '' }"/>
             <SearchField width="17rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
+            <Button id="removeSelectedBtn" icon="sap-icon://delete" text="{i18n>removeSelected} ({vm>/selectedCount})" press=".onRemoveSelected" type="Transparent" class="sapUiTinyMarginBegin"
+              visible="{= ${vm>/selectedCount} > 0 }" enabled="{= !${vm>/busy} }">
+              <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
+            </Button>
             <HBox alignItems="Center" class="sapUiSmallMarginBegin" visible="{vm>/enriching}">
               <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
               <Text text="{i18n>enrichingHint}"/>
@@ -133,19 +137,15 @@
             <Button id="addRowBtn" icon="sap-icon://add" text="{i18n>addItem}" press=".onOpenAddItem" type="Transparent" enabled="{= !${vm>/busy} }">
               <layoutData><OverflowToolbarLayoutData priority="High"/></layoutData>
             </Button>
-            <Button id="removeSelectedBtn" icon="sap-icon://delete" text="{i18n>removeSelected} ({vm>/selectedCount})" press=".onRemoveSelected" type="Transparent"
-              visible="{= ${vm>/selectedCount} > 0 }" enabled="{= !${vm>/busy} }">
-              <layoutData><OverflowToolbarLayoutData priority="High"/></layoutData>
-            </Button>
             <Button id="calculateBtn" type="Emphasized" icon="sap-icon://simulate"
-              text="{= (${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCost} : ${i18n>calcCostPrice}) + (${vm>/selectedCount} > 0 ? ' (' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} + ')' : '') }"
+              text="{= ${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCost} : ${i18n>calcCostPrice} }"
               tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>calcSelectedTip} : (${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCostTip} : ${i18n>calcCostPriceTip}) }"
               press=".onCalculate" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} }">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
-            <Button id="writeBackBtn" text="{= ${i18n>writeBack} + (${vm>/selectedCount} > 0 ? ' (' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} + ')' : '') }" icon="sap-icon://journey-arrive"
+            <Button id="writeBackBtn" text="{i18n>writeBack}" icon="sap-icon://journey-arrive"
               press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} &amp;&amp; (${vm>/selectedCount} > 0 ? ${vm>/selectedWritableCount} > 0 : ${vm>/writableCount} > 0) }"
-              tooltip="{= (${vm>/selectedCount} > 0 ? ${vm>/selectedWritableCount} > 0 : ${vm>/writableCount} > 0) ? (${vm>/selectedCount} > 0 ? ${i18n>writeSelectedTip} : '') : ${i18n>writeBackDisabledTip} }" type="Default">
+              tooltip="{= (${vm>/selectedCount} > 0 ? ${vm>/selectedWritableCount} > 0 : ${vm>/writableCount} > 0) ? (${vm>/selectedCount} > 0 ? ${i18n>writeSelectedTip} : '') : (${vm>/selectedCount} > 0 ? ${i18n>writeBackDisabledSelTip} : ${i18n>writeBackDisabledTip}) }" type="Default">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
           </OverflowToolbar>
@@ -256,7 +256,7 @@
               </t:Column>
               <t:Column hAlign="End" width="6rem">
                 <Label text="{i18n>colCost}"/>
-                <t:template><Input value="{vm>cost}" type="Number" textAlign="End" change=".onCostEdit" valueState="{= ${vm>costManual} ? 'Information' : 'None' }" tooltip="{= ${vm>itemType} === 'ZKIT' ? ${i18n>kitRollUpTip} : ${i18n>costEditTip} }" editable="{= ${vm>itemType} !== 'ZKIT' &amp;&amp; !${vm>parentItemNo} }"/></t:template>
+                <t:template><Input value="{vm>cost}" type="Number" textAlign="End" change=".onCostEdit" tooltip="{= ${vm>itemType} === 'ZKIT' ? ${i18n>kitRollUpTip} : ${i18n>costEditTip} }" editable="{= ${vm>itemType} !== 'ZKIT' &amp;&amp; !${vm>parentItemNo} }"><customData><core:CustomData key="typed" value="{= ${vm>costManual} ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
               </t:Column>
               <t:Column hAlign="End" width="5.8rem">
                 <Label text="{i18n>colLandedCost}"/>
@@ -264,11 +264,11 @@
               </t:Column>
               <t:Column hAlign="End" width="6rem" visible="{= ${session>/objectType} !== 'OPPORTUNITY' }">
                 <Label text="{i18n>colPrice}"/>
-                <t:template><Input value="{vm>price}" type="Number" textAlign="End" change=".onPriceEdit" valueState="{= ${vm>priceBy} === 'PRICE' ? 'Information' : 'None' }" tooltip="{= ${vm>itemType} === 'ZKIT' ? ${i18n>kitRollUpTip} : ${i18n>priceEditTip} }" editable="{= ${vm>itemType} !== 'ZKIT' &amp;&amp; !${vm>parentItemNo} }"/></t:template>
+                <t:template><Input value="{vm>price}" type="Number" textAlign="End" change=".onPriceEdit" tooltip="{= ${vm>itemType} === 'ZKIT' ? ${i18n>kitRollUpTip} : ${i18n>priceEditTip} }" editable="{= ${vm>itemType} !== 'ZKIT' &amp;&amp; !${vm>parentItemNo} }"><customData><core:CustomData key="typed" value="{= ${vm>priceBy} === 'PRICE' ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
               </t:Column>
               <t:Column hAlign="End" width="5.6rem" visible="{= ${session>/objectType} !== 'OPPORTUNITY' }">
                 <Label text="{i18n>colMargin}"/>
-                <t:template><Input value="{vm>marginPct}" type="Number" textAlign="End" change=".onMarginEdit" valueState="{= ${vm>priceBy} === 'MARGIN' ? 'Information' : 'None' }" tooltip="{= ${vm>marginNote} || (${vm>itemType} === 'ZKIT' ? ${i18n>kitMarginTip} : ${i18n>marginEditTip}) }" editable="{= !${vm>parentItemNo} }"/></t:template>
+                <t:template><Input value="{vm>marginPct}" type="Number" textAlign="End" change=".onMarginEdit" tooltip="{= ${vm>marginNote} || (${vm>itemType} === 'ZKIT' ? ${i18n>kitMarginTip} : ${i18n>marginEditTip}) }" editable="{= !${vm>parentItemNo} }"><customData><core:CustomData key="typed" value="{= ${vm>priceBy} === 'MARGIN' ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
               </t:Column>
               <t:Column width="5.6rem" visible="{= ${vm>/wide} }">
                 <Label text="{i18n>colDataOrigin}"/>

@@ -142,3 +142,9 @@
 .sapUiTableCell { vertical-align: middle; }
 
 /* Product cell: the input stays on the same centre line as every other input of the row; the description sits under it */
+
+/* A value the user typed last (cost / price / margin) is marked by colour, not by a value-state: a value-state popover on focus got in the way of keyboard entry. */
+.sapMInput[data-typed="true"] .sapMInputBaseInner { background-color: var(--sapInformationBackground, #e5f0fa); box-shadow: inset 0 0 0 1px var(--sapInformationBorderColor, #0a6ed1); }
+
+/* Inside the C4C frame (taller than the visible part of the page) dialogs open near the TOP of the frame, where the user is looking. */
+.tssEmbedded .sapMDialog:not(.sapMDialogStretched) { top: 3rem !important; }
