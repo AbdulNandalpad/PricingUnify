@@ -905,7 +905,13 @@ sap.ui.define([
 
     /** ONE action for both host objects (owner 2026-11-27): an OPPORTUNITY gets its cost, a QUOTE cost AND price/margin. */
     onCalculate: function () {
-      this._runPricing(this.getSession().getProperty("/objectType") !== "OPPORTUNITY");
+      var that = this;
+      var fillPrices = this.getSession().getProperty("/objectType") !== "OPPORTUNITY";
+      if (!this._customerPending) { this._runPricing(fillPrices); return; }
+      // The customer (country, price group, class, Origin of Data) is still being read in the background: wait for it, the pricing call needs it.
+      var vm = this._vm();
+      vm.busyStart();
+      this._customerPending.then(function () { vm.busyEnd(); that._runPricing(fillPrices); }, function () { vm.busyEnd(); that._runPricing(fillPrices); });
     },
 
     /** Display-only order summary (sum of (price||landed cost) x rule-adjusted qty, per
@@ -1226,20 +1232,22 @@ sap.ui.define([
       vm.busyStart();
       // The customer read starts NOW, side by side with the items (measured on QUA: the account + price-group reads take ~2.4 s
       // and used to start only after the items had arrived). Calculate / Write Back wait for it (enrichStart).
-      vm.enrichStart();
+      vm.setProperty("/message", ""); // a warning about the previous content of this screen must not outlive it
       var customerRead = this._readCustomer(value, fresh);
       var customerApplied = false;
       var applyCustomer = function (regionFromItems) {
         if (customerApplied) { return; }
         customerApplied = true;
-        customerRead
+        // Not shown as "Looking up…" (an empty quote has nothing to look up) and it does not block the buttons: only Calculate needs the
+        // customer, and it waits for this promise when pressed (onCalculate).
+        that._customerPending = customerRead
           .then(function (res) {
             if (!res) { return; }
             if (res.status !== "OK") { if (res.message) { that._message(res.message, "Warning"); } return; }
             vm.setProperty("/customer", res.customer || null);
             if (!regionFromItems && res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
           })
-          .finally(function () { vm.enrichEnd(); });
+          .then(function () { that._customerPending = null; }, function () { that._customerPending = null; });
       };
       // Step 1 of 2: the items only. The customer read is the slowest part of opening a quote (4+ s) and nothing on screen
       // waits for it, so it follows in the background (_readCustomer, started in parallel); Calculate waits for it (see enrichStart).
