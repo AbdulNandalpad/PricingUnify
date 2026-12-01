@@ -70,17 +70,22 @@ const DEFAULT_FIELD_MAP = {
   //   C4C writes CostAmount (cost for the whole price/cost unit), the STANDARD item price
   //   ItemMainPrice.Rate (price for the whole unit, = OData MainPrice + MainPriceCurrencyCode, its
   //   base quantity MainPriceBaseQuantity = the price unit, e.g. 100) and ZMarginBI (margin in PERCENT,
-  //   69.00). ZItemCost / ZItemMargin* / NetAmount are DERIVED by C4C from those (feed: 759 = 2.53 x
-  //   30000/100) and ZRecommendPrice/ZRecommendMargin only get a first value when empty — so none of
-  //   those are written. A blank name = that value is not written. Overridable on Connections.
+  //   69.00). NetAmount is derived by C4C's pricing engine and ZRecommendPrice/ZRecommendMargin only get a first
+  //   value when empty — those are not written. A blank name = that value is not written. Overridable on Connections.
   landedCost: 'CostAmountContent_KUT', // our landed cost per price unit
   landedCostCurrency: 'CostAmountcurrencyCode_KUT',
   price: 'MainPrice', // QUOTE only: the standard item price per price unit (as the grid shows it)
   priceCurrency: 'MainPriceCurrencyCode',
   marginPct: 'ZMarginBI_KUT', // QUOTE only: percent, as C4C itself stores it
   priceUnitField: 'MainPriceBaseQuantity', // READ-only check: C4C's price unit must equal ours, else refuse
-  lineCost: '', // derived by C4C (ZItemCostcontent); set a name here only if C4C stops deriving it
+  // Derived line totals. C4C's AfterModify normally derives them, but write-back now runs as the technical user whose
+  // changes skip that logic (heavy and slow), so they are written here: cost total = landed x qty / unit; margin amount =
+  // line value - cost total; margin percent of the line value (3 decimals, as C4C stores it). A blank name = not written.
+  lineCost: 'ZItemCostcontent',
   lineCostCurrency: 'ZItemCostcurrencyCode',
+  lineMargin: 'ZItemMargincontent', // QUOTE only
+  lineMarginCurrency: 'ZItemMargincurrencyCode',
+  lineMarginPct: 'ZItemMarginPercent',
   cost: '', // the fetched base cost has no C4C home
   // Explanation texts (C4C's own Cdesc / Pdesc / Mdesc / sDesc, tenant spellings from the item feed). This app keeps
   // nothing, so the calculation is RECORDED here, built from the trace (srv/lib/explain.js). Price/margin texts are
@@ -157,6 +162,9 @@ const DEFAULT_FIELD_MAP = {
     // Per-sales-org product data (navigation ProductSales; its properties per the tenant's
     // $metadata): the raw ERP stock class lives here, NOT on the quote item.
     productSalesNav: 'ProductSales',
+    // Expanding ProductSales (raw stock class per sales org) is heavy and the screen no longer uses it (stock class comes from the
+    // Origin of Data rules) — off by default; set true to get it back.
+    productSalesExpand: false,
     productSalesOrg: 'SalesOrganisationID',
     // The product's category (navigation ProductCategoryAssignment, field ProductCategoryID —
     // names from the tenant $metadata).
@@ -213,6 +221,8 @@ function isTrue(v) { return v === true || v === 1 || /^(true|x|1|yes|y)$/i.test(
 function createC4cClient({
   destinationName = 'C4C_ODATA',
   resolveDestination = envDestinationResolver,
+  resolveWriteDestination = null, // the user write-back runs as (see writeBack); null = use the read user
+  cache = null, // optional short-lived lookup cache (lib/lookup-cache.js)
   servicePath = process.env.C4C_SERVICE_PATH || DEFAULT_SERVICE_PATH,
   fieldMap,
   fetchImpl = fetch,
@@ -389,9 +399,24 @@ function createC4cClient({
    */
   async function writeBack({ objectType, objectId, items, user }) {
     const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
-    const gated = await gate(objectId);
-    if (gated.error) return gated.error;
-    const destination = gated.destination;
+    // WRITE identity: C4C's AfterModify scripts skip their heavy line logic (origin-of-data lookups, price flags, margin
+    // sync, description rewriting) for one technical user — every update made as the normal integration user ran all of it
+    // per PATCH and was slow. The write user needs its own password (env only); without it the write falls back to the
+    // normal user, still works, and says so.
+    let destination;
+    let slowNote = '';
+    const wd = resolveWriteDestination ? await resolveWriteDestination(destinationName) : null;
+    if (wd && wd.url && wd.username && wd.password) {
+      if (!objectId) return { status: 'C4C_ERROR', message: 'objectId is required.' };
+      destination = wd;
+    } else {
+      const gated = await gate(objectId);
+      if (gated.error) return gated.error;
+      destination = gated.destination;
+      if (resolveWriteDestination) {
+        slowNote = ` The update ran as "${destination.username}" because the write user's password (C4C_WRITE_PASSWORD) is not set, so C4C ran its full line logic and this took longer.`;
+      }
+    }
 
     const root = destination.url.replace(/\/$/, '') + servicePath;
     const base = { ...authHeaders(destination), Accept: 'application/json' };
@@ -478,17 +503,20 @@ function createC4cClient({
 
         put(fields.cost, line.cost);
         put(fields.pricingType, line.pricingType);
+        // Line totals (C4C derives them itself on a normal edit; the write user skips that logic, so they are written):
+        // cost total = landed x qty / unit. Only when quantity and unit are valid numbers — never a guess.
+        let costTotal = null;
         if (has(line.landedCost)) {
           put(fields.landedCost, line.landedCost);
           if (fields.landedCost) put(fields.landedCostCurrency, cur);
-          // Line cost total = unit cost per price unit x quantity / price unit. Only when the
-          // caller sent a valid quantity — never a guess.
           const qty = Number(line.quantity);
           const unit = has(line.priceUnit) ? Number(line.priceUnit) : 1;
-          if (fields.lineCost && Number.isFinite(qty) && qty > 0 && Number.isFinite(unit) && unit > 0) {
-            const total = new Decimal(String(line.landedCost)).times(String(line.quantity)).div(String(has(line.priceUnit) ? line.priceUnit : 1)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-            body[fields.lineCost] = total.toFixed(2);
-            put(fields.lineCostCurrency, cur);
+          if (Number.isFinite(qty) && qty > 0 && Number.isFinite(unit) && unit > 0) {
+            costTotal = new Decimal(String(line.landedCost)).times(String(line.quantity)).div(String(has(line.priceUnit) ? line.priceUnit : 1));
+            if (fields.lineCost) {
+              body[fields.lineCost] = costTotal.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
+              put(fields.lineCostCurrency, cur);
+            }
           }
         }
         // The calculation, recorded in C4C's own description fields (the app itself keeps nothing).
@@ -503,6 +531,17 @@ function createC4cClient({
           if (has(line.price)) {
             put(fields.price, line.price);
             if (fields.price) put(fields.priceCurrency, cur);
+            // line margin = line value - cost total, and its share of the line value (3 decimals like C4C's 68.995)
+            const qty = Number(line.quantity);
+            const unit = has(line.priceUnit) ? Number(line.priceUnit) : 1;
+            if (costTotal && Number.isFinite(qty) && qty > 0 && Number.isFinite(unit) && unit > 0) {
+              const value = new Decimal(String(line.price)).times(String(line.quantity)).div(String(has(line.priceUnit) ? line.priceUnit : 1));
+              if (value.gt(0)) {
+                const margin = value.minus(costTotal);
+                if (fields.lineMargin) { body[fields.lineMargin] = margin.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2); put(fields.lineMarginCurrency, cur); }
+                if (fields.lineMarginPct) body[fields.lineMarginPct] = margin.div(value).times(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toFixed(3);
+              }
+            }
           }
           put(fields.marginPct, line.marginPct);
         }
@@ -590,7 +629,8 @@ function createC4cClient({
         }
       }
 
-      return { status: 'OK', written, objectId, ...(warning ? { warning } : {}) };
+      const finalWarning = [warning, slowNote.trim()].filter(Boolean).join(' ');
+      return { status: 'OK', written, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }
@@ -636,12 +676,21 @@ function createC4cClient({
    * description/base UoM today; supplier is NOT here: it lives in the custom OriginOfData
    * BO, which needs its own OData service name from the owner before we can read it).
    */
-  async function fetchProductDetails({ partNumbers }) {
-    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
-    if (parts.length === 0) return { status: 'OK', products: {} };
-    const gated = await gate(parts[0]);
+  async function fetchProductDetails({ partNumbers, fresh = false }) {
+    const allParts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
+    if (allParts.length === 0) return { status: 'OK', products: {} };
+    const gated = await gate(allParts[0]);
     if (gated.error) return gated.error;
     const destination = gated.destination;
+    // Parts looked up a few minutes ago are reused (master data, the same for every user); only the rest goes to C4C.
+    const ckey = (p) => `product|${destination.url}|${p}`;
+    const cached = {};
+    const parts = [];
+    for (const p of allParts) {
+      const hit = cache && !fresh ? cache.get(ckey(p)) : undefined;
+      if (hit !== undefined) { if (hit) cached[p] = hit; } else { parts.push(p); }
+    }
+    if (parts.length === 0) return { status: 'OK', products: cached };
 
     const r = fields.read;
     const productPath = r.productServicePath || servicePath;
@@ -656,7 +705,8 @@ function createC4cClient({
     async function oneChunk(chunkParts) {
       const filter = chunkParts.map((p) => `${r.productId} eq '${odataLit(p)}'`).join(' or ');
       const base = `${root}/${r.productCollection}?$filter=${filter}&$top=${chunkParts.length}`;
-      let res = useExpand ? await get(`${base}&$expand=${r.productSalesNav},${r.productCategoryNav}`) : null;
+      const navs = [r.productSalesExpand ? r.productSalesNav : '', r.productCategoryNav].filter(Boolean).join(',');
+      let res = useExpand ? await get(`${base}&$expand=${navs}`) : null;
       let expanded = !!(res && res.ok);
       if (!res || !res.ok) { useExpand = false; res = await get(base); }
       if (!res.ok) { const e = new Error(`C4C product lookup failed (HTTP ${res.status} on ${productPath}/${r.productCollection}).`); e.typed = true; throw e; }
@@ -672,7 +722,7 @@ function createC4cClient({
         for (const row of rows) {
           const id = str(row[r.productId]);
           if (!id) continue;
-          const nav = expanded ? row[r.productSalesNav] : null;
+          const nav = expanded && r.productSalesExpand ? row[r.productSalesNav] : null;
           const salesRows = Array.isArray(nav) ? nav : ((nav && nav.results) || []);
           const catNav = expanded ? row[r.productCategoryNav] : null;
           const catRows = Array.isArray(catNav) ? catNav : ((catNav && catNav.results) || []);
@@ -684,7 +734,8 @@ function createC4cClient({
           };
         }
       }
-      return { status: 'OK', products };
+      if (cache) for (const p of parts) cache.set(ckey(p), products[p] || null); // a part C4C does not know is remembered too
+      return { status: 'OK', products: { ...cached, ...products } };
     } catch (err) {
       return err.typed ? { status: 'C4C_ERROR', message: err.message } : { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }
@@ -696,12 +747,21 @@ function createC4cClient({
    * a given line (Origin of Data, warehouse, default supplier) is decided by the pure picker
    * in lib/origin-of-data.js, so the rules are testable without C4C.
    */
-  async function fetchOriginOfDataRows({ partNumbers }) {
-    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
-    if (parts.length === 0) return { status: 'OK', suppliers: [], warehouses: [] };
-    const gated = await gate(parts[0]);
+  async function fetchOriginOfDataRows({ partNumbers, fresh = false }) {
+    const allParts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
+    if (allParts.length === 0) return { status: 'OK', suppliers: [], warehouses: [] };
+    const gated = await gate(allParts[0]);
     if (gated.error) return gated.error;
     const destination = gated.destination;
+    const ckey = (p) => `origin|${destination.url}|${p}`;
+    const cachedSuppliers = [];
+    const cachedWarehouses = [];
+    const parts = [];
+    for (const p of allParts) {
+      const hit = cache && !fresh ? cache.get(ckey(p)) : undefined;
+      if (hit) { cachedSuppliers.push(...hit.suppliers); cachedWarehouses.push(...hit.warehouses); } else { parts.push(p); }
+    }
+    if (parts.length === 0) return { status: 'OK', suppliers: cachedSuppliers, warehouses: cachedWarehouses };
 
     const r = fields.read;
     const root = destination.url.replace(/\/$/, '') + r.originServicePath;
@@ -727,29 +787,32 @@ function createC4cClient({
         (chunkParts) => Promise.all([getAll(r.originSupplierCollection, chunkParts), getAll(r.originWarehouseCollection, chunkParts)]));
       const supplierRows = perChunk.flatMap((c) => c[0]);
       const warehouseRows = perChunk.flatMap((c) => c[1]);
-      return {
-        status: 'OK',
-        suppliers: supplierRows.map((x) => ({
-          partNumber: str(x[r.originMaterial]),
-          ood: str(x[r.originOod]),
-          parentOod: str(x[r.originParentOod]),
-          supplierId: str(x[r.originSupplierCode]),
-          externalId: str(x[r.originSupplierExternalId]),
-          name: str(x[r.originSupplierName]),
-          isDefault: x[r.originSupplierDefault] === true,
-        })),
-        warehouses: warehouseRows.map((x) => ({
-          partNumber: str(x[r.originMaterial]),
-          ood: str(x[r.originOod]),
-          warehouseId: str(x[r.originWarehouseId]),
-          stockClassRaw: str(x[r.originStockClass]),
-          strategyCode: str(x[r.originStrategyCode]),
-          strategyDesc: str(x[r.originStrategyDesc]),
-          leadTime: str(x[r.originLeadTime]),
-          country: str(x[r.originCountry]),
-          preferred: isTrue(x[r.originPreferredWarehouse]),
-        })),
-      };
+      const suppliers = supplierRows.map((x) => ({
+        partNumber: str(x[r.originMaterial]),
+        ood: str(x[r.originOod]),
+        parentOod: str(x[r.originParentOod]),
+        supplierId: str(x[r.originSupplierCode]),
+        externalId: str(x[r.originSupplierExternalId]),
+        name: str(x[r.originSupplierName]),
+        isDefault: x[r.originSupplierDefault] === true,
+      }));
+      const warehouses = warehouseRows.map((x) => ({
+        partNumber: str(x[r.originMaterial]),
+        ood: str(x[r.originOod]),
+        warehouseId: str(x[r.originWarehouseId]),
+        stockClassRaw: str(x[r.originStockClass]),
+        strategyCode: str(x[r.originStrategyCode]),
+        strategyDesc: str(x[r.originStrategyDesc]),
+        leadTime: str(x[r.originLeadTime]),
+        country: str(x[r.originCountry]),
+        preferred: isTrue(x[r.originPreferredWarehouse]),
+      }));
+      if (cache) {
+        for (const p of parts) {
+          cache.set(ckey(p), { suppliers: suppliers.filter((x) => x.partNumber === p), warehouses: warehouses.filter((x) => x.partNumber === p) });
+        }
+      }
+      return { status: 'OK', suppliers: [...cachedSuppliers, ...suppliers], warehouses: [...cachedWarehouses, ...warehouses] };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C Origin of Data lookup failed: ${err.message}` };
     }

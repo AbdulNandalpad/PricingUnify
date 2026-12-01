@@ -134,6 +134,7 @@ the environment as a badge (green QUA / red PROD) and the Admin → Connections 
 | API6 gateway URL | built in: `https://apimqua.tss.trelleborg.com` | **none built in** — set `API6_BASE_URL_PROD` (or the Connections tab) |
 | C4C tenant URL | built in: `https://my352500.crm.ondemand.com` | **none built in** — set `C4C_URL_PROD` (or the Connections tab) |
 | API6 credentials (Basic) | `API6_USERNAME_QUA` / `API6_PASSWORD_QUA` (or the unsuffixed `API6_USERNAME` / `API6_PASSWORD`) | `API6_USERNAME_PROD` / `API6_PASSWORD_PROD` **only** |
+| C4C write-back user (`_C4C_DEV_ODA` by default in QUA) | `C4C_WRITE_PASSWORD_QUA` (or unsuffixed); user override `C4C_WRITE_USERNAME` | `C4C_WRITE_USERNAME_PROD` / `C4C_WRITE_PASSWORD_PROD` **only** |
 | C4C technical user | `C4C_USERNAME_QUA` / `C4C_PASSWORD_QUA` (or unsuffixed; user defaults to `Tss.integration`) | `C4C_USERNAME_PROD` / `C4C_PASSWORD_PROD` **only** |
 | Mode | `API6_MODE` (`recorded` until you set `live`) — `API6_MODE_PROD` overrides it for PROD | |
 

@@ -116,6 +116,10 @@
           <OverflowToolbar>
             <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' }" level="H4"/>
             <SearchField width="17rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
+            <HBox alignItems="Center" class="sapUiSmallMarginBegin" visible="{vm>/enriching}">
+              <BusyIndicator size="1rem" class="sapUiTinyMarginEnd"/>
+              <Text text="{i18n>enrichingHint}"/>
+            </HBox>
             <ObjectStatus text="{vm>/orderTotal}" state="Information" class="sapUiSmallMarginBegin" visible="{= !!${vm>/orderTotal} }"/>
             <ToolbarSpacer/>
             <Button id="reloadItemsBtn" icon="sap-icon://refresh" tooltip="{i18n>reloadObject}" type="Transparent"
@@ -135,11 +139,11 @@
             <Button id="calculateBtn" type="Emphasized" icon="sap-icon://simulate"
               text="{= ${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCost} : ${i18n>calcCostPrice} }"
               tooltip="{= ${session>/objectType} === 'OPPORTUNITY' ? ${i18n>calcCostTip} : ${i18n>calcCostPriceTip} }"
-              press=".onCalculate" enabled="{= !${vm>/busy} }">
+              press=".onCalculate" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} }">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
             <Button id="writeBackBtn" text="{i18n>writeBack}" icon="sap-icon://journey-arrive"
-              press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; ${vm>/writableCount} > 0 }"
+              press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} &amp;&amp; ${vm>/writableCount} > 0 }"
               tooltip="{= ${vm>/writableCount} > 0 ? '' : ${i18n>writeBackDisabledTip} }">
               <layoutData><OverflowToolbarLayoutData priority="High"/></layoutData>
             </Button>

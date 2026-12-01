@@ -843,7 +843,7 @@ module.exports = (srv) => {
 
   srv.on('fetchC4cProductDetails', async (req) => {
     const { partNumbers, region, salesOrg } = req.data.payload || {};
-    const res = await currentC4c().fetchProductDetails({ partNumbers: Array.isArray(partNumbers) ? partNumbers : [] });
+    const res = await currentC4c().fetchProductDetails({ partNumbers: Array.isArray(partNumbers) ? partNumbers : [], fresh: !!(req.data.payload || {}).fresh });
     if (res.status !== 'OK') return res;
 
     // Raw ERP stock class (ProductSales.StockClass, per sales org) -> canonical MTS/NonMTS
@@ -854,11 +854,15 @@ module.exports = (srv) => {
     for (const product of Object.values(res.products)) {
       product.productCategory = (product.categories || []).length === 1 ? product.categories[0] : ''; // several categories = not guessed
       delete product.categories;
-      const resolved = resolveProductStockClass(product.sales, { salesOrg, map });
+      // ProductSales is only read when `read.productSalesExpand` is on (off by default: heavy, and the screen takes the
+      // stock class from the Origin of Data rules). Nothing read = nothing to resolve, and no note about it.
+      if ((product.sales || []).length > 0) {
+        const resolved = resolveProductStockClass(product.sales, { salesOrg, map });
+        if (resolved.stockClassRaw) product.stockClassRaw = resolved.stockClassRaw;
+        if (resolved.stockClass) product.stockClass = resolved.stockClass;
+        if (resolved.note) product.stockClassNote = resolved.note;
+      }
       delete product.sales;
-      if (resolved.stockClassRaw) product.stockClassRaw = resolved.stockClassRaw;
-      if (resolved.stockClass) product.stockClass = resolved.stockClass;
-      if (resolved.note) product.stockClassNote = resolved.note;
     }
     return res;
   });
@@ -871,7 +875,7 @@ module.exports = (srv) => {
     const regionOods = region ? store.listOodsForRegion(region, todayIso()) : [];
     const defaultOod = regionOods.length === 1 ? regionOods[0] : '';
     const lines = (Array.isArray(items) ? items : []).map((l) => (String(l.ood || '').trim() ? l : { ...l, ood: defaultOod, oodDefaulted: !!defaultOod }));
-    const rows = await currentC4c().fetchOriginOfDataRows({ partNumbers: lines.map((l) => l.partNumber) });
+    const rows = await currentC4c().fetchOriginOfDataRows({ partNumbers: lines.map((l) => l.partNumber), fresh: !!(req.data.payload || {}).fresh });
     if (rows.status !== 'OK') return rows;
 
     let map = null;

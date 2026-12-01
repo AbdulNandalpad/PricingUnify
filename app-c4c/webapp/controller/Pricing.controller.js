@@ -52,6 +52,11 @@ sap.ui.define([
       // frees when the LAST one finishes — a plain boolean cleared early under a running call.
       vm.busyStart = function () { this._busyN = (this._busyN || 0) + 1; this.setProperty("/busy", true); };
       vm.busyEnd = function () { this._busyN = Math.max(0, (this._busyN || 1) - 1); this.setProperty("/busy", this._busyN > 0); };
+      // Background look-ups (supplier / stock type / warehouse / description) must NOT freeze the grid: the quote shows at once,
+      // the cells fill in, and only Calculate / Write Back wait for them (they need those values).
+      vm.setProperty("/enriching", false);
+      vm.enrichStart = function () { this._enrN = (this._enrN || 0) + 1; this.setProperty("/enriching", true); };
+      vm.enrichEnd = function () { this._enrN = Math.max(0, (this._enrN || 1) - 1); this.setProperty("/enriching", this._enrN > 0); };
       this.getView().setModel(vm, "vm");
       this._addRow();
 
@@ -448,31 +453,35 @@ sap.ui.define([
      *  caller keeps the grid busy until it's done. */
     _enrichFromProductMaster: function () {
       // The two lookups do not depend on each other (supplier / stock type / warehouse vs description / UoM / category), so
-      // they run side by side: one round trip of waiting instead of two.
-      return Promise.all([this._enrichFromOriginOfData(), this._enrichFromProductDetails()]);
+      // they run side by side: one round trip of waiting instead of two. Runs in the background (see enrichStart).
+      var vm = this._vm();
+      var fresh = !!this._freshLookups; // "Reload from C4C" asks C4C again instead of using the server's few-minute cache
+      this._freshLookups = false;
+      vm.enrichStart();
+      return Promise.all([this._enrichFromOriginOfData(fresh), this._enrichFromProductDetails(fresh)])
+        .finally(function () { vm.enrichEnd(); });
     },
 
     /** Supplier ID / external ID / name and the warehouse's stock class from C4C's custom
      *  Origin of Data object (the same lookup C4C's own Supplier Information does), per line:
      *  needs the line's Origin of Data. Fills only BLANK cells — a user's entry always wins.
      *  Ambiguous suppliers / unmapped stock classes are reported, never guessed. */
-    _enrichFromOriginOfData: function () {
+    _enrichFromOriginOfData: function (fresh) {
       var that = this;
       var vm = this._vm();
       var rows = vm.getProperty("/items");
       var lines = [];
-      var rowIdx = [];
-      rows.forEach(function (r, i) {
+      var targets = []; // the row OBJECTS asked about: lines may be removed or reordered while C4C answers, an index would then fill the wrong line
+      rows.forEach(function (r) {
         if (!(r.partNumber || "").trim()) { return; }
         if ((r.supplier || "").trim() && (r.supplierExternalId || "").trim() && r.stockClassSel && (r.warehouse || "").trim()) { return; }
         lines.push({ partNumber: r.partNumber.trim(), ood: (r.ood || "").trim(), warehouse: (r.warehouse || "").trim() });
-        rowIdx.push(i);
+        targets.push(r);
       });
       if (lines.length === 0) { return Promise.resolve(); }
       var session = this.getSession();
-      vm.busyStart();
       return this.callRest("/rest/pricing/fetchC4cOriginOfData", {
-        body: { payload: { items: lines, region: session.getProperty("/region"), salesOrg: session.getProperty("/salesOrg") } }
+        body: { payload: { items: lines, region: session.getProperty("/region"), salesOrg: session.getProperty("/salesOrg"), fresh: !!fresh } }
       })
         .then(function (res) {
           if (res.status !== "OK") {
@@ -483,7 +492,7 @@ sap.ui.define([
           var items = vm.getProperty("/items");
           var notes = {};
           res.results.forEach(function (o, k) {
-            var r = items[rowIdx[k]];
+            var r = targets[k];
             if (!r) { return; }
             // A line that had no Origin of Data gets its region's own (shown in the column).
             if (o.ood && !(r.ood || "").trim()) { r.ood = o.ood; }
@@ -531,8 +540,7 @@ sap.ui.define([
             that._message(bundle.getText("originOfDataNotes", [text]), "Warning");
           }
         })
-        .catch(function (err) { that._enrichmentFailed(err); })
-        .finally(function () { vm.busyEnd(); });
+        .catch(function (err) { that._enrichmentFailed(err); });
     },
 
     /** Enrichment is a convenience — the grid stays usable — but a failure is SAID, never an empty cell with no reason. */
@@ -541,7 +549,7 @@ sap.ui.define([
       this._message(bundle.getText("enrichFailed", [String((err && err.message) || err)]), "Warning");
     },
 
-    _enrichFromProductDetails: function () {
+    _enrichFromProductDetails: function (fresh) {
       var that = this;
       var vm = this._vm();
       var parts = vm.getProperty("/items")
@@ -552,9 +560,8 @@ sap.ui.define([
         .map(function (r) { return r.partNumber.trim(); });
       if (parts.length === 0) { return Promise.resolve(); }
       var session = this.getSession();
-      vm.busyStart();
       return this.callRest("/rest/pricing/fetchC4cProductDetails", {
-        body: { payload: { partNumbers: parts, region: session.getProperty("/region"), salesOrg: session.getProperty("/salesOrg") } }
+        body: { payload: { partNumbers: parts, region: session.getProperty("/region"), salesOrg: session.getProperty("/salesOrg"), fresh: !!fresh } }
       })
         .then(function (res) {
           if (res.status !== "OK") { return; }
@@ -568,8 +575,7 @@ sap.ui.define([
           });
           vm.setProperty("/items", items);
         })
-        .catch(function (err) { that._enrichmentFailed(err); })
-        .finally(function () { vm.busyEnd(); });
+        .catch(function (err) { that._enrichmentFailed(err); });
     },
 
     _message: function (text, type) {
@@ -889,6 +895,7 @@ sap.ui.define([
     },
 
     onReloadObject: function () {
+      this._freshLookups = true; // the user asked to reload: do not serve supplier/warehouse rows from the few-minute cache
       this._loadObject(this.getSession().getProperty("/objectId"));
     },
 
@@ -936,7 +943,7 @@ sap.ui.define([
             if (res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
             that._message(bundle.getText("c4cLoaded", [res.items.length, value]) +
               (res.region && res.region.value ? " " + bundle.getText("c4cRegionSet", [res.region.value]) : ""), "Success");
-            return that._enrichFromProductMaster();
+            that._enrichFromProductMaster(); // background: the quote is already on screen, supplier / stock type / warehouse fill in
           } else if (res.status === "C4C_NOT_CONFIGURED" || res.status === "C4C_CREDENTIALS_MISSING") {
             that._message(res.message, "Warning");
           } else {

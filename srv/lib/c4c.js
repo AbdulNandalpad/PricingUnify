@@ -1,6 +1,11 @@
 const { createC4cClient } = require('./c4c-client');
 const { store } = require('./store');
 const environment = require('./environment');
+const { createLookupCache } = require('./lookup-cache');
+
+// Master-data lookups (supplier/warehouse rows, product descriptions) are reused for a few minutes across users and
+// quotes. C4C_LOOKUP_CACHE_SECONDS=0 switches it off.
+const lookupCache = createLookupCache({ ttlSeconds: process.env.C4C_LOOKUP_CACHE_SECONDS === undefined || process.env.C4C_LOOKUP_CACHE_SECONDS === '' ? 300 : Number(process.env.C4C_LOOKUP_CACHE_SECONDS) });
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -45,8 +50,27 @@ function currentC4c() {
     };
   };
 
+  // WRITE-BACK identity: the technical user whose changes C4C's own AfterModify scripts do not run their heavy logic for
+  // (owner, 2026-12-01). Same tenant URL; own user + password (C4C_WRITE_USERNAME / C4C_WRITE_PASSWORD, env only —
+  // the user name has a QUA default, the password never does). Without that password the client falls back to the
+  // normal integration user and says so in the result.
+  const resolveWriteDestination = (name) => {
+    const fromEnv = envDestinations(`${name}_WRITE`);
+    if (fromEnv) return fromEnv;
+    const read = resolveDestination(name);
+    const readUrl = read && !(read instanceof Promise) ? read.url : null;
+    return {
+      name: `${name}_WRITE`,
+      url: readUrl,
+      username: environment.secretVar('C4C_WRITE_USERNAME') || environment.profile().c4cWriteUsername || null,
+      password: environment.secretVar('C4C_WRITE_PASSWORD') || null,
+    };
+  };
+
   return createC4cClient({
     resolveDestination,
+    resolveWriteDestination,
+    ...(lookupCache.enabled ? { cache: lookupCache } : {}),
     ...(c.servicePath && String(c.servicePath).trim() ? { servicePath: String(c.servicePath).trim() } : {}),
     ...(c.fieldMap && Object.keys(c.fieldMap).length ? { fieldMap: c.fieldMap } : {}),
   });

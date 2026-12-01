@@ -18,6 +18,9 @@ const PROFILES = {
     api6BaseUrl: 'https://apimqua.tss.trelleborg.com',
     c4cUrl: 'https://my352500.crm.ondemand.com',
     c4cUsername: 'Tss.integration',
+    // The technical user C4C's own scripts recognise (Item/Root AfterModify skip their heavy line logic for it): used for
+    // WRITE-BACK only, so a write does not trigger the full price/origin/margin logic on every PATCH. Password: env only.
+    c4cWriteUsername: '_C4C_DEV_ODA',
   },
 };
 

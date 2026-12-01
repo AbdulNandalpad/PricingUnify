@@ -14,3 +14,5 @@ modules:
       API6_PASSWORD: "<API6 password>"
       C4C_USERNAME: "Tss.integration"     # QUA integration user (also the built-in default)
       C4C_PASSWORD: "<C4C password>"
+      # Write-back runs as the technical user _C4C_DEV_ODA (C4C skips its heavy AfterModify logic for it). Its password:
+      C4C_WRITE_PASSWORD: "<password of _C4C_DEV_ODA>"

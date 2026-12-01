@@ -30,6 +30,8 @@ Owner decision 2026-12-01: first make the app work well (performance), then logi
 - [ ] Hardcoded C4C routing still to become config: OOD → SAP fallbacks, warehouse defaults (CNSHS1 vs CNSHF1), L_LCE rerouting.
 - [ ] Kits: write-back of priced kit rows; recognising kits on a loaded quote; C4C kit numbering. China cost-based line value (sample pending). SPU and quote-level approval total/margin stay parked.
 
+- [ ] PROD write-back user: the technical user C4C's AfterModify scripts skip (`_C4C_DEV_ODA` in QUA) — confirm the PROD user name and set `C4C_WRITE_USERNAME_PROD` / `C4C_WRITE_PASSWORD_PROD`; check what that user's writes still skip in PROD scripts (price flags, derived totals, operational cost component).
+
 ## 5. Performance and operations
 - [ ] Measure a 100-line quote against the REAL gateway and C4C (our side was ~25 ms for 100 lines; lookups were chunked/parallelised 2026-12-01).
 - [ ] Outbound timeouts and retry policy for API6 and C4C calls; behaviour when one is slow or down.

@@ -68,9 +68,12 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
   // the REAL C4C item fields (from the tenant's own quote-item feed), amounts with their currency
   assert.deepEqual(itemPatch.body, {
     CostAmountContent_KUT: '130.78', CostAmountcurrencyCode_KUT: 'EUR', // C4C CostAmount: cost per price unit
+    ZItemCostcontent: '65.39', ZItemCostcurrencyCode: 'EUR',            // line cost total: 130.78 x 50 / 100
     MainPrice: '150.00', MainPriceCurrencyCode: 'EUR',                   // the standard item price per price unit
+    ZItemMargincontent: '9.61', ZItemMargincurrencyCode: 'EUR',          // line value 75.00 - cost total 65.39
+    ZItemMarginPercent: '12.813',                                        // 9.61 / 75.00, 3 decimals like C4C's 68.995
     ZMarginBI_KUT: '12.8',                                               // percent, as C4C stores it
-  }); // ZItemCost / ZItemMargin / NetAmount are derived by C4C, never written
+  }); // (the write user skips C4C's own derivation, so the totals are written; NetAmount is the pricing engine's)
   // the old placeholder names are gone: C4C answered "Property 'Cost_SDK' not found"
   assert.equal(itemPatch.body.Cost_SDK, undefined);
 
@@ -142,13 +145,21 @@ test('the field map is configuration: an override changes what gets written, not
   assert.equal(itemPatch.body.CostAmountContent_KUT, undefined);
 });
 
-test('write-back: the line cost total is written only when a field name is configured (C4C derives ZItemCost itself)', async () => {
-  const c4c = fakeC4c();
-  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, fieldMap: { lineCost: 'ZItemCostcontent' } });
-  await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78' }] });
-  const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
-  assert.equal(patch.body.ZItemCostcontent, '65.39'); // 130.78 x 50 / 100
-  assert.equal(patch.body.ZItemCostcurrencyCode, 'EUR');
+test('write-back: the derived line totals can be switched off by blanking their field names; an opportunity gets the cost total but never a margin', async () => {
+  const off = fakeC4c();
+  await createC4cClient({ resolveDestination: () => DEST, fetchImpl: off.fetchImpl, fieldMap: { lineCost: '', lineMargin: '', lineMarginPct: '' } })
+    .writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78', price: '150' }] });
+  const b1 = off.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  assert.equal(b1.ZItemCostcontent, undefined);
+  assert.equal(b1.ZItemMarginPercent, undefined);
+
+  const opp = fakeC4c();
+  await createC4cClient({ resolveDestination: () => DEST, fetchImpl: opp.fetchImpl })
+    .writeBack({ objectType: 'OPPORTUNITY', objectId: 'O-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78', price: '150' }] });
+  const b2 = opp.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityItemCollection')).body;
+  assert.equal(b2.ZItemCostcontent, '65.39');
+  assert.equal(b2.ZItemMargincontent, undefined);
+  assert.equal(b2.ZItemMarginPercent, undefined);
 });
 
 test('write-back: a price unit that differs from the C4C item\'s own (MainPriceBaseQuantity) is refused before anything is written', async () => {
@@ -300,7 +311,8 @@ test('fetchProductDetails looks up a set of parts in one or-filtered call and ma
     'ORAR00125-N7H07': { description: 'O-Rings', uom: 'EA', categories: [], sales: [] },
     'EU-T100': { description: 'Verification part', uom: '', categories: [], sales: [] },
   });
-  assert.match(calls[0], /&\$expand=ProductSales/);
+  assert.match(calls[0], /&\$expand=ProductCategoryAssignment$/); // ProductSales is NOT expanded by default (heavy, unused)
+  assert.ok(!calls[0].includes('ProductSales'));
   // One call, duplicates/blanks dropped, or-joined filter against the material collection.
   assert.equal(calls.length, 1);
   assert.match(calls[0], /ProductCollection\?\$filter=ID eq 'ORAR00125-N7H07' or ID eq 'EU-T100'/);
@@ -311,7 +323,7 @@ test('fetchProductDetails looks up a set of parts in one or-filtered call and ma
   assert.equal((await offline.fetchProductDetails({ partNumbers: ['X'] })).status, 'C4C_NOT_CONFIGURED');
 });
 
-test('fetchProductDetails returns the raw stock class per sales org from the ProductSales expand, and retries without $expand if the tenant rejects it', async () => {
+test('fetchProductDetails returns the raw stock class per sales org when productSalesExpand is switched on, and retries without $expand if the tenant rejects it', async () => {
   const urls = [];
   const withSales = async (url) => {
     urls.push(url);
@@ -324,7 +336,7 @@ test('fetchProductDetails returns the raw stock class per sales org from the Pro
       ] },
     }] } });
   };
-  const ok = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: withSales }).fetchProductDetails({ partNumbers: ['ORAR00125-N7H07'] });
+  const ok = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: withSales, fieldMap: { read: { productSalesExpand: true } } }).fetchProductDetails({ partNumbers: ['ORAR00125-N7H07'] });
   assert.deepEqual(ok.products['ORAR00125-N7H07'].categories, ['OR']); // duplicates collapsed
   assert.deepEqual(ok.products['ORAR00125-N7H07'].sales, [
     { salesOrg: 'SO1', stockClassRaw: 'MTS' },
@@ -581,4 +593,80 @@ test('quote items are read page by page: a long item list is not cut at the firs
   const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
   assert.equal(res.status, 'OK');
   assert.deepEqual(res.items.map((i) => i.partNumber), ['A', 'B', 'C']);
+});
+
+// --- write identity + lookup cache ---
+
+test('write-back runs as the technical write user (C4C skips its heavy line logic for it); the read user still serves reads', async () => {
+  const auth = [];
+  const base = fakeC4c();
+  const fetchImpl = async (url, init) => { auth.push([init.method, init.headers.Authorization]); return base.fetchImpl(url, init); };
+  const WRITE = { name: 'C4C_ODATA_WRITE', url: 'https://my-c4c.example', username: '_C4C_DEV_ODA', password: 'w-secret' };
+  const client = createC4cClient({ resolveDestination: () => DEST, resolveWriteDestination: () => WRITE, fetchImpl });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1', currency: 'EUR' }] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.writtenAs, '_C4C_DEV_ODA');
+  assert.equal(res.warning, undefined);
+  const expected = 'Basic ' + Buffer.from('_C4C_DEV_ODA:w-secret').toString('base64');
+  assert.ok(auth.length > 0 && auth.every(([, a]) => a === expected), 'every call of the write run uses the write user');
+});
+
+test('without the write user\'s password the write falls back to the integration user and SAYS so (slower, never silent)', async () => {
+  const c4c = fakeC4c();
+  const NOPASS = { name: 'C4C_ODATA_WRITE', url: 'https://my-c4c.example', username: '_C4C_DEV_ODA', password: null };
+  const res = await createC4cClient({ resolveDestination: () => DEST, resolveWriteDestination: () => NOPASS, fetchImpl: c4c.fetchImpl })
+    .writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1', currency: 'EUR' }] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.writtenAs, 'tech-user');
+  assert.match(res.warning, /ran as "tech-user" because the write user's password \(C4C_WRITE_PASSWORD\) is not set/);
+});
+
+test('lookup cache: a part looked up moments ago is not asked of C4C again; fresh bypasses it; only the missing parts go out', async () => {
+  const { createLookupCache } = require('../lib/lookup-cache');
+  const cache = createLookupCache({ ttlSeconds: 60 });
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(decodeURIComponent(url));
+    const ids = [...decodeURIComponent(url).matchAll(/ID eq '([^']+)'/g)].map((m) => m[1]);
+    return jsonRes({ d: { results: ids.map((id) => ({ ID: id, Description: 'd ' + id, UnitOfMeasureCode: 'PC' })) } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache });
+  await client.fetchProductDetails({ partNumbers: ['A', 'B'] });
+  assert.equal(calls.length, 1);
+  const again = await client.fetchProductDetails({ partNumbers: ['A', 'B'] });
+  assert.equal(calls.length, 1, 'served from the cache');
+  assert.equal(again.products.B.description, 'd B');
+  const partial = await client.fetchProductDetails({ partNumbers: ['A', 'C'] });
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].includes("ID eq 'C'") && !calls[1].includes("ID eq 'A'"), 'only the missing part was requested');
+  assert.deepEqual(Object.keys(partial.products).sort(), ['A', 'C']);
+  await client.fetchProductDetails({ partNumbers: ['A'], fresh: true });
+  assert.equal(calls.length, 3, 'fresh goes to C4C');
+});
+
+test('lookup cache expires; Origin of Data rows are cached per part (including "no record")', async () => {
+  const { createLookupCache } = require('../lib/lookup-cache');
+  let t = 1000;
+  const cache = createLookupCache({ ttlSeconds: 10, now: () => t });
+  cache.set('k', 1);
+  assert.equal(cache.get('k'), 1);
+  t += 11000;
+  assert.equal(cache.get('k'), undefined);
+  assert.equal(createLookupCache({ ttlSeconds: 0 }).enabled, false);
+
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const ids = [...decodeURIComponent(url).matchAll(/MaterialID eq '([^']+)'/g)].map((m) => m[1]);
+    const isWh = url.includes('OriginOfDataWarehouseCollection');
+    return jsonRes({ d: { results: ids.filter((id) => id !== 'NOREC').map((id) => (isWh ? { MaterialID: id, OriginOfDataID: 'SAP', WarehouseID: '1020' } : { MaterialID: id, OriginOfDataID: 'SAP', GlobalSupplierCode: 'S1' })) } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache: createLookupCache({ ttlSeconds: 60 }) });
+  const first = await client.fetchOriginOfDataRows({ partNumbers: ['P1', 'NOREC'] });
+  assert.equal(first.warehouses.length, 1);
+  assert.equal(calls.length, 2);
+  const second = await client.fetchOriginOfDataRows({ partNumbers: ['P1', 'NOREC'] });
+  assert.equal(calls.length, 2, 'both parts served from the cache, the part without a record too');
+  assert.equal(second.warehouses.length, 1);
+  assert.equal(second.suppliers[0].supplierId, 'S1');
 });
