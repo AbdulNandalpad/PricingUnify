@@ -67,11 +67,10 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
   assert.equal(itemPatch.headers['x-csrf-token'], 'csrf-123');
   // the REAL C4C item fields (from the tenant's own quote-item feed), amounts with their currency
   assert.deepEqual(itemPatch.body, {
-    CostAmountContent_KUT: '130.78', CostAmountcurrencyCode_KUT: 'EUR', // unit cost per 100
-    ZItemCostcontent: '65.39', ZItemCostcurrencyCode: 'EUR',            // 130.78 x 50 / 100
-    ZRecommendPrice_KUTContent_KUT: '150.00', ZRecommendPrice_KUTCurrencyCode_KUT: 'EUR',
-    ZRecommendMargin_KUT: '12.8',
-  });
+    CostAmountContent_KUT: '130.78', CostAmountcurrencyCode_KUT: 'EUR', // C4C CostAmount: cost per price unit
+    MainPrice: '150.00', MainPriceCurrencyCode: 'EUR',                   // the standard item price per price unit
+    ZMarginBI_KUT: '12.8',                                               // percent, as C4C stores it
+  }); // ZItemCost / ZItemMargin / NetAmount are derived by C4C, never written
   // the old placeholder names are gone: C4C answered "Property 'Cost_SDK' not found"
   assert.equal(itemPatch.body.Cost_SDK, undefined);
 
@@ -94,9 +93,9 @@ test('OPPORTUNITY write-back NEVER writes a price or margin, whatever the caller
 
   const itemPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityItemCollection'));
   assert.ok(itemPatch);
-  assert.equal(itemPatch.body.ZRecommendPrice_KUTContent_KUT, undefined);
-  assert.equal(itemPatch.body.ZRecommendPrice_KUTCurrencyCode_KUT, undefined);
-  assert.equal(itemPatch.body.ZRecommendMargin_KUT, undefined);
+  assert.equal(itemPatch.body.MainPrice, undefined);
+  assert.equal(itemPatch.body.MainPriceCurrencyCode, undefined);
+  assert.equal(itemPatch.body.ZMarginBI_KUT, undefined);
   assert.equal(itemPatch.body.CostAmountContent_KUT, '130.78'); // cost fields still go
   const headerPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityCollection('));
   assert.equal(headerPatch.body.ExternallyPriced_SDK, true); // audit flags on both object types
@@ -139,8 +138,28 @@ test('the field map is configuration: an override changes what gets written, not
   const itemPatch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
   assert.equal(itemPatch.body.zNetPrice, '130.78');
   assert.equal(itemPatch.body.zLandedCost, '130.78');
-  assert.equal(itemPatch.body.ZRecommendPrice_KUTContent_KUT, undefined);
+  assert.equal(itemPatch.body.MainPrice, undefined);
   assert.equal(itemPatch.body.CostAmountContent_KUT, undefined);
+});
+
+test('write-back: the line cost total is written only when a field name is configured (C4C derives ZItemCost itself)', async () => {
+  const c4c = fakeC4c();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, fieldMap: { lineCost: 'ZItemCostcontent' } });
+  await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78' }] });
+  const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
+  assert.equal(patch.body.ZItemCostcontent, '65.39'); // 130.78 x 50 / 100
+  assert.equal(patch.body.ZItemCostcurrencyCode, 'EUR');
+});
+
+test('write-back: a price unit that differs from the C4C item\'s own (MainPriceBaseQuantity) is refused before anything is written', async () => {
+  const c4c = fakeC4c({ items: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', MainPriceBaseQuantity: '100.00000000000000', __metadata: { etag: 'W/"1"' } }] });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const bad = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', priceUnit: 1, landedCost: '1', price: '2', currency: 'EUR' }] });
+  assert.equal(bad.status, 'C4C_ERROR');
+  assert.match(bad.message, /Price unit differs.*prices per 100 pcs, the app per 1/);
+  assert.equal(c4c.calls.filter((c) => c.method === 'PATCH').length, 0);
+  const ok = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', priceUnit: 100, landedCost: '1', price: '2', currency: 'EUR' }] });
+  assert.equal(ok.status, 'OK');
 });
 
 test('write-back: header audit refused by C4C is a WARNING on an OK result (items already written), and blank names switch it off', async () => {

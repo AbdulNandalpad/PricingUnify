@@ -36,24 +36,23 @@ const DEFAULT_FIELD_MAP = {
   pricedBy: 'PricedBy_SDK',
   pricedOn: 'PricedOn_SDK',
 
-  // WRITE side of an item — names taken from the REAL quote-item feed of the my352500 tenant
-  // (quote 235616, 2026-12-01); the earlier *_SDK placeholders do not exist there (C4C answered
-  // "Property 'Cost_SDK' not found"). A blank name = that value is not written. Typed amount
-  // fields travel with their currency companion. Overridable on the Connections tab / C4C_FIELD_MAP.
-  //   landedCost -> C4C's CostAmount: the unit cost per price unit (what retrivePriceBI writes from costPlusUnitAmt)
-  //   lineCost   -> ZItemCost: the line's cost total (landed cost x quantity / price unit), computed here
-  //   price      -> ZRecommendPrice_KUT (the recommended selling price per price unit; the standard
-  //                 item price is derived by C4C and is not written directly)
-  //   marginPct  -> ZRecommendMargin_KUT (percent as the grid shows it)
-  // `cost` (the fetched base cost) and `pricingType` have no C4C home -> not written.
-  landedCost: 'CostAmountContent_KUT',
+  // WRITE side of an item — verified against C4C's own script (retrivePriceBI, 2026-11 version, the
+  // code that writes a BI answer onto the item) AND the tenant's real quote-item feed (quote 235616):
+  //   C4C writes CostAmount (cost for the whole price/cost unit), the STANDARD item price
+  //   ItemMainPrice.Rate (price for the whole unit, = OData MainPrice + MainPriceCurrencyCode, its
+  //   base quantity MainPriceBaseQuantity = the price unit, e.g. 100) and ZMarginBI (margin in PERCENT,
+  //   69.00). ZItemCost / ZItemMargin* / NetAmount are DERIVED by C4C from those (feed: 759 = 2.53 x
+  //   30000/100) and ZRecommendPrice/ZRecommendMargin only get a first value when empty — so none of
+  //   those are written. A blank name = that value is not written. Overridable on Connections.
+  landedCost: 'CostAmountContent_KUT', // our landed cost per price unit
   landedCostCurrency: 'CostAmountcurrencyCode_KUT',
-  lineCost: 'ZItemCostcontent',
+  price: 'MainPrice', // QUOTE only: the standard item price per price unit (as the grid shows it)
+  priceCurrency: 'MainPriceCurrencyCode',
+  marginPct: 'ZMarginBI_KUT', // QUOTE only: percent, as C4C itself stores it
+  priceUnitField: 'MainPriceBaseQuantity', // READ-only check: C4C's price unit must equal ours, else refuse
+  lineCost: '', // derived by C4C (ZItemCostcontent); set a name here only if C4C stops deriving it
   lineCostCurrency: 'ZItemCostcurrencyCode',
-  price: 'ZRecommendPrice_KUTContent_KUT',
-  priceCurrency: 'ZRecommendPrice_KUTCurrencyCode_KUT',
-  marginPct: 'ZRecommendMargin_KUT',
-  cost: '',
+  cost: '', // the fetched base cost has no C4C home
   pricingType: '',
 
   // Entity model knobs — CONFIRMED against the real my352500 tenant (quote 235063, 2026-11-24):
@@ -474,6 +473,15 @@ function createC4cClient({
           }
           if (candidates.length > 1) {
             return { status: 'C4C_ERROR', message: `Product "${line.partNumber}" appears on ${candidates.length} items of ${kind} "${objectId}" — send the item number to say which one.`, written: 0 };
+          }
+        }
+        // C4C's price is per ITS price unit (MainPriceBaseQuantity); ours per the unit sent. A mismatch would
+        // write a number that means something else — refuse instead (nothing is written yet).
+        const unitName = fields.priceUnitField;
+        if (kind === 'QUOTE' && unitName && candidates[0][unitName] !== undefined && norm(line.priceUnit) !== '') {
+          const c4cUnit = Number(candidates[0][unitName]);
+          if (Number.isFinite(c4cUnit) && c4cUnit > 0 && c4cUnit !== Number(line.priceUnit)) {
+            return { status: 'C4C_ERROR', message: `Price unit differs for "${line.partNumber}": C4C item ${norm(candidates[0][itemIdField])} prices per ${c4cUnit} pcs, the app per ${Number(line.priceUnit)}. Set the same unit and calculate again.`, written: 0 };
           }
         }
         const body = buildBody(line);
