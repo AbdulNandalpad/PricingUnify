@@ -89,7 +89,16 @@ sap.ui.define([
         } else if (s.type === "FACTOR" && s.note && s.note.rate !== undefined && s.note.rate !== null) {
           note = (Number(s.note.rate) * 100).toFixed(2).replace(/\.?0+$/, "") + " % of " + show(s.note.basisAmount);
         } else if (s.type === "PER_LINE" && s.note && s.note.perQuantity) {
-          note = "per order, ÷ quantity " + s.note.perQuantity;
+          // Show the whole spread so the scaled number is not mistaken for a multiplication:
+          // order amount ÷ quantity = per piece, × price unit = shown amount.
+          var perPiece = Number(s.delta);
+          var pq = Number(s.note.perQuantity);
+          var perOrder = (Number.isFinite(perPiece) && Number.isFinite(pq)) ? (perPiece * pq).toFixed(2) : "";
+          note = perOrder
+            ? perOrder + " per order ÷ " + pq + " pcs = " + perPiece.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")
+              + " per piece" + (unit !== 1 ? " × " + unit + " = " + show(s.delta) + " per " + unit + " pc" : "")
+              + " (charged once per order)"
+            : "per order, ÷ quantity " + s.note.perQuantity;
         }
         return {
           id: s.id, type: s.type,
@@ -116,7 +125,7 @@ sap.ui.define([
           system: cc.source ? cc.source.system : "", key: cc.source ? cc.source.key : "",
           field: cc.source ? cc.source.field : "", selectedBy: cc.selectedBy || ""
         } : null,
-        unitNote: (line.result && line.result.priceUnit) ? ("All amounts are per " + line.result.priceUnit + " pieces (price/cost unit " + line.result.priceUnit + "). The calculation runs per piece at full precision, is multiplied by the unit, then rounded. Pick charge is per order ÷ quantity (" + qty + ").") : "",
+        unitNote: (line.result && line.result.priceUnit) ? ("All amounts are per " + line.result.priceUnit + " pieces (price/cost unit " + line.result.priceUnit + "). The calculation runs per piece at full precision, is multiplied by the unit, then rounded. The pick charge is a per-order amount spread over the quantity (" + qty + "), not multiplied by it.") : "",
         routingCalls: routingCalls,
         biPayload: (routingCalls.length && routingCalls[0].payload) ? JSON.stringify(routingCalls[0].payload, null, 2) : "",
         steps: steps,
