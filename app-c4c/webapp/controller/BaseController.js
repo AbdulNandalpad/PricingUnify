@@ -6,11 +6,16 @@ sap.ui.define([
 ], function (Controller, MessageToast, Fragment, JSONModel) {
   "use strict";
 
+  // The one message a 401 carries. It is never shown as an error bar: the screen shows the sign-in prompt instead.
+  var SESSION_ENDED = "SESSION_ENDED";
+
   /** Shared plumbing: a fetch wrapper that speaks CAP's REST protocol (and digs the real
    *  message out of a CAP error body), plus the display formatters both views use. All
    *  numbers shown are display-rounded to 2 decimals — the engine's decimal math and the
    *  trace keep full precision. */
   return Controller.extend("com.tss.pricing.c4c.controller.BaseController", {
+
+    SESSION_ENDED: SESSION_ENDED,
 
     getSession: function () {
       return this.getOwnerComponent().getModel("session");
@@ -43,7 +48,7 @@ sap.ui.define([
           try { data = text ? JSON.parse(text) : null; } catch (e) { /* non-JSON error body */ }
           if (res.status === 401) {
             that.getSession().setProperty("/sessionExpired", true);
-            var expired = new Error("Your session has expired — reload the page to sign in again.");
+            var expired = new Error(SESSION_ENDED);
             expired.status = 401;
             throw expired;
           }
@@ -72,7 +77,7 @@ sap.ui.define([
         if (e.origin !== window.location.origin || e.data !== "tss-signed-in") { return; }
         window.removeEventListener("message", onMessage);
         var session = that.getSession();
-        if (session.getProperty("/meLoaded") && !session.getProperty("/meError")) {
+        if (!session.getProperty("/needsReload") && session.getProperty("/meLoaded") && !session.getProperty("/meError")) {
           session.setProperty("/sessionExpired", false);
           that.toast(bundle.getText("signedInAgain"));
         } else {

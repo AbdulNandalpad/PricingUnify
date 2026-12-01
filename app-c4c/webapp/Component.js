@@ -48,6 +48,7 @@ sap.ui.define([
         // with logo, facts and Administration belongs to the standalone app (admin work and testing).
         embedded: (function () { try { return window.top !== window.self; } catch (e) { return true; } })(),
         sessionExpired: false,
+        needsReload: false,
         user: null,
         roles: { PricingViewer: false, PricingAdmin: false },
         meLoaded: false,
@@ -74,7 +75,10 @@ sap.ui.define([
                 window.location.replace("/app-c4c/signin-done.html?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
               }
             }
-            throw new Error("Not signed in.");
+            session.setProperty("/needsReload", true); // nothing loaded yet: after signing in the screen reloads
+            var e401 = new Error("Not signed in.");
+            e401.status = 401;
+            throw e401;
           }
           if (!res.ok) { throw new Error("Not signed in (HTTP " + res.status + ")."); }
           return res.json();
@@ -91,7 +95,8 @@ sap.ui.define([
           }
         })
         .catch(function (err) {
-          session.setProperty("/meError", String(err.message || err));
+          // Not signed in is shown ONCE, as the sign-in prompt (sessionExpired) — never also as an error bar.
+          if (!(err && err.status === 401)) { session.setProperty("/meError", String(err.message || err)); }
           session.setProperty("/meLoaded", true);
         });
 

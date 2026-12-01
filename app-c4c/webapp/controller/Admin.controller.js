@@ -65,6 +65,7 @@ sap.ui.define([
     },
 
     _message: function (text, type) {
+      if (text === this.SESSION_ENDED) { return; } // a 401: the sign-in prompt already says it
       this._vm().setProperty("/message", text);
       this._vm().setProperty("/messageType", type || "Information");
     },

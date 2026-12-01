@@ -18,7 +18,7 @@
 
       <MessageStrip id="noRoleStrip" class="sapUiSmallMargin"
         text="{i18n>noRoleHint}" type="Warning" showIcon="true"
-        visible="{= ${session>/meLoaded} &amp;&amp; !${session>/meError} &amp;&amp; !${session>/roles/PricingViewer} &amp;&amp; !${session>/roles/PricingAdmin} }"/>
+        visible="{= ${session>/meLoaded} &amp;&amp; !${session>/meError} &amp;&amp; !${session>/sessionExpired} &amp;&amp; !${session>/roles/PricingViewer} &amp;&amp; !${session>/roles/PricingAdmin} }"/>
 
       <MessageStrip id="paramStrip" class="sapUiSmallMargin" text="{session>/paramError}" type="Warning" showIcon="true"
         visible="{= !!${session>/paramError} }"/>

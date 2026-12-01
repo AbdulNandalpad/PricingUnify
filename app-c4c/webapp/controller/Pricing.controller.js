@@ -545,6 +545,7 @@ sap.ui.define([
 
     /** Enrichment is a convenience — the grid stays usable — but a failure is SAID, never an empty cell with no reason. */
     _enrichmentFailed: function (err) {
+      if (err && err.status === 401) { return; } // not signed in: the sign-in prompt covers it
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       this._message(bundle.getText("enrichFailed", [String((err && err.message) || err)]), "Warning");
     },
@@ -579,6 +580,7 @@ sap.ui.define([
     },
 
     _message: function (text, type) {
+      if (text === this.SESSION_ENDED) { return; } // a 401: the sign-in prompt already says it
       this._vm().setProperty("/message", text);
       this._vm().setProperty("/messageType", type || "Information");
     },
@@ -941,8 +943,12 @@ sap.ui.define([
             // The items' Origin of Data resolves the pricing region via region-route (e.g.
             // SMA -> AMERICAS) — set it so the right region config prices this quote.
             if (res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
-            that._message(bundle.getText("c4cLoaded", [res.items.length, value]) +
-              (res.region && res.region.value ? " " + bundle.getText("c4cRegionSet", [res.region.value]) : ""), "Success");
+            // "N items loaded ... region set" is a standalone confirmation; inside the C4C tab the quote is simply there, so it stays quiet
+            // (warnings and errors still show).
+            if (!that.getSession().getProperty("/embedded")) {
+              that._message(bundle.getText("c4cLoaded", [res.items.length, value]) +
+                (res.region && res.region.value ? " " + bundle.getText("c4cRegionSet", [res.region.value]) : ""), "Success");
+            }
             that._enrichFromProductMaster(); // background: the quote is already on screen, supplier / stock type / warehouse fill in
           } else if (res.status === "C4C_NOT_CONFIGURED" || res.status === "C4C_CREDENTIALS_MISSING") {
             that._message(res.message, "Warning");
@@ -950,7 +956,10 @@ sap.ui.define([
             that._message(res.message || res.status, "Error");
           }
         })
-        .catch(function (err) { that._message(String(err.message || err), "Error"); })
+        .catch(function (err) {
+          if (err && err.status === 401) { that.getSession().setProperty("/needsReload", true); } // the quote never loaded: reload after signing in
+          that._message(String(err.message || err), "Error");
+        })
         .finally(function () { vm.busyEnd(); });
     },
 
