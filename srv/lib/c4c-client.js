@@ -58,8 +58,44 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-// Statuses where retrying one create on its own is reasonable (locked object, throttling, transient server error).
-const RETRYABLE = new Set([409, 423, 429, 500, 502, 503, 504]);
+// Answers that mean "this tenant does not offer $batch" (nothing was processed): then, and only then, write one call per item.
+const BATCH_UNSUPPORTED = new Set([404, 405, 415, 501]);
+
+/** Build an OData v2 $batch body: ONE changeset holding every operation (atomic — all of it or none of it). */
+function multipartBatch(ops) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const batch = `batch_${id}`;
+  const change = `changeset_${id}`;
+  let body = `--${batch}\r\nContent-Type: multipart/mixed; boundary=${change}\r\n\r\n`;
+  ops.forEach((op, i) => {
+    body += `--${change}\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\nContent-ID: ${i + 1}\r\n\r\n`;
+    body += `${op.method} ${op.path} HTTP/1.1\r\nContent-Type: application/json\r\nAccept: application/json\r\n`;
+    if (op.ifMatch) body += `If-Match: ${op.ifMatch}\r\n`;
+    body += `\r\n${JSON.stringify(op.body)}\r\n`;
+  });
+  body += `--${change}--\r\n--${batch}--\r\n`;
+  return { boundary: batch, body };
+}
+
+/** Read an OData v2 $batch answer: one { status, json, text } per embedded HTTP response, in order. A failed changeset
+ *  comes back as ONE embedded error response for the whole changeset. */
+function parseBatchResponse(text) {
+  const out = [];
+  const re = /^HTTP\/1\.[01] (\d{3})[^\r\n]*\r?\n/gm;
+  const starts = [];
+  let m;
+  while ((m = re.exec(String(text || '')))) starts.push({ status: Number(m[1]), index: m.index, end: re.lastIndex });
+  starts.forEach((st, i) => {
+    const chunk = String(text).slice(st.end, i + 1 < starts.length ? starts[i + 1].index : undefined);
+    const sep = chunk.search(/\r?\n\r?\n/);
+    let bodyText = sep >= 0 ? chunk.slice(sep) : '';
+    bodyText = bodyText.replace(/\r?\n--[\s\S]*$/, '').trim();
+    let json = null;
+    try { json = bodyText ? JSON.parse(bodyText) : null; } catch (e) { json = null; }
+    out.push({ status: st.status, json, text: bodyText });
+  });
+  return out;
+}
 
 const DEFAULT_SERVICE_PATH = '/sap/c4c/odata/v1/c4codataapi';
 
@@ -126,6 +162,12 @@ const DEFAULT_FIELD_MAP = {
     customerPartNumber: 'ZProductBuyerID',
     priceBreak: 'PriceBreakIndicator_KUT',
     alternativeTo: 'AlternativeToItemID',
+    // From TSS's own Excel->C4C integration flow (QUOTE items): the item number is SET by the caller (its "Line" column), the
+    // price-break / alternative link is simply that number, item type goes in ProcessingTypeCode and the TSS custom item ID
+    // in ItemID_KUT. All items of a quote go in ONE $batch changeset, so no round trip is needed to learn C4C's numbers.
+    itemId: 'ItemID',
+    processingType: 'ProcessingTypeCode',
+    tssItemId: 'ItemID_KUT',
   },
   collections: {
     QUOTE: { header: 'SalesQuoteCollection', item: 'SalesQuoteItemCollection' },
@@ -261,7 +303,6 @@ function createC4cClient({
   fieldMap,
   fetchImpl = fetch,
   now = () => new Date(),
-  writeConcurrency = Math.max(1, Number(process.env.C4C_WRITE_CONCURRENCY) || 1), // creates/updates in flight at once. 1 = one after the other: MEASURED on QUA (2026-12-01) that C4C refuses parallel creates on one quote (2 of 3 failed, then retried alone) so parallel gained nothing
 } = {}) {
   // Every call to C4C is timed (label + milliseconds only) while a public method runs, and the sum per kind of call is
   // returned as `timing` so slowness can be MEASURED (see lib/timing.js). Nothing else about a request is kept.
@@ -536,12 +577,12 @@ function createC4cClient({
       });
     }
 
-    async function call(method, url, { headers = {}, body } = {}) {
+    async function call(method, url, { headers = {}, body, raw } = {}) {
       const cookie = jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {};
       const res = await fetchImpl(url, {
         method,
         headers: { ...base, ...cookie, ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
+        body: raw !== undefined ? raw : (body ? JSON.stringify(body) : undefined),
       });
       remember(res);
       return res;
@@ -549,18 +590,19 @@ function createC4cClient({
 
     /** A short, safe reason for a refused update, so "HTTP 403" is never all the user sees:
      *  C4C's own error text when it sends one, or the CSRF hint it signals in a header. */
+    function reasonFromText(text) {
+      let msg = text;
+      try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
+      msg = String(msg || '').replace(/\s+/g, ' ').trim();
+      return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
+    }
+
     async function reasonOf(res) {
       try {
         if (res.headers && typeof res.headers.get === 'function' && String(res.headers.get('x-csrf-token')).toLowerCase() === 'required') {
           return 'CSRF token not accepted';
         }
-        if (typeof res.text === 'function') {
-          const text = await res.text();
-          let msg = text;
-          try { const j = JSON.parse(text); msg = (j.error && j.error.message && (j.error.message.value || j.error.message)) || text; } catch (e) { /* not JSON */ }
-          msg = String(msg || '').replace(/\s+/g, ' ').trim();
-          return msg.length > 200 ? msg.slice(0, 200) + '…' : msg;
-        }
+        if (typeof res.text === 'function') return reasonFromText(await res.text());
       } catch (e) { /* the reason is a courtesy; never fail because of it */ }
       return '';
     }
@@ -699,10 +741,11 @@ function createC4cClient({
       for (const c of c4cItems) idByLineNo.set(norm(c[itemIdField]), norm(c[itemIdField]));
       let written = 0;
       let createdCount = 0;
+      const renumbered = []; // C4C gave an item another number than the one we sent
       const cr = fields.create || {};
 
-      // One entry = one C4C call. Returns { error } (a typed C4C_ERROR answer), or records its result.
-      async function runEntry(entry) {
+      // What one entry sends: method, path relative to the service root, JSON body (+ the ETag for an update).
+      function prepare(entry) {
         const { line, target, body } = entry;
         if (entry.create) {
           const post = {
@@ -717,76 +760,98 @@ function createC4cClient({
           putNew(cr.warehouse, line.warehouse);
           putNew(cr.picks, line.picks);
           putNew(cr.customerPartNumber, line.customerPartNumber);
+          putNew(cr.processingType, line.itemType);
+          putNew(cr.tssItemId, line.tssItemId);
+          if (cr.itemId && /^\d+$/.test(String(line.lineNo === undefined ? '' : line.lineNo).trim())) {
+            post[cr.itemId] = String(line.lineNo).trim();
+            entry.sentItemId = norm(line.lineNo);
+          }
           if (cr.priceBreak && line.priceBreak === true) post[cr.priceBreak] = true;
           if (cr.alternativeTo && String(line.alternativeToLine || '').trim() !== '') {
-            const linked = idByLineNo.get(norm(line.alternativeToLine));
-            if (linked) post[cr.alternativeTo] = linked; // the link points at the C4C number (new or existing) — never at the app's own number
+            post[cr.alternativeTo] = String(line.alternativeToLine).trim(); // the number of the main line: C4C's own, or the one sent for it in this same batch
           }
-          const postRes = await call('POST', `${root}/${collections.item}`, { headers: { 'x-csrf-token': csrf }, body: post });
-          if (!postRes.ok && postRes.status !== 201) {
-            const why = await reasonOf(postRes);
-            return { error: `C4C could not create the item for "${line.partNumber}" (HTTP ${postRes.status}${why ? ': ' + why : ''}).`, retryable: RETRYABLE.has(postRes.status), entry };
-          }
-          let made = {};
-          try { made = ((await postRes.json()).d) || {}; } catch (e) { made = {}; }
-          const newId = norm(made[itemIdField]);
-          entry.result = { lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: newId, created: true };
-          if (newId) idByLineNo.set(norm(line.lineNo), newId);
-          written++;
-          createdCount++;
-          return {};
+          return { method: 'POST', path: collections.item, body: post };
         }
         const etag = (target.__metadata && target.__metadata.etag) || null;
-        const patchRes = await call('PATCH', `${root}/${collections.item}('${target.ObjectID}')`, {
-          headers: { 'x-csrf-token': csrf, ...(etag ? { 'If-Match': etag } : {}) },
-          body,
-        });
-        if (patchRes.status === 412) { conflicts.push(line.partNumber); return {}; }
-        if (!patchRes.ok && patchRes.status !== 204) {
-          const why = await reasonOf(patchRes);
-          return { error: `C4C rejected the item update for "${line.partNumber}" (HTTP ${patchRes.status}${why ? ': ' + why : ''}).`, retryable: false, entry };
+        return { method: 'PATCH', path: `${collections.item}('${target.ObjectID}')`, body, ifMatch: etag };
+      }
+
+      // Record a successful answer for one entry.
+      function settle(entry, json) {
+        const { line, target } = entry;
+        const lineNo = String(line.lineNo === undefined ? '' : line.lineNo);
+        if (entry.create) {
+          const made = (json && json.d) || {};
+          const answered = norm(made[itemIdField]);
+          const newId = answered || entry.sentItemId || '';
+          entry.result = { lineNo, itemId: newId, created: true };
+          if (answered && entry.sentItemId && answered !== entry.sentItemId) renumbered.push(`${entry.sentItemId} → ${answered}`);
+          if (newId) idByLineNo.set(norm(line.lineNo), newId);
+          createdCount++;
+        } else {
+          entry.result = { lineNo, itemId: norm(target[itemIdField]), created: false };
         }
-        entry.result = { lineNo: String(line.lineNo === undefined ? '' : line.lineNo), itemId: norm(target[itemIdField]), created: false };
         written++;
-        return {};
       }
 
-      // C4C needs ~7 s to create ONE item (measured on QUA, 2026-12-01: 4 creates = 29.6 s one after the other, past the
-      // gateway's 30 s). Lines that do not depend on each other go out together; a line that points at a line created in this
-      // same run ("alternative to") waits for that line's new C4C ItemID — so it goes in a later wave. If C4C refuses a
-      // parallel create for a locking/transient reason the line is retried once on its own, so parallel is never less safe.
-      const pendingNew = new Set(plan.filter((e) => e.create).map((e) => norm(e.line.lineNo)).filter(Boolean));
-      const doneNew = new Set();
-      let remaining = plan.slice();
-      let failure = null;
-      while (remaining.length > 0 && !failure) {
-        const ready = remaining.filter((e) => {
-          const dep = e.create ? norm(e.line.alternativeToLine) : '';
-          return !dep || !pendingNew.has(dep) || doneNew.has(dep);
-        });
-        // a dependency that can never be met (cycle, or its main line failed) still goes — it just has no link to set
-        const wave = ready.length > 0 ? ready : remaining.slice(0, 1);
-        remaining = remaining.filter((e) => !wave.includes(e));
-        const answers = await mapLimit(wave, writeConcurrency, runEntry);
-        for (const a of answers) {
-          if (!a.error) continue;
-          if (a.retryable && writeConcurrency > 1 && wave.length > 1) {
-            const again = await runEntry(a.entry); // alone, no other call in flight
-            if (!again.error) continue;
-            failure = failure || again;
-          } else {
-            failure = failure || a;
+      // Fallback only: the tenant does not offer $batch, so nothing has been processed yet — write one call per entry.
+      async function oneByOne(wave) {
+        for (const entry of wave) {
+          const op = prepare(entry);
+          const res = await call(op.method, `${root}/${op.path}`, { headers: { 'x-csrf-token': csrf, ...(op.ifMatch ? { 'If-Match': op.ifMatch } : {}) }, body: op.body });
+          if (!res.ok && res.status !== 204) {
+            return { status: res.status, why: await reasonOf(res), entry };
           }
+          let json = null;
+          try { json = res.status === 204 ? null : await res.json(); } catch (e) { json = null; }
+          settle(entry, json);
         }
-        for (const e of wave) if (e.result && e.create) doneNew.add(norm(e.line.lineNo));
-      }
-      for (const e of plan) if (e.result) itemIds.push(e.result); // request order, whatever order the calls finished in
-      if (failure) {
-        return { status: 'C4C_ERROR', message: failure.error, written, created: createdCount, items: itemIds };
+        return null;
       }
 
-      if (conflicts.length > 0) {
-        return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', partNumbers: conflicts };
+      // The normal path: ONE $batch request for the whole wave, as one changeset = one transaction in C4C (all of it or none of
+      // it). C4C needs ~7 s per created item and refuses parallel creates on one quote (measured on QUA, 2026-12-01), so one
+      // request that C4C processes in a single save is the way to avoid paying the per-call overhead once per item.
+      async function sendWave(wave) {
+        const ops = wave.map(prepare);
+        const batch = multipartBatch(ops);
+        const res = await call('POST', `${root}/$batch`, {
+          headers: { 'x-csrf-token': csrf, 'Content-Type': `multipart/mixed; boundary=${batch.boundary}`, Accept: 'multipart/mixed' },
+          raw: batch.body,
+        });
+        if (BATCH_UNSUPPORTED.has(res.status)) return oneByOne(wave);
+        const csrfRefused = res.headers && typeof res.headers.get === 'function' && String(res.headers.get('x-csrf-token')).toLowerCase() === 'required';
+        let text = '';
+        try { text = typeof res.text === 'function' ? await res.text() : ''; } catch (e) { text = ''; }
+        const parts = parseBatchResponse(text);
+        const bad = parts.find((x) => x.status >= 400) || (!res.ok && parts.length === 0 ? { status: res.status, text } : null);
+        if (bad) {
+          const why = csrfRefused ? 'CSRF token not accepted' : reasonFromText(bad.json ? JSON.stringify(bad.json) : bad.text);
+          return { status: bad.status, why, wave };
+        }
+        if (parts.length !== wave.length) {
+          return { status: res.status, why: 'C4C answered the batch with an unexpected number of results — reload the quote to see what was saved', wave };
+        }
+        wave.forEach((entry, i) => settle(entry, parts[i].json));
+        return null;
+      }
+
+      // Everything goes in ONE batch (one changeset): the item numbers are ours, so price-break lines can point at their main
+      // line without waiting for C4C to answer.
+      const failure = plan.length > 0 ? await sendWave(plan) : null;
+      for (const e of plan) if (e.result) itemIds.push(e.result); // request order
+      if (failure) {
+        const group = failure.wave || (failure.entry ? [failure.entry] : []);
+        if (failure.status === 412) {
+          const parts = group.filter((e) => !e.create).map((e) => e.line.partNumber);
+          return { status: 'C4C_CONFLICT', message: 'Object changed in C4C, reload.', partNumbers: parts, written, created: createdCount, items: itemIds };
+        }
+        const names = group.map((e) => `"${e.line.partNumber}"`);
+        const subject = group.length === 1
+          ? `${group[0].create ? 'create' : 'update'} the item for ${names[0]}`
+          : `write ${group.length} items together (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})`;
+        const tail = group.length > 1 && failure.wave ? ' C4C handles them as one unit, so none of them should be saved — reload to check.' : '';
+        return { status: 'C4C_ERROR', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}).${tail}`, written, created: createdCount, items: itemIds };
       }
 
       // 5. Header audit flags — the three spec-given fields, on both object types. The item
@@ -811,7 +876,10 @@ function createC4cClient({
         }
       }
 
-      const finalWarning = [warning, slowNote.trim()].filter(Boolean).join(' ');
+      const numberNote = renumbered.length > 0
+        ? `C4C numbered some new items differently than sent (${renumbered.join(', ')}): check the price-break / alternative links.`
+        : '';
+      const finalWarning = [warning, slowNote.trim(), numberNote].filter(Boolean).join(' ');
       return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };

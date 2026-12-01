@@ -899,6 +899,8 @@ sap.ui.define([
                 warehouse: row.warehouse,
                 picks: row.picks,
                 customerPartNumber: row.customerPartNumber,
+                itemType: row.itemType,
+                tssItemId: row.customItemId || undefined,
                 priceBreak: !!row.priceBreak,
                 alternativeToLine: row.alternativeToLine,
                 quantity: row.quantity,

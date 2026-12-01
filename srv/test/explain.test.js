@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { describeLine } = require('../lib/explain');
-const { createC4cClient } = require('../lib/c4c-client');
+const { createC4cClient: createRawClient } = require('../lib/c4c-client');
+const { batchAware } = require('./batch-aware');
+const createC4cClient = (opts = {}) => createRawClient(opts.fetchImpl ? { ...opts, fetchImpl: batchAware(opts.fetchImpl) } : opts);
 
 // Shape taken from a real EUROPE run (BI-SAMPLE-0219, qty 21, supplier X_SIL -> 1020, margin 20 %).
 const LINE = {
