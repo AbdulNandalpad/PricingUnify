@@ -30,8 +30,8 @@
 
       <!-- Context header: object-page style — title row + horizontal facts strip. Read-only
            context (C4C passes it); standalone gets the region select + object search. -->
-      <VBox id="contextHeader" class="ctxHeader">
-        <HBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap">
+      <VBox id="contextHeader" class="ctxHeader" visible="{= !${session>/embedded} || !!${vm>/message} }">
+        <HBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" visible="{= !${session>/embedded} }">
           <HBox alignItems="Center">
             <Image src="img/trelleborg-logo.svg" alt="Trelleborg" height="3.25rem" class="ctxLogo"/>
             <VBox class="ctxTitleBlock">
@@ -51,7 +51,7 @@
               visible="{session>/roles/PricingAdmin}" press=".onOpenAdmin"/>
           </HBox>
         </HBox>
-        <HBox wrap="Wrap" class="ctxFacts" alignItems="Start">
+        <HBox wrap="Wrap" class="ctxFacts" alignItems="Start" visible="{= !${session>/embedded} }">
           <!-- Region once: the pricing region is the one setting that decides the rules, so it
                leads the strip (a select standalone, plain text when C4C passes the context).
                The other facts appear only when they carry a value. Sales org is not shown. -->
@@ -118,6 +118,10 @@
             <SearchField width="17rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
             <ObjectStatus text="{vm>/orderTotal}" state="Information" class="sapUiSmallMarginBegin" visible="{= !!${vm>/orderTotal} }"/>
             <ToolbarSpacer/>
+            <Button id="reloadItemsBtn" icon="sap-icon://refresh" tooltip="{i18n>reloadObject}" type="Transparent"
+              visible="{= ${session>/embedded} &amp;&amp; !!${session>/objectId} }" enabled="{= !${vm>/busy} }" press=".onReloadObject">
+              <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>
+            </Button>
             <Button id="importBtn" icon="sap-icon://excel-attachment" text="{i18n>importItems}" press=".onOpenImport" type="Transparent" enabled="{= !${vm>/busy} }">
               <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>
             </Button>

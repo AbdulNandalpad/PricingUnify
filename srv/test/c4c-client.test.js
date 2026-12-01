@@ -514,3 +514,71 @@ test('a refused update says WHY (C4C error text or the CSRF hint), not just the 
   const res2 = await client2.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', landedCost: '1' }] });
   assert.match(res2.message, /HTTP 403: CSRF token not accepted/);
 });
+
+// --- lookups by part number: ALL parts, in chunks of 20, paged ---
+
+test('product lookup covers every part (chunks of 20, a few in parallel) — it used to stop silently at the first 20', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const ids = [...decodeURIComponent(url).matchAll(/ID eq '([^']+)'/g)].map((m) => m[1]);
+    return jsonRes({ d: { results: ids.map((id) => ({ ID: id, Description: 'd ' + id, UnitOfMeasureCode: 'PC' })) } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+  const parts = Array.from({ length: 45 }, (_, i) => `P-${i}`);
+  const res = await client.fetchProductDetails({ partNumbers: [...parts, 'P-3', ' P-4 '] }); // duplicates / spaces collapse
+  assert.equal(res.status, 'OK');
+  assert.equal(Object.keys(res.products).length, 45);
+  assert.equal(res.products['P-44'].description, 'd P-44');
+  assert.equal(calls.length, 3); // 20 + 20 + 5
+  calls.forEach((u) => assert.ok(u.length < 2000, 'each URL stays short'));
+});
+
+test('a tenant that rejects the $expand costs at most one extra call per chunk of the FIRST wave, then none', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.includes('$expand')) return jsonRes({}, { status: 400 });
+    const ids = [...decodeURIComponent(url).matchAll(/ID eq '([^']+)'/g)].map((m) => m[1]);
+    return jsonRes({ d: { results: ids.map((id) => ({ ID: id, Description: 'd', UnitOfMeasureCode: 'PC' })) } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+  const res = await client.fetchProductDetails({ partNumbers: Array.from({ length: 100 }, (_, i) => `P-${i}`) }); // 5 chunks, 3 in flight
+  assert.equal(Object.keys(res.products).length, 100);
+  assert.equal(calls.filter((u) => u.includes('$expand')).length, 3); // only the first wave tried it; chunks 4 and 5 went plain at once
+  assert.equal(calls.length, 3 + 5); // 3 rejected expands + 5 plain answers
+});
+
+test('Origin of Data rows: every part is looked up (chunked) and a paged answer is followed via d.__next', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const u = decodeURIComponent(url);
+    if (u.includes('PAGE2')) return jsonRes({ d: { results: [{ MaterialID: 'P-0', OriginOfDataID: 'SAP', WarehouseID: 'W2' }] } });
+    const ids = [...u.matchAll(/MaterialID eq '([^']+)'/g)].map((m) => m[1]);
+    const rows = ids.map((id) => ({ MaterialID: id, OriginOfDataID: 'SAP', WarehouseID: 'W1' }));
+    const isWarehouse = u.includes('OriginOfDataWarehouseCollection');
+    // the first chunk's warehouse answer is paged: the rest of it sits behind __next
+    return jsonRes({ d: { results: rows, ...(isWarehouse && ids.includes('P-0') ? { __next: 'https://my-c4c.example/sap/c4c/odata/cust/v1/originofdata/OriginOfDataWarehouseCollection?PAGE2' } : {}) } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+  const res = await client.fetchOriginOfDataRows({ partNumbers: Array.from({ length: 45 }, (_, i) => `P-${i}`) });
+  assert.equal(res.status, 'OK');
+  assert.equal(new Set(res.warehouses.map((w) => w.partNumber)).size, 45);
+  assert.ok(res.warehouses.some((w) => w.warehouseId === 'W2'), 'the second page was read');
+  assert.equal(res.suppliers.length, 45);
+  assert.equal(calls.length, 3 * 2 + 1); // 3 chunks x (suppliers + warehouses) + 1 extra page
+});
+
+test('quote items are read page by page: a long item list is not cut at the first page', async () => {
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H1', ID: '1', CurrencyCode: 'EUR' }] } });
+    if (u.includes('ITEMS_PAGE2')) return jsonRes({ d: { results: [{ ObjectID: 'I3', ItemID: '30', ProductInternalID: 'C' }] } });
+    if (u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [{ ObjectID: 'I1', ItemID: '10', ProductInternalID: 'A' }, { ObjectID: 'I2', ItemID: '20', ProductInternalID: 'B' }], __next: 'https://my-c4c.example/sap/c4c/odata/v1/c4codataapi/SalesQuoteItemCollection?ITEMS_PAGE2' } });
+    return jsonRes({ d: { results: [] } });
+  };
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
+  assert.equal(res.status, 'OK');
+  assert.deepEqual(res.items.map((i) => i.partNumber), ['A', 'B', 'C']);
+});

@@ -44,6 +44,9 @@ sap.ui.define([
         region: region,
         salesOrg: params.get("salesOrg") || "*",
         paramError: problems.join(" "),
+        // Shown inside another application's page (the C4C tab): only the items worksheet is wanted there — the header
+        // with logo, facts and Administration belongs to the standalone app (admin work and testing).
+        embedded: (function () { try { return window.top !== window.self; } catch (e) { return true; } })(),
         sessionExpired: false,
         user: null,
         roles: { PricingViewer: false, PricingAdmin: false },

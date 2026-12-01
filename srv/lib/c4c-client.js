@@ -29,6 +29,34 @@ function odataLit(value) {
   return encodeURIComponent(String(value === undefined || value === null ? '' : value).replace(/'/g, "''"));
 }
 
+/** Lookups by part number go to C4C in chunks of 20 (an OData or-filter per chunk keeps the URL short), a few chunks at
+ *  a time. They used to take only the FIRST 20 parts and silently ignore the rest, so a 100-line quote came back
+ *  mostly un-enriched. */
+const LOOKUP_CHUNK = 20;
+const LOOKUP_PARALLEL = 3;
+const LOOKUP_MAX_PARTS = 500; // = the pricing API's own line cap
+const MAX_PAGES = 20;
+
+function chunked(list, size) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** Run fn over items with at most `limit` in flight; results keep the input order. */
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 const DEFAULT_SERVICE_PATH = '/sap/c4c/odata/v1/c4codataapi';
 
 const DEFAULT_FIELD_MAP = {
@@ -249,13 +277,21 @@ function createC4cClient({
       if (headerRows.length === 0) { return { status: 'C4C_ERROR', message: `${kind} "${objectId}" not found in C4C.` }; }
       const headerRow = headerRows[0];
 
-      const itemsRes = await fetchImpl(
-        `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerRow.ObjectID}'`,
-        { method: 'GET', headers: base },
-      );
-      if (!itemsRes.ok) { return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${itemsRes.status}).` }; }
-      const itemsBody = await itemsRes.json();
-      const rows = (itemsBody.d && itemsBody.d.results) || [];
+      // The items and the customer lookup do not depend on each other (both only need the header), so they run side by
+      // side. Items are read page by page (C4C pages a long list and names the next page in d.__next); the old single
+      // call silently stopped at the first page.
+      const itemsPromise = (async () => {
+        let url = `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerRow.ObjectID}'`;
+        const all = [];
+        for (let page = 0; url && page < MAX_PAGES; page++) {
+          const res = await fetchImpl(url, { method: 'GET', headers: base });
+          if (!res.ok) return { error: { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${res.status}).` } };
+          const body = await res.json();
+          all.push(...((body.d && body.d.results) || []));
+          url = body.d && body.d.__next ? String(body.d.__next) : '';
+        }
+        return { rows: all };
+      })().catch((err) => ({ error: { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` } }));
 
       const val = (row, key) => (key && row[key] !== undefined && row[key] !== null ? String(row[key]) : '');
 
@@ -306,6 +342,10 @@ function createC4cClient({
           customer.note = `Customer lookup failed: ${err.message}`;
         }
       }
+
+      const itemsOut = await itemsPromise;
+      if (itemsOut.error) return itemsOut.error;
+      const rows = itemsOut.rows;
 
       return {
         status: 'OK',
@@ -597,7 +637,7 @@ function createC4cClient({
    * BO, which needs its own OData service name from the owner before we can read it).
    */
   async function fetchProductDetails({ partNumbers }) {
-    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, 20);
+    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
     if (parts.length === 0) return { status: 'OK', products: {} };
     const gated = await gate(parts[0]);
     if (gated.error) return gated.error;
@@ -606,37 +646,47 @@ function createC4cClient({
     const r = fields.read;
     const productPath = r.productServicePath || servicePath;
     const root = destination.url.replace(/\/$/, '') + productPath;
-    const filter = parts.map((p) => `${r.productId} eq '${odataLit(p)}'`).join(' or ');
-    const base = `${root}/${r.productCollection}?$filter=${filter}&$top=${parts.length}`;
     const get = (url) => fetchImpl(url, { method: 'GET', headers: { ...authHeaders(destination), Accept: 'application/json' } });
     const str = (v) => (v !== undefined && v !== null ? String(v) : '');
-    try {
-      // With the sales navigation first (raw stock class per sales org); if the tenant
-      // rejects the $expand, retry without it so description/UoM still fill in.
-      let res = await get(`${base}&$expand=${r.productSalesNav},${r.productCategoryNav}`);
-      let expanded = res.ok;
-      if (!res.ok) { res = await get(base); }
-      if (!res.ok) { return { status: 'C4C_ERROR', message: `C4C product lookup failed (HTTP ${res.status} on ${productPath}/${r.productCollection}).` }; }
+    // The tenant either accepts the $expand of the sales + category navigations or it does not. It is tried optimistically
+    // (all chunks in parallel); the first rejection switches it off for every chunk that has not started yet, so a
+    // rejecting tenant costs at most one extra call per chunk of the first wave, never per chunk overall.
+    let useExpand = true;
+
+    async function oneChunk(chunkParts) {
+      const filter = chunkParts.map((p) => `${r.productId} eq '${odataLit(p)}'`).join(' or ');
+      const base = `${root}/${r.productCollection}?$filter=${filter}&$top=${chunkParts.length}`;
+      let res = useExpand ? await get(`${base}&$expand=${r.productSalesNav},${r.productCategoryNav}`) : null;
+      let expanded = !!(res && res.ok);
+      if (!res || !res.ok) { useExpand = false; res = await get(base); }
+      if (!res.ok) { const e = new Error(`C4C product lookup failed (HTTP ${res.status} on ${productPath}/${r.productCollection}).`); e.typed = true; throw e; }
       const body = await res.json();
-      const rows = (body.d && body.d.results) || [];
+      return { rows: (body.d && body.d.results) || [], expanded };
+    }
+
+    try {
+      const groups = chunked(parts, LOOKUP_CHUNK);
+      const answers = await mapLimit(groups, LOOKUP_PARALLEL, oneChunk);
       const products = {};
-      for (const row of rows) {
-        const id = str(row[r.productId]);
-        if (!id) continue;
-        const nav = expanded ? row[r.productSalesNav] : null;
-        const salesRows = Array.isArray(nav) ? nav : ((nav && nav.results) || []);
-        const catNav = expanded ? row[r.productCategoryNav] : null;
-        const catRows = Array.isArray(catNav) ? catNav : ((catNav && catNav.results) || []);
-        products[id] = {
-          description: str(row[r.productDescription]),
-          uom: str(row[r.productUom]),
-          categories: [...new Set(catRows.map((cr) => str(cr[r.productCategoryId])).filter(Boolean))],
-          sales: salesRows.map((sr) => ({ salesOrg: str(sr[r.productSalesOrg]), stockClassRaw: str(sr[r.productStockClass]) })),
-        };
+      for (const { rows, expanded } of answers) {
+        for (const row of rows) {
+          const id = str(row[r.productId]);
+          if (!id) continue;
+          const nav = expanded ? row[r.productSalesNav] : null;
+          const salesRows = Array.isArray(nav) ? nav : ((nav && nav.results) || []);
+          const catNav = expanded ? row[r.productCategoryNav] : null;
+          const catRows = Array.isArray(catNav) ? catNav : ((catNav && catNav.results) || []);
+          products[id] = {
+            description: str(row[r.productDescription]),
+            uom: str(row[r.productUom]),
+            categories: [...new Set(catRows.map((cr) => str(cr[r.productCategoryId])).filter(Boolean))],
+            sales: salesRows.map((sr) => ({ salesOrg: str(sr[r.productSalesOrg]), stockClassRaw: str(sr[r.productStockClass]) })),
+          };
+        }
       }
       return { status: 'OK', products };
     } catch (err) {
-      return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
+      return err.typed ? { status: 'C4C_ERROR', message: err.message } : { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }
   }
 
@@ -647,7 +697,7 @@ function createC4cClient({
    * in lib/origin-of-data.js, so the rules are testable without C4C.
    */
   async function fetchOriginOfDataRows({ partNumbers }) {
-    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, 20);
+    const parts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
     if (parts.length === 0) return { status: 'OK', suppliers: [], warehouses: [] };
     const gated = await gate(parts[0]);
     if (gated.error) return gated.error;
@@ -655,17 +705,28 @@ function createC4cClient({
 
     const r = fields.read;
     const root = destination.url.replace(/\/$/, '') + r.originServicePath;
-    const filter = parts.map((p) => `${r.originMaterial} eq '${odataLit(p)}'`).join(' or ');
-    const get = async (collection) => {
-      const res = await fetchImpl(`${root}/${collection}?$filter=${filter}&$top=500`,
-        { method: 'GET', headers: { ...authHeaders(destination), Accept: 'application/json' } });
-      if (!res.ok) { const e = new Error(`HTTP ${res.status} on ${r.originServicePath}/${collection}`); e.http = true; throw e; }
-      const body = await res.json();
-      return (body.d && body.d.results) || [];
+    const headers = { ...authHeaders(destination), Accept: 'application/json' };
+    // One collection for one chunk of parts: all pages (C4C answers a long result in pages and says where the next
+    // one is in d.__next — ignoring it would silently drop suppliers/warehouses of the later parts).
+    const getAll = async (collection, chunkParts) => {
+      const filter = chunkParts.map((p) => `${r.originMaterial} eq '${odataLit(p)}'`).join(' or ');
+      let url = `${root}/${collection}?$filter=${filter}&$top=500`;
+      const rows = [];
+      for (let page = 0; url && page < MAX_PAGES; page++) {
+        const res = await fetchImpl(url, { method: 'GET', headers });
+        if (!res.ok) { const e = new Error(`HTTP ${res.status} on ${r.originServicePath}/${collection}`); e.http = true; throw e; }
+        const body = await res.json();
+        rows.push(...((body.d && body.d.results) || []));
+        url = body.d && body.d.__next ? String(body.d.__next) : '';
+      }
+      return rows;
     };
     const str = (v) => (v !== undefined && v !== null ? String(v).trim() : '');
     try {
-      const [supplierRows, warehouseRows] = await Promise.all([get(r.originSupplierCollection), get(r.originWarehouseCollection)]);
+      const perChunk = await mapLimit(chunked(parts, LOOKUP_CHUNK), LOOKUP_PARALLEL,
+        (chunkParts) => Promise.all([getAll(r.originSupplierCollection, chunkParts), getAll(r.originWarehouseCollection, chunkParts)]));
+      const supplierRows = perChunk.flatMap((c) => c[0]);
+      const warehouseRows = perChunk.flatMap((c) => c[1]);
       return {
         status: 'OK',
         suppliers: supplierRows.map((x) => ({

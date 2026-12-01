@@ -447,8 +447,9 @@ sap.ui.define([
      *  non-OK outcome (C4C not connected, lookup error) just skips it. Returns a promise so a
      *  caller keeps the grid busy until it's done. */
     _enrichFromProductMaster: function () {
-      var that = this;
-      return this._enrichFromOriginOfData().then(function () { return that._enrichFromProductDetails(); });
+      // The two lookups do not depend on each other (supplier / stock type / warehouse vs description / UoM / category), so
+      // they run side by side: one round trip of waiting instead of two.
+      return Promise.all([this._enrichFromOriginOfData(), this._enrichFromProductDetails()]);
     },
 
     /** Supplier ID / external ID / name and the warehouse's stock class from C4C's custom
