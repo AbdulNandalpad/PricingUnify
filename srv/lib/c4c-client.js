@@ -169,6 +169,32 @@ const DEFAULT_FIELD_MAP = {
     processingType: 'ProcessingTypeCode',
     tssItemId: 'ItemID_KUT',
   },
+  // Cost/price unit written on the item (blank = not written). QUOTE items carry it as MainPriceBaseQuantity (checked, not
+  // written); OPPORTUNITY items have their own cost-unit property, see `opportunity` below.
+  costUnit: '',
+  costUnitCode: '',
+  // OPPORTUNITY items are a different entity (OpportunityItemCollection): other names for the product, item number, unit,
+  // customer part number and cost, and NO price / margin / origin / warehouse / Additional Cost / description-text fields.
+  // Taken from TSS's own Excel->C4C integration flow for opportunity items (OpptItemMap / the 1203 item schema). Applied
+  // on top of everything above whenever objectType is OPPORTUNITY; blank = that value does not exist on an opportunity item.
+  opportunity: {
+    itemProductField: 'ProductID',
+    create: {
+      quantity: 'Quantity', quantityUnit: 'QuantityUnitCode', originOfData: '', warehouse: '', picks: 'ZNumberOfPicks',
+      customerPartNumber: 'ZProductBuyerID_SDK', priceBreak: '', alternativeTo: '', itemId: 'ID', processingType: '', tssItemId: 'ItemID_KUT',
+    },
+    read: {
+      itemId: 'ID', description: 'PROD_DESC_KUT', quantityUnit: 'QuantityUnitCode', customerPartNumber: 'ZProductBuyerID_SDK',
+      originOfData: '', warehouse: '', additionalCost: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
+      supplier: 'Fcast_Suppliercontent_SDK', priceBreak: '', alternativeToLine: '',
+      savedCost: 'CostAmountContent_KUT', savedCostCurrency: 'CostAmountcurrencyCode_KUT', savedPrice: '', savedPriceCurrency: '',
+      savedPriceUnit: 'ZCostUnit_KUTContent_KUT', savedMargin: '',
+    },
+    lineCost: 'ItemCostcontent', lineCostCurrency: 'ItemCostcurrencyCode',
+    additionalCostReset: '',
+    costDesc: '', priceDesc: '', marginDesc: '', sourceDesc: '',
+    costUnit: 'ZCostUnit_KUTContent_KUT', costUnitCode: 'ZCostUnit_KUTUnitCode_KUT',
+  },
   collections: {
     QUOTE: { header: 'SalesQuoteCollection', item: 'SalesQuoteItemCollection' },
     OPPORTUNITY: { header: 'OpportunityCollection', item: 'OpportunityItemCollection' },
@@ -339,6 +365,10 @@ function createC4cClient({
   let envMap = {};
   try { envMap = JSON.parse(process.env.C4C_FIELD_MAP || '{}'); } catch { envMap = {}; }
   const fields = deepMerge(deepMerge(DEFAULT_FIELD_MAP, envMap), fieldMap || {});
+  // The field names for one object type: OPPORTUNITY items are another entity, so their names are layered on top.
+  function fieldsFor(kind) {
+    return kind === 'OPPORTUNITY' ? deepMerge(fields, fields.opportunity || {}) : fields;
+  }
 
   function authHeaders(destination) {
     const token = Buffer.from(`${destination.username}:${destination.password}`).toString('base64');
@@ -375,6 +405,7 @@ function createC4cClient({
    */
   async function fetchObjectItems({ objectType, objectId }) {
     const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
+    const fields = fieldsFor(kind);
     const gated = await gate(objectId);
     if (gated.error) return gated.error;
     const destination = gated.destination;
@@ -536,6 +567,7 @@ function createC4cClient({
    */
   async function writeBack({ objectType, objectId, items, user }) {
     const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
+    const fields = fieldsFor(kind);
     // WRITE identity: C4C's AfterModify scripts skip their heavy line logic (origin-of-data lookups, price flags, margin
     // sync, description rewriting) for one technical user — every update made as the normal integration user ran all of it
     // per PATCH and was slow. The write user needs its own password (env only); without it the write falls back to the
@@ -658,6 +690,9 @@ function createC4cClient({
             }
           }
         }
+        // Cost/price unit as its own property (OPPORTUNITY items; blank name = not written)
+        if (fields.costUnit && has(line.priceUnit)) put(fields.costUnit, line.priceUnit);
+        if (fields.costUnitCode && has(line.uom)) put(fields.costUnitCode, line.uom);
         // The calculation, recorded in C4C's own description fields (the app itself keeps nothing).
         if (line.trace && line.result) {
           const d = describeLine(line, { kind, max: Number(fields.descMaxLength) || 0, stamp: `${user || 'unknown'} ${now().toISOString().slice(0, 10)}` });

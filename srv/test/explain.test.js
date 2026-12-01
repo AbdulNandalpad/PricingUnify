@@ -67,7 +67,7 @@ function fakeC4c() {
       calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null });
       if (init.method === 'PATCH') return res({}, 204);
       if (url.includes('CollectionX')) return res({});
-      if (/SalesQuoteItemCollection|OpportunityItemCollection/.test(url)) return res({ d: { results: [{ ObjectID: 'I1', ItemID: '10', ProductInternalID: 'BI-SAMPLE-0219', __metadata: { etag: 'e' } }] } });
+      if (/SalesQuoteItemCollection|OpportunityItemCollection/.test(url)) return res({ d: { results: [{ ObjectID: 'I1', ItemID: '10', ID: '10', ProductInternalID: 'BI-SAMPLE-0219', ProductID: 'BI-SAMPLE-0219', __metadata: { etag: 'e' } }] } });
       if (/SalesQuoteCollection|OpportunityCollection/.test(url)) return res({ d: { results: [{ ObjectID: 'H1', __metadata: { etag: 'h' } }] } });
       return res({});
     },
@@ -96,7 +96,8 @@ test('write-back records the calculation in C4C\'s own description fields; an op
     items: [{ partNumber: 'BI-SAMPLE-0219', itemId: '10', ...LINE, result: { ...LINE.result, sellingPrice: undefined } , landedCost: '102.46', price: '128.08' }],
   });
   const ob = o.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityItemCollection')).body;
-  assert.ok(ob.Cdesc_SDK && ob.sDesc_SDK);
+  assert.equal(ob.Cdesc_SDK, undefined, 'an opportunity item has no calculation-text fields (none exist in its entity)');
+  assert.equal(ob.sDesc_SDK, undefined);
   assert.equal(ob.Pdesc_SDK, undefined);
   assert.equal(ob.Mdesc_SDK, undefined);
   assert.equal(ob.MainPrice, undefined);

@@ -35,7 +35,7 @@ function fakeC4c({ patchStatus = 204, items } = {}) {
     }
     if (init.method === 'GET' && (url.includes('SalesQuoteItemCollection') || url.includes('OpportunityItemCollection'))) {
       return jsonRes({ d: { results: items || [
-        { ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: { etag: 'W/"itm-1"' } },
+        { ObjectID: 'ITM-1', ItemID: '10', ID: '10', ProductInternalID: 'EU-T100', ProductID: 'EU-T100', __metadata: { etag: 'W/"itm-1"' } },
         { ObjectID: 'ITM-2', ItemID: '20', ProductInternalID: 'P-10023', __metadata: { etag: 'W/"itm-2"' } },
       ] } });
     }
@@ -163,7 +163,8 @@ test('write-back: the derived line totals can be switched off by blanking their 
   await createC4cClient({ resolveDestination: () => DEST, fetchImpl: opp.fetchImpl })
     .writeBack({ objectType: 'OPPORTUNITY', objectId: 'O-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78', price: '150' }] });
   const b2 = opp.calls.find((c) => c.method === 'PATCH' && c.url.includes('OpportunityItemCollection')).body;
-  assert.equal(b2.ZItemCostcontent, '65.39');
+  assert.equal(b2.ItemCostcontent, '65.39'); // an opportunity item's own cost-total property
+  assert.equal(b2.ZItemCostcontent, undefined);
   assert.equal(b2.ZItemMargincontent, undefined);
   assert.equal(b2.ZItemMarginPercent, undefined);
 });
@@ -877,4 +878,58 @@ test('a tenant that does not offer $batch gets one call per item instead (nothin
   assert.equal(res.status, 'OK');
   assert.equal(res.created, 2);
   assert.equal(c4c.calls.filter((c) => c.method === 'POST').length, 2);
+});
+
+test('OPPORTUNITY items use the opportunity entity\'s own names (from the Excel->C4C opportunity flow): create + cost unit, nothing quote-only', async () => {
+  const calls = [];
+  let next = 10;
+  const fetchImpl = async (url, init) => {
+    const u = decodeURIComponent(url);
+    calls.push({ method: init.method, url: u, body: init.body ? JSON.parse(init.body) : null });
+    if (init.method === 'GET' && init.headers['x-csrf-token'] === 'fetch') return jsonRes({}, { headers: { 'x-csrf-token': 'csrf-1' } });
+    if (init.method === 'GET' && u.includes('OpportunityCollection')) return jsonRes({ d: { results: [{ ObjectID: 'OPP-H', __metadata: { etag: 'h' } }] } });
+    if (init.method === 'GET' && u.includes('OpportunityItemCollection')) return jsonRes({ d: { results: [] } });
+    if (init.method === 'POST') { const id = String(next); next += 10; return jsonRes({ d: { ObjectID: 'N' + id, ID: id } }, { status: 201 }); }
+    return jsonRes({}, { status: 204 });
+  };
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).writeBack({
+    objectType: 'OPPORTUNITY', objectId: 'O-1', user: 'alice',
+    items: [{ lineNo: '10', create: true, partNumber: 'ORAR00125', quantity: 50, uom: 'EA', priceUnit: 100, customerPartNumber: 'CUST-1', picks: '1', itemType: 'AGN', tssItemId: 'T-9',
+      ood: 'SAP', warehouse: '1020', landedCost: '1.19', currency: 'USD', price: '2', marginPct: '40', trace: { configVersion: 'v1', steps: [], costCandidate: { value: '1', source: { system: 'CCD' } } }, result: { unitPrice: '1.19', currency: 'USD' } }],
+  });
+  assert.equal(res.status, 'OK');
+  assert.deepEqual(res.items, [{ lineNo: '10', itemId: '10', created: true }]);
+  const post = calls.find((c) => c.method === 'POST' && c.url.endsWith('/OpportunityItemCollection')).body;
+  assert.equal(post.ParentObjectID, 'OPP-H');
+  assert.equal(post.ProductID, 'ORAR00125', 'the opportunity item\'s product property');
+  assert.equal(post.ProductInternalID, undefined);
+  assert.equal(post.ID, '10', 'the item number is sent');
+  assert.equal(post.QuantityUnitCode, 'EA');
+  assert.equal(post.ZProductBuyerID_SDK, 'CUST-1');
+  assert.equal(post.ZNumberOfPicks, '1');
+  assert.equal(post.ItemID_KUT, 'T-9');
+  assert.equal(post.CostAmountContent_KUT, '1.19');
+  assert.equal(post.ItemCostcontent, '0.60', 'cost total = 1.19 x 50 / 100');
+  assert.equal(post.ZCostUnit_KUTContent_KUT, '100');
+  assert.equal(post.ZCostUnit_KUTUnitCode_KUT, 'EA');
+  for (const quoteOnly of ['MainPrice', 'ZMarginBI_KUT', 'OriginOfDataID', 'WarehouseID', 'ProcessingTypeCode', 'ZAddCost_KUT', 'Cdesc_SDK', 'sDesc_SDK', 'PriceBreakIndicator_KUT', 'ZItemCostcontent']) {
+    assert.equal(post[quoteOnly], undefined, `${quoteOnly} does not exist on an opportunity item`);
+  }
+});
+
+test('an OPPORTUNITY quote-style read still works with the opportunity names (ID, ProductID, cost unit, saved cost)', async () => {
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    if (u.includes('OpportunityCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'OPP-H' }] } });
+    if (u.includes('OpportunityItemCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'I1', ID: '10', ProductID: 'ORAR00125', Quantity: '50.000', QuantityUnitCode: 'EA', ZProductBuyerID_SDK: 'CUST-1', CostAmountContent_KUT: '1.19', CostAmountcurrencyCode_KUT: 'USD', ZCostUnit_KUTContent_KUT: '100' }] } });
+    return jsonRes({ d: { results: [] } });
+  };
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).fetchObjectItems({ objectType: 'OPPORTUNITY', objectId: 'O-1' });
+  assert.equal(res.status, 'OK');
+  const it = res.items[0];
+  assert.equal(it.itemId, '10');
+  assert.equal(it.partNumber, 'ORAR00125');
+  assert.equal(it.uom, 'EA');
+  assert.equal(it.customerPartNumber, 'CUST-1');
+  assert.deepEqual(it.saved, { landedCost: '1.19', costCurrency: 'USD', price: '', priceCurrency: '', priceUnit: '100', marginPct: '' });
 });
