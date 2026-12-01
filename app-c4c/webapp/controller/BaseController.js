@@ -88,6 +88,9 @@ sap.ui.define([
           note = "not applied — when: " + JSON.stringify(s.note.when);
         } else if (s.type === "FACTOR" && s.note && s.note.rate !== undefined && s.note.rate !== null) {
           note = (Number(s.note.rate) * 100).toFixed(2).replace(/\.?0+$/, "") + " % of " + show(s.note.basisAmount);
+        } else if (s.type === "ADDER") {
+          note = "flat add per piece" + (unit !== 1 ? " (" + show(s.delta) + " per " + unit + " pc)" : "")
+            + " — NOT spread over the quantity; total = this × " + qty + " pcs";
         } else if (s.type === "PER_LINE" && s.note && s.note.perQuantity) {
           // Show the whole spread so the scaled number is not mistaken for a multiplication:
           // order amount ÷ quantity = per piece, × price unit = shown amount.
@@ -125,7 +128,13 @@ sap.ui.define([
           system: cc.source ? cc.source.system : "", key: cc.source ? cc.source.key : "",
           field: cc.source ? cc.source.field : "", selectedBy: cc.selectedBy || ""
         } : null,
-        unitNote: (line.result && line.result.priceUnit) ? ("All amounts are per " + line.result.priceUnit + " pieces (price/cost unit " + line.result.priceUnit + "). The calculation runs per piece at full precision, is multiplied by the unit, then rounded. The pick charge is a per-order amount spread over the quantity (" + qty + "), not multiplied by it.") : "",
+        unitNote: (line.result && line.result.priceUnit) ? ("All amounts are per " + line.result.priceUnit + " pieces (price/cost unit " + line.result.priceUnit + "). The calculation runs per piece at full precision, is multiplied by the unit, then rounded."
+          + (steps.some(function (s) { return s.type === "PER_LINE"; })
+            ? " A per-order charge is spread over the quantity (" + qty + "), not multiplied by it."
+            : "")
+          + (steps.some(function (s) { return s.type === "ADDER" && s.delta !== ""; })
+            ? " A flat add is added to EVERY piece, so its total grows with the quantity (" + qty + ")."
+            : "")) : "",
         routingCalls: routingCalls,
         biPayload: (routingCalls.length && routingCalls[0].payload) ? JSON.stringify(routingCalls[0].payload, null, 2) : "",
         steps: steps,
