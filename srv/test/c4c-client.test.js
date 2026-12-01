@@ -52,7 +52,7 @@ test('no destination configured -> typed C4C_NOT_CONFIGURED, nothing attempted',
 test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then the header audit flags', async () => {
   const c4c = fakeC4c();
   const fixedNow = new Date('2026-11-24T10:00:00Z');
-  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, now: () => fixedNow });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, now: () => fixedNow, fieldMap: { externallyPriced: 'ExternallyPriced_SDK', pricedBy: 'PricedBy_SDK', pricedOn: 'PricedOn_SDK' } });
 
   const res = await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
@@ -86,7 +86,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
 
 test('OPPORTUNITY write-back NEVER writes a price or margin, whatever the caller sends', async () => {
   const c4c = fakeC4c();
-  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, fieldMap: { externallyPriced: 'ExternallyPriced_SDK', pricedBy: 'PricedBy_SDK', pricedOn: 'PricedOn_SDK' } });
 
   const res = await client.writeBack({
     objectType: 'OPPORTUNITY', objectId: 'O-9', user: 'bob',
@@ -173,7 +173,7 @@ test('write-back: a price unit that differs from the C4C item\'s own (MainPriceB
   assert.equal(ok.status, 'OK');
 });
 
-test('write-back: header audit refused by C4C is a WARNING on an OK result (items already written), and blank names switch it off', async () => {
+test('write-back: header audit is OFF by default (no header update at all); when names are configured, a refusal is a WARNING on an OK result', async () => {
   const refuse = async (url, init) => {
     if (init.method === 'PATCH' && url.includes('SalesQuoteCollection(')) {
       return { ...jsonRes({}, { status: 400 }), text: async () => JSON.stringify({ error: { message: { value: "Property 'PricedBy_SDK' not found" } } }) };
@@ -181,14 +181,14 @@ test('write-back: header audit refused by C4C is a WARNING on an OK result (item
     return base.fetchImpl(url, init);
   };
   const base = fakeC4c();
-  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: refuse });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: refuse, fieldMap: { externallyPriced: 'ExternallyPriced_SDK', pricedBy: 'PricedBy_SDK', pricedOn: 'PricedOn_SDK' } });
   const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1' }] });
   assert.equal(res.status, 'OK');
   assert.equal(res.written, 1);
   assert.match(res.warning, /items were written, but C4C rejected the header audit update \(HTTP 400: Property 'PricedBy_SDK' not found\)/);
 
   const off = fakeC4c();
-  const quiet = createC4cClient({ resolveDestination: () => DEST, fetchImpl: off.fetchImpl, fieldMap: { externallyPriced: '', pricedBy: '', pricedOn: '' } });
+  const quiet = createC4cClient({ resolveDestination: () => DEST, fetchImpl: off.fetchImpl }); // the default: audit fields are off
   const ok = await quiet.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1' }] });
   assert.equal(ok.status, 'OK');
   assert.equal(ok.warning, undefined);
@@ -493,7 +493,7 @@ function fakeC4cSessionBound({ patchStatus = 204, patchBody = null } = {}) {
 
 test('write-back sends the session cookie from the CSRF request back on every update (else C4C answers 403)', async () => {
   const c4c = fakeC4cSessionBound();
-  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, fieldMap: { externallyPriced: 'ExternallyPriced_SDK', pricedBy: 'PricedBy_SDK', pricedOn: 'PricedOn_SDK' } });
   const res = await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
     items: [{ partNumber: 'EU-T100', itemId: '10', landedCost: '1.19', price: '1.50' }],

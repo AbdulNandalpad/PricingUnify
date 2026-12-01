@@ -60,10 +60,13 @@ async function mapLimit(items, limit, fn) {
 const DEFAULT_SERVICE_PATH = '/sap/c4c/odata/v1/c4codataapi';
 
 const DEFAULT_FIELD_MAP = {
-  // From the owner's spec — real names:
-  externallyPriced: 'ExternallyPriced_SDK',
-  pricedBy: 'PricedBy_SDK',
-  pricedOn: 'PricedOn_SDK',
+  // Header audit fields (ExternallyPriced / PricedBy / PricedOn) from the original spec: they do NOT exist on the QUA tenant
+  // (C4C: "Property 'ExternallyPriced_SDK' not found", 2026-12-01), so they are OFF by default — no header update is sent at all.
+  // Who calculated and when is recorded in the cost description text instead (srv/lib/explain.js stamp). Set real names here
+  // (Connections field map) if C4C header fields for it are ever created.
+  externallyPriced: '',
+  pricedBy: '',
+  pricedOn: '',
 
   // WRITE side of an item — verified against C4C's own script (retrivePriceBI, 2026-11 version, the
   // code that writes a BI answer onto the item) AND the tenant's real quote-item feed (quote 235616):
