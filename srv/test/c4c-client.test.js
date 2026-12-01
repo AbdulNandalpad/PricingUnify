@@ -841,7 +841,7 @@ function slowC4cCreate({ lockFirstOf = null } = {}) {
 
 test('write-back creates independent lines in parallel, but a line that points at a new line waits for its C4C number', async () => {
   const c4c = slowC4cCreate();
-  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, writeConcurrency: 4 }).writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
     items: [
       { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
@@ -873,7 +873,7 @@ test('with writeConcurrency 1 the creates go out one after the other', async () 
 
 test('a create C4C refuses as locked while others run is retried on its own and succeeds', async () => {
   const c4c = slowC4cCreate({ lockFirstOf: 'B' });
-  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl, writeConcurrency: 4 }).writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
     items: [
       { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
@@ -883,4 +883,17 @@ test('a create C4C refuses as locked while others run is retried on its own and 
   assert.equal(res.status, 'OK');
   assert.equal(res.created, 2);
   assert.equal(c4c.posts.filter((p) => p.body.ProductInternalID === 'B').length, 2, 'B was posted twice: refused, then alone');
+});
+
+test('by default creates go out one at a time (C4C refuses parallel creates on one quote)', async () => {
+  const c4c = slowC4cCreate();
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [
+      { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD' },
+      { lineNo: '20', create: true, partNumber: 'B', quantity: 1, landedCost: '1', currency: 'USD' },
+    ],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(c4c.maxInFlight(), 1);
 });

@@ -261,7 +261,7 @@ function createC4cClient({
   fieldMap,
   fetchImpl = fetch,
   now = () => new Date(),
-  writeConcurrency = Math.max(1, Number(process.env.C4C_WRITE_CONCURRENCY) || 4), // creates/updates in flight at once (1 = one after the other)
+  writeConcurrency = Math.max(1, Number(process.env.C4C_WRITE_CONCURRENCY) || 1), // creates/updates in flight at once. 1 = one after the other: MEASURED on QUA (2026-12-01) that C4C refuses parallel creates on one quote (2 of 3 failed, then retried alone) so parallel gained nothing
 } = {}) {
   // Every call to C4C is timed (label + milliseconds only) while a public method runs, and the sum per kind of call is
   // returned as `timing` so slowness can be MEASURED (see lib/timing.js). Nothing else about a request is kept.
@@ -770,7 +770,7 @@ function createC4cClient({
         const answers = await mapLimit(wave, writeConcurrency, runEntry);
         for (const a of answers) {
           if (!a.error) continue;
-          if (a.retryable && wave.length > 1) {
+          if (a.retryable && writeConcurrency > 1 && wave.length > 1) {
             const again = await runEntry(a.entry); // alone, no other call in flight
             if (!again.error) continue;
             failure = failure || again;
