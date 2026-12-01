@@ -106,8 +106,8 @@ function createApi6Client({
      * factor, no pick). One cost candidate per lineId comes back; its source is C4C when the BI
      * says the cost was handed over from C4C, CCD for message code M1 (the C4C script's own
      * convention), otherwise the neutral BI_PRICE_LIST so the trace never claims a system it
-     * cannot prove. ASSUMPTION still to be verified live with a flag-0 call: costPlusUnitAmt
-     * equals the raw cost found. Goes away when the cost-only endpoints exist.
+     * cannot prove. VERIFIED live (2026-12-01, real Americas call, pinned in bi-price-request.test.js):
+     * with flag 0 costPlusUnitAmt equals the raw cost found. Goes away when the cost-only endpoints exist.
      */
     async fetchBiCosts(c4cBody) {
       const forced = JSON.parse(JSON.stringify(c4cBody || {}));

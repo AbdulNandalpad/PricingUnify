@@ -140,3 +140,40 @@ test('a line with no item type gets the default item type, so the supplier is NO
   const cleared = buildBiPriceRequest({ customer: {}, item: [{ lineId: '1', supplierMainGroupCode: 'X_SIL' }] }, { defaultItemTypeDesc: '' });
   assert.equal(cleared.body.item[0].supplierMainGroupCode, '');
 });
+
+/** REAL call/answer, AMERICAS (quote 235063, part ORAR00125-N7H07, SMA / LG01, supplier X_TUI),
+ *  sent by the live QUA gateway with flag "0" and no picks — trimmed to the fields we read.
+ *  It VERIFIES the assumption behind fetchBiCosts: with flag 0 the gateway hands the cost back 1:1
+ *  (costPlusUnitAmt == the cost it found, no markup / landed cost / pick), even though its own rule
+ *  (Americas Non Local, 6.7 % markup, pick on) would have applied them with flag 1. */
+test('REAL Americas answer: with flag 0 the gateway returns the raw ERP cost 1:1 (0.0119 USD "provided by E1"), which becomes one cost candidate', async () => {
+  const realRequest = {
+    customer: { customerId: '12192', salesTerritory: 'I06', originOfData: 'SMA', countryCode: 'US', custcurrency: 'USD', priceGroup: '', classCode: 'A', quoteId: '235063' },
+    item: [{ lineId: '1', warehouseCode: 'LG01', itemLongNumber: 'ORAR00125-N7H07', salesQuantity: 50001, unitCode: '', uom: '', itemCategoryCode: 'OR', itemTypeDesc: 'AGN',
+      c4cUnitCostAmt: 0, c4cPickCount: 0, useCostPlusFlag: '0', stockClassGroupCode: 'MTS', supplierMainGroupCode: 'X_TUI', supplierExternalID: '113955', supplierCountryCode: '', costCurrencyCode: 'USD' }],
+  };
+  const realAnswer = {
+    status: { statusCode: 'SUCCESS', faultMessage: [] },
+    calculatedPriceList: [{
+      lineId: '1', itemLongNbr: 'ORAR00125-N7H07', salesQuantity: '50001', unitPriceAmt: null, costPlusAmt: null, costPlusUnitAmt: '0.0119',
+      costCurrencyCode: 'USD', priceCurrencyCode: null, c4cUnitCostAmt: '0.0119', countryCode: 'US', fromQty: null, itemTypeDesc: 'AGN',
+      explainCostDesc: '.0119 USD (Unit Cost) x 50001 (Qty)', explainPriceDesc: 'No price found in price list for item and quantity.',
+      messageCode: null, costFechedFrom: 'Cost was provided by E1.', costAvailableFromQty: null, transportationDays: 48, processingDays: 7, ccpMsg: null, gpamt: null,
+    }],
+  };
+  const sent = [];
+  const live = createApi6Client({ mode: 'live', baseUrl: 'https://x', fetchImpl: async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => realAnswer }; } });
+  const res = await live.fetchBiCosts(realRequest);
+
+  assert.equal(sent[0].item[0].useCostPlusFlag, '0');
+  assert.equal(sent[0].item[0].c4cPickCount, 0);
+  assert.equal(sent[0].item[0].supplierExternalID, '113955'); // no leading zeros to strip
+  assert.equal(res.status, 'OK');
+  const c = res.candidates['1'];
+  assert.equal(c.found, true);
+  assert.deepEqual([c.value, c.currency], ['0.0119', 'USD']);
+  assert.equal(c.value, realAnswer.calculatedPriceList[0].c4cUnitCostAmt, 'flag 0 = the cost handed back 1:1, nothing added');
+  assert.equal(c.fetchedFrom, 'Cost was provided by E1.');
+  assert.equal(c.source.system, 'BI_PRICE_LIST'); // not C4C-provided, no M1: the trace never claims a system it cannot prove
+  assert.equal(parseBiPriceResponse(realAnswer).lines[0].partNumber, 'ORAR00125-N7H07');
+});
