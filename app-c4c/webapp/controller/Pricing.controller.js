@@ -6,8 +6,12 @@ sap.ui.define([
   "sap/ui/model/FilterOperator",
   "sap/m/MessageBox",
   "sap/m/Menu",
-  "sap/m/MenuItem"
-], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem) {
+  "sap/m/MenuItem",
+  "sap/m/Dialog",
+  "sap/m/Button",
+  "sap/m/TextArea",
+  "sap/m/MessageToast"
+], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem, Dialog, Button, TextArea, MessageToast) {
   "use strict";
 
   /**
@@ -77,7 +81,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", statusNote: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
+        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         status: "", confidence: "", line: null
       };
     },
@@ -272,6 +276,25 @@ sap.ui.define([
       var ok = val === "" || items.some(function (r, i) { return String(r.itemNo) === val && ("/items/" + i) !== ctx.getPath(); });
       vm.setProperty(ctx.getPath() + "/alternativeToLine", val);
       vm.setProperty(ctx.getPath() + "/altInvalid", !ok);
+      this.onRowEdited(oEvent);
+    },
+
+    /** Price break ticked: it is a break OF the nearest line above that is not itself a break (C4C's own modeling) — Alt. is filled in unless the user already set it. */
+    onBreakToggled: function (oEvent) {
+      var ctx = oEvent.getSource().getBindingContext("vm");
+      var vm = this._vm();
+      var row = ctx.getObject();
+      if (oEvent.getParameter("selected") && !(row.alternativeToLine || "").trim()) {
+        var idx = Number(ctx.getPath().split("/").pop());
+        var items = vm.getProperty("/items");
+        for (var i = idx - 1; i >= 0; i--) {
+          if (!items[i].priceBreak && !items[i].parentItemNo && items[i].itemNo) {
+            vm.setProperty(ctx.getPath() + "/alternativeToLine", String(items[i].itemNo));
+            vm.setProperty(ctx.getPath() + "/altInvalid", false);
+            break;
+          }
+        }
+      }
       this.onRowEdited(oEvent);
     },
 
@@ -556,7 +579,7 @@ sap.ui.define([
       var parts = vm.getProperty("/items")
         .filter(function (r) {
           return (r.partNumber || "").trim() &&
-            (!(r.description || "").trim() || !(r.uom || "").trim() || !(r.productCategory || "").trim());
+            (that._noRealDescription(r) || !(r.uom || "").trim() || !(r.productCategory || "").trim());
         })
         .map(function (r) { return r.partNumber.trim(); });
       if (parts.length === 0) { return Promise.resolve(); }
@@ -570,13 +593,19 @@ sap.ui.define([
           items.forEach(function (r) {
             var p = res.products[(r.partNumber || "").trim()];
             if (!p) { return; }
-            if (!(r.description || "").trim() && p.description) { r.description = p.description; }
+            if (that._noRealDescription(r) && p.description) { r.description = p.description; }
             if (!(r.uom || "").trim() && p.uom) { r.uom = p.uom; }
             if (!(r.productCategory || "").trim() && p.productCategory) { r.productCategory = p.productCategory; }
           });
           vm.setProperty("/items", items);
         })
         .catch(function (err) { that._enrichmentFailed(err); });
+    },
+
+    /** C4C quote items carry the product id in their description when nobody typed a text: that counts as "no description". */
+    _noRealDescription: function (r) {
+      var d = (r.description || "").trim();
+      return d === "" || d === (r.partNumber || "").trim();
     },
 
     _message: function (text, type) {
@@ -601,7 +630,27 @@ sap.ui.define([
         });
         return [head].concat(calls).join("\n");
       }).join("\n\n");
-      MessageBox.information("Where the time goes (newest first). Copy this to share it.", { title: "Timings", details: "<pre style='white-space:pre-wrap;font-size:12px'>" + text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>", styleClass: "sapUiSizeCompact" });
+      var area = new TextArea({ value: text, editable: false, rows: 18, width: "100%", growing: false });
+      area.addStyleClass("timingsText");
+      var dialog = new Dialog({
+        title: "Timings — where the time goes (newest first)",
+        contentWidth: "44rem",
+        stretchOnPhone: true,
+        resizable: true,
+        draggable: true,
+        content: [area],
+        buttons: [
+          new Button({ text: "Copy", icon: "sap-icon://copy", type: "Emphasized", press: function () {
+            var done = function (ok) { MessageToast.show(ok ? "Timings copied" : "Could not copy — select the text and press Ctrl+C"); };
+            if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); }
+            else { area.selectText(0, text.length); done(false); }
+          } }),
+          new Button({ text: "Close", press: function () { dialog.close(); } })
+        ],
+        afterClose: function () { dialog.destroy(); }
+      });
+      this.getView().addDependent(dialog);
+      dialog.open();
     },
 
     /** One grid row as a pricing item (what the engine receives for an ordinary line). */
@@ -699,6 +748,7 @@ sap.ui.define([
       var counts = { priced: 0, withMargin: 0 };
       row.line = line;
       row.status = line.status;
+      row.missingReason = line.status === "PRICED" ? "" : (line.missing ? (line.missing.reason || "") + (line.missing.element ? " — step " + line.missing.element + (line.missing.from ? " needs \"" + line.missing.from + "\"" : "") : "") + (line.missing.detail ? " — " + line.missing.detail : "") : "");
       row.stale = false;
 
       var cc = (line.trace && line.trace.costCandidate) || null;
@@ -847,7 +897,13 @@ sap.ui.define([
       var lines = this._writableRows();
       if (lines.length === 0) { return; }
       if (!objectId) { this._message(bundle.getText("writeBackNeedsObject"), "Warning"); return; }
-      var skipped = this._vm().getProperty("/items").filter(function (r) { return r.line && r.line.status === "PRICED" && r.stale; }).length;
+      var allRows = this._vm().getProperty("/items");
+      var skipped = allRows.filter(function (r) { return r.line && r.line.status === "PRICED" && r.stale; }).length;
+      this._writeLeftOut = allRows.filter(function (r) { return (r.partNumber || "").trim() && lines.indexOf(r) < 0; })
+        .map(function (r) {
+          var why = r.parentItemNo || r.itemType === "ZKIT" ? "kit line" : (!r.line ? "not calculated" : (r.stale ? "outdated" : "not priced"));
+          return r.itemNo + " " + r.partNumber + " (" + why + ")";
+        });
       var kitRows = this._vm().getProperty("/items").filter(function (r) { return r.line && that._isKitRow(r); }).length;
 
       MessageBox.confirm(bundle.getText("writeBackConfirm", [lines.length, objectId]) + (skipped ? " " + bundle.getText("writeBackSkipped", [skipped]) : "") + (kitRows ? " " + bundle.getText("writeBackKitSkipped") : ""), {
@@ -930,8 +986,12 @@ sap.ui.define([
             that._message(res.message, "Error");
           } else {
             that._adoptC4cItemNumbers(res.items);
-            var done = bundle.getText("writeBackDone", [res.written]) + (res.created ? " " + bundle.getText("writeBackCreated", [res.created]) : "");
-            if (res && res.warning) { that._message(done + " " + res.warning, "Warning"); }
+            var created = res.created || 0;
+            var updated = Math.max(0, (res.written || 0) - created);
+            var done = bundle.getText("writeBackDone", [res.written]) + " " + bundle.getText("writeBackCounts", [created, updated]);
+            var left = that._writeLeftOut || [];
+            if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.join(", ")]); }
+            if ((res && res.warning) || left.length) { that._message(done + (res && res.warning ? " " + res.warning : ""), "Warning"); }
             else { that._message(done, "Success"); }
           }
         })
@@ -952,8 +1012,21 @@ sap.ui.define([
     },
 
     onReloadObject: function () {
-      this._freshLookups = true; // the user asked to reload: do not serve supplier/warehouse rows from the few-minute cache
-      this._loadObject(this.getSession().getProperty("/objectId"));
+      var that = this;
+      var objectId = this.getSession().getProperty("/objectId");
+      var localOnly = this._vm().getProperty("/items").filter(function (r) { return (r.partNumber || "").trim() && !r.fromC4c; }).length;
+      var go = function () {
+        that._freshLookups = true; // the user asked to reload: do not serve supplier/warehouse rows from the few-minute cache
+        that._loadObject(objectId);
+      };
+      if (localOnly === 0) { go(); return; }
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      MessageBox.confirm(bundle.getText("reloadReplaces", [localOnly]), {
+        title: bundle.getText("reloadObject"),
+        actions: [bundle.getText("reloadObject"), MessageBox.Action.CANCEL],
+        emphasizedAction: bundle.getText("reloadObject"),
+        onClose: function (action) { if (action !== MessageBox.Action.CANCEL) { go(); } }
+      });
     },
 
     _loadObject: function (value) {
@@ -1001,7 +1074,11 @@ sap.ui.define([
                 row.priceUnit = String(unit);
                 row.currency = (sv.costCurrency || sv.priceCurrency || "").trim();
                 if (sv.landedCost) { row.cost = String(Number(sv.landedCost)); row.landedCost = String(Number(sv.landedCost)); row.costManual = true; }
-                if (sv.price) { row.price = String(Number(sv.price)); }
+                if (sv.price) {
+                  row.price = String(Number(sv.price));
+                  var savedLv = Number(sv.price) / unit * Number(row.quantity);
+                  if (Number.isFinite(savedLv) && savedLv > 0) { row.lineValue = savedLv.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+                }
                 if (sv.marginPct !== "" && Number.isFinite(Number(sv.marginPct))) { row.marginPct = String(Number(sv.marginPct)); row.priceBy = "MARGIN"; }
                 row.additionalCost = "0"; // the stored cost already contains the add-ons
                 row.statusNote = "Saved in C4C";
@@ -1257,8 +1334,8 @@ sap.ui.define([
     onDetailsNext: function () { this._showDetailAt(this._vm().getProperty("/detailIndex") + 1); },
     onCloseDetails: function () {
       if (this._lineDialog) { this._lineDialog.close(); }
-      this._updateWritable();
     },
+    onDetailsClosed: function () { this._updateWritable(); }, // runs for every way of closing (X, Escape)
 
     onShowTrace: function (oEvent) {
       var ctx = oEvent.getSource().getBindingContext("vm");

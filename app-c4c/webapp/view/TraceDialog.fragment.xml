@@ -1,7 +1,7 @@
 <core:FragmentDefinition
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
-  <Dialog title="{i18n>traceTitle} — {trace>/partNumber}" contentWidth="46rem" draggable="true" resizable="true">
+  <Dialog stretchOnPhone="true" title="{i18n>traceTitle} — {trace>/partNumber}" contentWidth="46rem" draggable="true" resizable="true">
     <content>
       <VBox class="sapUiSmallMargin">
 

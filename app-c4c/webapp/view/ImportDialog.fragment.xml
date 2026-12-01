@@ -1,7 +1,7 @@
 <core:FragmentDefinition
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
-  <Dialog title="{i18n>importItems}" contentWidth="44rem" draggable="true" resizable="true">
+  <Dialog stretchOnPhone="true" title="{i18n>importItems}" contentWidth="44rem" draggable="true" resizable="true">
     <content>
       <VBox class="sapUiSmallMargin">
         <MessageStrip text="{i18n>importHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>

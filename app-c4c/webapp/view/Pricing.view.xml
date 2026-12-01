@@ -30,7 +30,7 @@
 
       <!-- Context header: object-page style — title row + horizontal facts strip. Read-only
            context (C4C passes it); standalone gets the region select + object search. -->
-      <VBox id="contextHeader" class="ctxHeader" visible="{= !${session>/embedded} || !!${vm>/message} }">
+      <VBox id="contextHeader" class="ctxHeader" visible="{= !${session>/embedded} }">
         <HBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" visible="{= !${session>/embedded} }">
           <HBox alignItems="Center">
             <Image src="img/trelleborg-logo.svg" alt="Trelleborg" height="3.25rem" class="ctxLogo"/>
@@ -106,8 +106,6 @@
             </HBox>
           </VBox>
         </HBox>
-        <MessageStrip text="{vm>/message}" type="{vm>/messageType}" showIcon="true" showCloseButton="true"
-          class="sapUiTinyMarginTop" visible="{= !!${vm>/message} }" close=".onCloseMessage"/>
       </VBox>
 
       <!-- Item table: input columns (manual until the Phase 5 C4C adapter fills them) + result columns. -->
@@ -147,12 +145,15 @@
             </Button>
             <Button id="writeBackBtn" text="{i18n>writeBack}" icon="sap-icon://journey-arrive"
               press=".onWriteBack" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} &amp;&amp; ${vm>/writableCount} > 0 }"
-              tooltip="{= ${vm>/writableCount} > 0 ? '' : ${i18n>writeBackDisabledTip} }">
-              <layoutData><OverflowToolbarLayoutData priority="High"/></layoutData>
+              tooltip="{= ${vm>/writableCount} > 0 ? '' : ${i18n>writeBackDisabledTip} }" type="Default">
+              <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
             </Button>
           </OverflowToolbar>
         </headerToolbar>
         <content>
+          <!-- Messages sit between the toolbar and the grid, so showing one never moves the toolbar buttons. -->
+          <MessageStrip id="messageStrip" text="{vm>/message}" type="{vm>/messageType}" showIcon="true" showCloseButton="true"
+            class="sapUiTinyMarginBottom" visible="{= !!${vm>/message} }" close=".onCloseMessage"/>
           <t:Table id="itemTable" rows="{vm>/items}" selectionMode="MultiToggle" selectionBehavior="RowSelector" busy="{vm>/busy}" busyIndicatorDelay="0"
             fixedColumnCount="2" visibleRowCountMode="Fixed" visibleRowCount="{= Math.min(Math.max(${vm>/itemCount}, 5), 14) }" rowHeight="44" columnHeaderHeight="40" alternateRowColors="true"
             rowSelectionChange=".onSelectionChange" rowsUpdated=".onRowsUpdated" noData="{= ${vm>/search} ? ${i18n>noMatchingLines} : ${i18n>noItems} }">
@@ -183,7 +184,7 @@
               </t:Column>
               <t:Column hAlign="Center" width="3.2rem">
                 <Label text="{i18n>colBrkShort}" tooltip="{i18n>colPriceBreak}"/>
-                <t:template><CheckBox selected="{vm>priceBreak}" select=".onRowEdited" enabled="{= !${vm>parentItemNo} }" tooltip="{i18n>colPriceBreak}"/></t:template>
+                <t:template><CheckBox selected="{vm>priceBreak}" select=".onBreakToggled" enabled="{= !${vm>parentItemNo} }" tooltip="{i18n>colPriceBreak}"/></t:template>
               </t:Column>
               <t:Column width="6.2rem">
                 <Label text="{i18n>colItemType}" tooltip="{i18n>colItemTypeTip}"/>
@@ -292,6 +293,7 @@
                     <ObjectStatus visible="{= !${vm>stale} }"
                       text="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusText'}"
                       state="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusState'}"
+                      tooltip="{vm>missingReason}"
                       active="{= !!${vm>line} }" press=".onShowTrace"/>
                     <ObjectStatus visible="{= !${vm>status} &amp;&amp; !!${vm>statusNote} }" text="{i18n>statusSaved}" state="Information" tooltip="{vm>statusNote}"/>
                     <ObjectStatus visible="{vm>stale}" text="{i18n>statusOutdated}" state="Warning" icon="sap-icon://refresh" tooltip="{i18n>statusOutdatedTip}"/>

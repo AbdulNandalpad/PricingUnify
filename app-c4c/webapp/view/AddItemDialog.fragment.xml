@@ -1,7 +1,7 @@
 <core:FragmentDefinition
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
-  <Dialog title="{i18n>addItemTitle}" contentWidth="34rem" draggable="true">
+  <Dialog stretchOnPhone="true" title="{i18n>addItemTitle}" contentWidth="34rem" draggable="true">
     <content>
       <VBox class="sapUiSmallMargin">
         <Label text="{i18n>colProduct}" required="true"/>

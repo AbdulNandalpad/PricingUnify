@@ -1,7 +1,7 @@
 <core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core" xmlns:f="sap.ui.layout.form">
   <!-- Line popup (owner layout 2026-11-27): everything that does not fit the lean grid, stacked WHAT / WHERE / WHY.
        Bound to ONE line of vm>/items (element binding), so every field edits the same model the grid shows. -->
-  <Dialog id="lineDialog" contentWidth="38rem" contentHeight="82%" stretchOnPhone="true" draggable="true" resizable="true" verticalScrolling="true">
+  <Dialog id="lineDialog" afterClose=".onDetailsClosed" contentWidth="38rem" contentHeight="82%" stretchOnPhone="true" draggable="true" resizable="true" verticalScrolling="true">
     <customHeader>
       <Bar>
         <contentLeft>
