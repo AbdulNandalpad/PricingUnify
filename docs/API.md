@@ -60,6 +60,7 @@ curl -s -X POST "$BASE/rest/pricing/price" \
 - **`hostObjectType: "OPPORTUNITY"` is cost-only**: `landedCost` is returned, never a price or margin.
 - **`api6Mode: "recorded"`** means costs came from demo data, not the live cost gateway. Treat such results as
   non-binding.
+- **`explanation` says it in words** (each PRICED line, not a kit header): `cost` (base cost, every applied step, unit, quantity, skipped steps, config version), `source` (where the base cost came from) and — QUOTE only, and only when a selling price exists — `price` and `margin`. An OPPORTUNITY gets `cost` and `source` only. These are the same texts the C4C write-back records on the item.
 - **The trace is the explanation**: cost source and why it was chosen, each step with rate and running total,
   skipped steps with the unmet condition, rules applied, config version.
 - Explicit values always win over automatic resolution (`stockClass`, `supplierCountry`, `region`, …).

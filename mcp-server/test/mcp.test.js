@@ -229,3 +229,19 @@ test('get_kit_components: the ERP\'s BOM per kit with SAP-style numbering and a 
   assert.deepEqual(ok.components.map((c) => [c.partNumber, c.quantity, c.itemNo]), [['EU-T100', 2, 11], ['P-10023', 1, 12]]);
   assert.equal(missing.status, 'NOT_FOUND');
 });
+
+test('price_items and explain_price carry the explanation texts (cost, source, price, margin) — opportunity: cost and source only', async () => {
+  const mcp = await connect('alice');
+  const r = await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ partNumber: 'EU-T100', quantity: 10, marginPct: 20 }] } });
+  const e = r.structuredContent.lines[0].explanation;
+  assert.match(e.cost, /\(Unit Cost\)/);
+  assert.match(e.source, /^Cost from CCD/);
+  assert.match(e.price, /^Price = landed cost/);
+  assert.match(e.margin, /^Margin 20%/);
+
+  const x = await mcp.callTool({ name: 'explain_price', arguments: { region: 'EUROPE', item: { partNumber: 'EU-T100', quantity: 10, marginPct: 20 } } });
+  assert.match(x.content[0].text, /In words:\n- cost: /);
+
+  const o = await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', hostObjectType: 'OPPORTUNITY', items: [{ partNumber: 'EU-T100', quantity: 10, marginPct: 30 }] } });
+  assert.deepEqual(Object.keys(o.structuredContent.lines[0].explanation).sort(), ['cost', 'source']);
+});

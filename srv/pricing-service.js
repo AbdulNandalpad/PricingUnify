@@ -1,3 +1,4 @@
+const { describeLine } = require('./lib/explain');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
 const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
@@ -713,6 +714,19 @@ async function runPricing({ payload, userId }) {
       if (line.trace && Array.isArray(line.trace.components)) line.trace.components.forEach(stripPrice);
     }
   }
+
+  // The calculation in words, straight off each line's trace (same texts the C4C write-back records):
+  // cost / source / price / margin. Quote-only price + margin; a kit header has no single build-up to describe.
+  const requested = (request && request.items) || [];
+  result.items.forEach((line, i) => {
+    if (line.status !== 'PRICED' || !line.result || !line.trace || !Array.isArray(line.trace.steps) || line.trace.kit) return;
+    const asked = requested.length === result.items.length ? requested[i] : null;
+    const e = describeLine(
+      { trace: line.trace, result: line.result, quantity: line.result.quantity, priceUnit: line.result.priceUnit, additionalCost: asked && asked.additionalCost },
+      { kind: costOnly ? 'OPPORTUNITY' : 'QUOTE' },
+    );
+    line.explanation = costOnly ? { cost: e.cost, source: e.source } : { cost: e.cost, source: e.source, ...(e.price ? { price: e.price } : {}), ...(e.margin ? { margin: e.margin } : {}) };
+  });
 
   return {
     body: {

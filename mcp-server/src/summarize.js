@@ -61,6 +61,7 @@ function summarizeLine(line) {
     priceUnit: r.priceUnit || 1,
     stockClass: t.stockClass || null,
     costSource: costSource(t),
+    ...(line.explanation ? { explanation: line.explanation } : {}),
     configVersion: t.configVersion || null,
     ...(Array.isArray(t.constraintPasses) && t.constraintPasses.length ? { constraints: t.constraintPasses } : {}),
   };
@@ -131,6 +132,11 @@ function explainLine(line, body) {
     if (r.sellingPrice !== undefined) out.push(`Selling price ${trim(r.sellingPrice)} ${r.currency} per ${unit} pc, margin ${trim(r.marginPct)} % (${r.priceBy}).`);
   }
   (t.constraintPasses || []).forEach((p) => out.push(`Rule applied: ${JSON.stringify(p)}`));
+  if (line.explanation) {
+    const e = line.explanation;
+    out.push('In words:');
+    ['cost', 'source', 'price', 'margin'].forEach((k) => { if (e[k]) out.push(`- ${k}: ${e[k]}`); });
+  }
   return out.join('\n');
 }
 

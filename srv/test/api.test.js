@@ -1301,3 +1301,31 @@ test('getConnections exposes the item type sent to the gateway (default "AGN - P
   // restore so later tests see the default
   await fetch(`${BASE}/rest/config/saveConnections`, { method: 'POST', headers: auth, body: JSON.stringify({ payload: { api6: { mode: 'recorded', requestMapping: { defaultItemTypeDesc: 'AGN' } } } }) });
 });
+
+test('price answers an `explanation` per PRICED line: cost + source, and price + margin only for a quote with a selling price', async () => {
+  const post = (extra, item) => fetch(`${BASE}/rest/pricing/price`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+    body: JSON.stringify({ payload: { region: 'EUROPE', ...extra, items: [{ partNumber: 'EU-T100', quantity: 10, priceUnit: 100, additionalCost: '1', ...item }] } }),
+  }).then((r) => r.json());
+
+  const q = (await post({}, { margin: { marginPct: '20' } })).items[0].explanation;
+  assert.match(q.cost, /^\[AddCost 1\] 100 EUR \(Unit Cost\) \+ 4\.8% \(SCM_MARKUP\)/);
+  assert.match(q.cost, /per 100 pcs; qty 10/);
+  assert.match(q.cost, /\[config [^\]]+\]$/);
+  assert.equal(q.source, 'Cost from CCD (cost source order → CCD)');
+  assert.match(q.price, /^Price = landed cost [\d.]+ ÷ \(1 − 20%\)/);
+  assert.match(q.margin, /^Margin 20% of the selling price/);
+
+  const none = (await post({}, {})).items[0].explanation; // landed cost only: no selling price -> nothing to say about price/margin
+  assert.ok(none.cost && none.source);
+  assert.equal(none.price, undefined);
+  assert.equal(none.margin, undefined);
+
+  const opp = (await post({ hostObjectType: 'OPPORTUNITY' }, { margin: { marginPct: '20' } })).items[0];
+  assert.deepEqual(Object.keys(opp.explanation).sort(), ['cost', 'source']);
+
+  const missing = (await post({}, { partNumber: 'NOPE-1' })).items[0];
+  assert.equal(missing.status, 'MISSING');
+  assert.equal(missing.explanation, undefined);
+});

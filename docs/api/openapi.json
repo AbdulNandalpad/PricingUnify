@@ -782,6 +782,24 @@
           "trace": {
             "type": "object",
             "description": "How the number was reached: costCandidate (source, basis, confidence, selectedBy), stockClass, steps[] (id, type, delta, runningTotal, note), constraintPasses[], costRouting[], configVersion."
+          },
+          "explanation": {
+            "type": "object",
+            "description": "The calculation in plain words, from the trace \u2014 present when PRICED (not for a kit header). `cost`: base cost, every applied step, unit, quantity, skipped steps, config version. `source`: where the base cost came from. `price` / `margin`: how the selling price and margin came about \u2014 QUOTE only, and only when a selling price exists. An OPPORTUNITY gets `cost` and `source` only.",
+            "properties": {
+              "cost": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "price": {
+                "type": "string"
+              },
+              "margin": {
+                "type": "string"
+              }
+            }
           }
         }
       },
