@@ -1096,3 +1096,59 @@ test('$batch wire format: a DELETE has no body and no content type, and ends wit
   const patch = body.split(`--${change}`)[2];
   assert.match(patch, /PATCH SalesQuoteItemCollection\('B2'\) HTTP\/1\.1\r\nContent-Type: application\/json\r\nAccept: application\/json\r\n\r\n\{"Quantity":"2"\}\r\n$/);
 });
+
+test('upload-template columns (iFlow Mapc4c names): sent on create, units + flags + code handled, bad numbers refuse the whole write, OPPORTUNITY gets none', async () => {
+  const c4c = fakeC4cCreate({ existing: [] });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const spec = {
+    easyText: 'Print me', quotedLeadTime: '6', productSubCategory: 'SC1', expectedAnnualQty: '5000',
+    dimensionUom: 'mm', length: '12,5', insideDia: '3', outsideDia: '9', thickness: '1', width: '2',
+    nato: true, militaryUse: false, institutionalApproval: true, matCode: 'M1', matType: '67 - NBR', qualityCharCode: '-',
+    lotSize: '100', requestedSupplierLevel: 'L1', initialSampling: '01', sampleQuantity: '5', shoreHardness: '70',
+    mtoFlag: true, mtsMtcFlag: false, discountPct: '5',
+  };
+  const item = { lineNo: '10', create: true, partNumber: 'A', quantity: 1, landedCost: '1', currency: 'USD', spec };
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [item] });
+  assert.equal(res.status, 'OK');
+  const body = c4c.calls.find((c) => c.method === 'POST').body;
+  assert.equal(body.Text1_KUT, 'Print me');
+  assert.equal(body.QT_LEAD_TIME, '6');
+  assert.equal(body.ProductSubCategoryInternalID_SDK, 'SC1');
+  assert.equal(body.ExpectedAnnualQuantitycontent_SDK, '5000');
+  assert.equal(body.ExpectedAnnualQuantityunitCode_SDK, 'EA');
+  assert.equal(body.ItemDimensionUnit_SDK, 'mm');
+  assert.equal(body.Length_SDK, '12.5', 'a decimal comma is accepted');
+  assert.equal(body.In_Diam_SDK, '3');
+  assert.equal(body.Out_Diam_SDK, undefined, 'outside diameter: no C4C field yet — read, not sent');
+  assert.equal(body.NATO_SDK, true);
+  assert.equal(body.Military_SDK, undefined, 'an unticked flag is not sent');
+  assert.equal(body.InstitutionalApproval_SDK, true);
+  assert.equal(body.MaterialTypecontent_SDK, '67', 'only the code of "CODE - description" is sent');
+  assert.equal(body.LotSizecontent_SDK, '100');
+  assert.equal(body.LotSizeunitCode_SDK, 'EA');
+  assert.equal(body.SampleQuantityunitCode_SDK, 'EA');
+  assert.equal(body.Shore_SDK, '70');
+  assert.equal(body.ZPriceAccept_KUT, true);
+  assert.equal(body.ZLandedCost_KUT, undefined);
+  assert.equal(Object.keys(body).some((k) => /discount/i.test(k)), false, 'the iFlow sends no discount');
+
+  // a value that is not a number never reaches C4C: nothing is written
+  const c4c2 = fakeC4cCreate({ existing: [] });
+  const bad = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c2.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ ...item, spec: { length: '12 mm' } }],
+  });
+  assert.equal(bad.status, 'C4C_ERROR');
+  assert.match(bad.message, /length "12 mm" of "A" is not a number/);
+  assert.equal(bad.written, 0);
+  assert.equal(c4c2.calls.filter((c) => c.method === 'POST').length, 0);
+
+  // an opportunity item has none of these properties
+  const c4c3 = fakeC4cCreate({ existing: [] });
+  c4c3.fetchImpl.__opp = true;
+  const opp = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: (u, i) => c4c3.fetchImpl(String(u).replace('OpportunityCollection', 'SalesQuoteCollection').replace('OpportunityItemCollection', 'SalesQuoteItemCollection'), i) }).writeBack({
+    objectType: 'OPPORTUNITY', objectId: 'O-1', user: 'alice', items: [item],
+  });
+  const oppPost = c4c3.calls.find((c) => c.method === 'POST');
+  if (oppPost) assert.equal(oppPost.body.Text1_KUT, undefined);
+  assert.ok(opp);
+});

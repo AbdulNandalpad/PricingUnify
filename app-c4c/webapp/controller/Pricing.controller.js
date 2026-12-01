@@ -10,8 +10,9 @@ sap.ui.define([
   "sap/m/Dialog",
   "sap/m/Button",
   "sap/m/TextArea",
-  "sap/m/MessageToast"
-], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem, Dialog, Button, TextArea, MessageToast) {
+  "sap/m/MessageToast",
+  "com/tss/pricing/c4c/util/XlsxReader"
+], function (BaseController, JSONModel, Fragment, Filter, FilterOperator, MessageBox, Menu, MenuItem, Dialog, Button, TextArea, MessageToast, XlsxReader) {
   "use strict";
 
   /**
@@ -21,7 +22,12 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  return BaseController.extend("com.tss.pricing.c4c.controller.Pricing", {
+  var BUILD = "2026-12-01-template"; // shown at the top of Timings: tells which build is really deployed
+  var SPEC_FIELDS = ["easyText", "quotedLeadTime", "productSubCategory", "discountPct", "mtoFlag", "mtsMtcFlag", "expectedAnnualQty", "dimensionUom",
+      "length", "insideDia", "outsideDia", "thickness", "width", "nato", "militaryUse", "institutionalApproval", "matCode", "matType",
+      "qualityCharCode", "lotSize", "requestedSupplierLevel", "initialSampling", "sampleQuantity", "shoreHardness"];
+
+    return BaseController.extend("com.tss.pricing.c4c.controller.Pricing", {
 
     onInit: function () {
       var vm = new JSONModel({
@@ -199,8 +205,24 @@ sap.ui.define([
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
         priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
+        // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
+        easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
+        expectedAnnualQty: "", dimensionUom: "", length: "", insideDia: "", outsideDia: "", thickness: "", width: "",
+        nato: false, militaryUse: false, institutionalApproval: false,
+        matCode: "", matType: "", qualityCharCode: "", lotSize: "", requestedSupplierLevel: "", initialSampling: "", sampleQuantity: "", shoreHardness: "",
         status: "", confidence: "", line: null
       };
+    },
+
+    /** The template columns that live in the line popup, as a `spec` object for the write-back (blank / unticked = absent). */
+    _specOf: function (row) {
+      var spec = {};
+      SPEC_FIELDS.forEach(function (k) {
+        var v = row[k];
+        if (v === true) { spec[k] = true; }
+        else if (v !== false && v !== undefined && v !== null && String(v).trim() !== "") { spec[k] = String(v).trim(); }
+      });
+      return spec;
     },
 
     _vm: function () { return this.getView().getModel("vm"); },
@@ -829,7 +851,8 @@ sap.ui.define([
      *  C4C / API6 calls inside it). Newest first. Meant for finding where the seconds go — nothing here is stored. */
     onShowTimings: function () {
       var list = this.getSession().getProperty("/timings") || [];
-      var text = list.length === 0 ? "Nothing measured yet — load a quote, calculate or write back first." : list.map(function (t) {
+      var build = "App build: " + BUILD + " (import: all upload-template columns, Margin %)\n\n";
+      var text = build + (list.length === 0 ? "Nothing measured yet — load a quote, calculate or write back first." : list.map(function (t) {
         var head = t.when + "  " + t.op + "  —  " + (t.ms / 1000).toFixed(1) + " s" + (t.phases ? "" : " in the browser");
         if (t.server) {
           head += ", " + (t.server.ms / 1000).toFixed(1) + " s on the server (the rest is network / sign-in gateway: " + Math.max(0, t.ms - t.server.ms) + " ms)";
@@ -838,7 +861,7 @@ sap.ui.define([
           return "      " + c.label + "  " + c.calls + "x  " + c.ms + " ms" + (c.calls > 1 ? " (slowest " + c.maxMs + ")" : "") + (c.failed ? "  FAILED " + c.failed : "");
         });
         return [head].concat(calls).join("\n");
-      }).join("\n\n");
+      }).join("\n\n"));
       var area = new TextArea({ value: text, editable: false, rows: 18, width: "100%", growing: false });
       area.addStyleClass("timingsText");
       var dialog = new Dialog({
@@ -1183,6 +1206,7 @@ sap.ui.define([
                 customerPartNumber: row.customerPartNumber,
                 itemType: row.itemType,
                 tssItemId: row.customItemId || undefined,
+                spec: that._specOf(row),
                 priceBreak: !!row.priceBreak,
                 alternativeToLine: row.alternativeToLine,
                 quantity: row.quantity,
@@ -1399,11 +1423,24 @@ sap.ui.define([
       var that = this;
       var input = document.createElement("input");
       input.type = "file";
-      input.accept = ".csv,.txt,.tsv";
+      input.accept = ".xlsx,.csv,.txt,.tsv";
       input.addEventListener("change", function () {
         var file = input.files && input.files[0];
         if (!file) { return; }
         var reader = new FileReader();
+        if (/\.xlsx$/i.test(file.name)) {
+          // TSS's upload template is an .xlsx: read the sheet with the Product ID column (first one that has lines) as text
+          reader.onload = function () {
+            XlsxReader.read(reader.result).then(function (sheets) {
+              var picked = XlsxReader.pickSheet(sheets);
+              if (!picked || !picked.text.trim()) { throw new Error("The workbook has no sheet with rows to import."); }
+              that._vm().setProperty("/importText", picked.text);
+              MessageToast.show(that.getView().getModel("i18n").getResourceBundle().getText("importSheetRead", [picked.name]));
+            }).catch(function (err) { that._message(String((err && err.message) || err), "Warning"); });
+          };
+          reader.readAsArrayBuffer(file);
+          return;
+        }
         reader.onload = function () { that._vm().setProperty("/importText", String(reader.result || "")); };
         reader.readAsText(file);
       });
@@ -1436,35 +1473,66 @@ sap.ui.define([
         return out;
       }
 
-      // Header names as the C4C Products tab (and our own grid) spell them.
-      var HEADER_MAP = {
-        "product id": "partNumber", "product": "partNumber", "part number": "partNumber", "partnumber": "partNumber",
-        "product description": "description", "description": "description",
-        "quantity": "quantity", "qty": "quantity",
-        "uom": "uom", "unit": "uom", "quantity uom": "uom",
-        "item type": "itemType", "item type description": "itemType", "processing type": "itemType", "itemtypedesc": "itemType",
-        "price/cost unit": "priceUnit", "price unit": "priceUnit", "cost unit": "priceUnit", "price per": "priceUnit",
-        "customer part number": "customerPartNumber", "customer part no": "customerPartNumber", "tss item id": "customItemId", "tss custom item id": "customItemId", "custom item id": "customItemId",
-        "origin of data": "ood", "data origin": "ood", "ood": "ood",
-        "warehouse id": "warehouse", "warehouse": "warehouse",
-        "no. of picks": "picks", "no of picks": "picks", "picks": "picks",
-        "lead time (weeks)": "leadTime", "quoted lead time (weeks)": "leadTime", "lead time": "leadTime",
-        "additional cost": "additionalCost", "addl cost": "additionalCost", "add cost": "additionalCost",
-        "supplier": "supplier", "supplier id": "supplier", "supplier external id": "supplierExternalId", "supplier ext. id": "supplierExternalId", "supplier ext id": "supplierExternalId", "supplier name": "supplierName",
-        "supplier country": "supplierCountry",
-        "product category": "productCategory", "category": "productCategory",
-        "stock class": "stockClassSel", "mts/mtc": "stockClassSel",
-        "pricing type": "pricingType",
-        "margin %": "marginPct", "margin": "marginPct", "margin pct": "marginPct", "margin percent": "marginPct",
-        "price break": "priceBreak", "alternative to line": "alternativeToLine", "alternative line": "alternativeToLine"
+      // Header names as the C4C Products tab, TSS's Excel upload template ("Standard Template" and "SAP Template" sheets) and our own
+      // grid spell them. Matching ignores case, spaces and punctuation ("No.ofPicks" = "No. of picks" = "no of picks").
+      var squash = function (h) { return String(h || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+      var HEADER_SOURCE = {
+        itemNo: ["Line", "Line No", "Item No", "Item", "Item ID"],
+        partNumber: ["Product ID", "Product", "Part Number", "PartNumber"],
+        description: ["Product Description", "Description"],
+        quantity: ["Quantity", "Qty"],
+        uom: ["UoM", "Unit", "Quantity UoM"],
+        itemType: ["Item Type", "Item Type Description", "Processing Type", "ItemTypeDesc"],
+        priceUnit: ["Price/Cost Unit", "Price Cost Unit", "Price Unit", "Cost Unit", "Price per"],
+        customerPartNumber: ["Customer Part Number", "Customer Part No"],
+        customItemId: ["TSS Item ID", "TSS Custom Item ID", "Custom Item ID"],
+        ood: ["Origin of Data", "Data Origin", "OOD"],
+        warehouse: ["Warehouse ID", "Warehouse"],
+        picks: ["No. of picks", "No of picks", "Picks"],
+        leadTime: ["Lead Time (weeks)", "Lead Time Weeks", "Lead Time"],
+        quotedLeadTime: ["Quoted Lead Time", "QuotedLeadTimeweeks", "Quoted Lead Time (weeks)"],
+        additionalCost: ["Additional Cost", "Addl Cost", "Add Cost"],
+        supplier: ["Supplier", "Supplier ID"],
+        supplierExternalId: ["Supplier External ID", "Supplier Ext. ID", "Supplier Ext ID"],
+        supplierName: ["Supplier Name"],
+        supplierCountry: ["Supplier Country"],
+        productCategory: ["Product Category", "Category"],
+        stockClassSel: ["Stock class", "MTS/MTC"],
+        pricingType: ["Pricing Type"],
+        priceBreak: ["Price Break", "Price Break Flag"],
+        alternativeToLine: ["Alternative to Line", "Alternative Line"],
+        marginPct: ["Cal. Margin", "Cal. Margin (%)", "Margin %", "Margin", "Margin pct", "Margin percent", "Item Margin %"],
+        price: ["Price", "Manual Price ZPRM"],
+        cost: ["Cost amount", "Cost", "Manual Cost ZC4C"],
+        currencyPrice: ["Price Currency", "Price currency", "Manual Price ZPRM Curr"],
+        currencyCost: ["Cost Currency", "Manual Cost ZC4C Curr"],
+        easyText: ["Easy Text to Print", "EasyTexttoPrint"],
+        discountPct: ["Discount(%)", "DiscountPercentage", "ZMDI Manual Discount"],
+        mtoFlag: ["MTO"],
+        mtsMtcFlag: ["MTSorMTC"],
+        productSubCategory: ["Product Sub Category", "ProductSubCategory"],
+        expectedAnnualQty: ["Expected Annual Quantity"],
+        dimensionUom: ["DimensionUOM"],
+        length: ["Length"], insideDia: ["InsideDia", "Inside Diameter"], outsideDia: ["OutsideDia", "Outside Diameter"],
+        thickness: ["Thickness"], width: ["Width"],
+        nato: ["NATO"], militaryUse: ["MilitaryUse", "Military Use"],
+        matCode: ["MatCode", "Material Code"], matType: ["MatType", "Material Type"],
+        qualityCharCode: ["QualityCharCode"], lotSize: ["LotSize", "Lot Size"],
+        requestedSupplierLevel: ["RequestedSupplierLevel"], initialSampling: ["InitialSampling"],
+        sampleQuantity: ["SampleQuantity"], institutionalApproval: ["InstitutionalApproval"], shoreHardness: ["ShoreHardness"]
+        // "Not to Use", "Line value" (calculated), "Won reason", "Quantity Available" … are left out on purpose: read nothing, send nothing
       };
-      var firstCells = parseLine(lines[0]).map(function (h) { return HEADER_MAP[h.toLowerCase().replace(/:$/, "").trim()]; });
+      var HEADER_MAP = {};
+      Object.keys(HEADER_SOURCE).forEach(function (field) { HEADER_SOURCE[field].forEach(function (h) { HEADER_MAP[squash(h)] = field; }); });
+      var BOOL_FIELDS = { priceBreak: 1, mtoFlag: 1, mtsMtcFlag: 1, nato: 1, militaryUse: 1, institutionalApproval: 1 };
+      var firstCells = parseLine(lines[0]).map(function (h) { return HEADER_MAP[squash(h)]; });
       var hasHeader = firstCells.some(Boolean);
       var fields = hasHeader ? firstCells : ["partNumber", "quantity"];
       var rows = [];
       for (var i = hasHeader ? 1 : 0; i < lines.length; i++) {
         var vals = parseLine(lines[i]);
         var row = that._newRow();
+        var typed = {}; // what the sheet itself carried (a cell left blank keeps the app's default)
         fields.forEach(function (field, j) {
           if (!field || vals[j] === undefined || vals[j] === "") { return; }
           var value = vals[j];
@@ -1474,22 +1542,45 @@ sap.ui.define([
             row.stockClassHow = "Imported";
           }
           if (field === "itemType") {
-            // "AGN - Product" / "agn" -> the code; only C4C's known item types are taken, anything else keeps the AGN default
+            // "AGN - Product" / "agn" / "Product" -> the code; only C4C's known item types are taken, anything else keeps the AGN default
             var code = String(value).split(" - ")[0].trim().toUpperCase();
+            var byName = { PRODUCT: "AGN", SAMPLE: "ZSMP", SERVICE: "ZSRV", TOOL: "ZTOL", KIT: "ZKIT" }[code];
+            code = byName || code;
             if (["AGN", "ZCOM", "ZKIT", "ZPRB", "ZSMP", "ZSRV", "ZTOL"].indexOf(code) === -1) { return; }
             value = code;
           }
           if (field === "pricingType") { value = /price.?list/i.test(value) ? "PRICE_LIST" : "COST_PLUS"; }
-          if (field === "priceBreak") { value = /^(x|true|yes|✓|1)$/i.test(String(value).trim()); }
+          if (BOOL_FIELDS[field]) { value = /^(x|true|yes|✓|1)$/i.test(String(value).trim()); }
+          if (field === "additionalCost") {
+            // the template's dropdown texts or codes -> C4C's code, exactly as TSS's upload flow maps them (default 1)
+            var ac = String(value).trim(), acm = /^([0-9])(\s*-.*)?$/.exec(ac);
+            var acText = { "nothing to add": "0", "landed cost & markup": "1", "no landed cost and pick": "3", "landed cost & markup, no tariff": "4" }[ac.toLowerCase().replace(/\s+/g, " ")];
+            value = acm ? (["0", "1", "3", "4"].indexOf(acm[1]) >= 0 ? acm[1] : "1") : (acText || "1");
+          }
+          if (field === "itemNo") {
+            if (!/^\d+$/.test(String(value).trim())) { return; } // the template's Line = multiples of 10; the alternative-to link points at it
+            value = String(Number(String(value).trim()));
+          }
           if (field === "marginPct") {
             // a typed margin (0 <= m < 100, as % of the selling price) decides the price on this line, like typing it in the grid
             value = String(value).replace("%", "").replace(",", ".").trim();
             var m = Number(value);
             if (!Number.isFinite(m) || m < 0 || m >= 100) { return; }
-            row.priceBy = "MARGIN";
           }
+          if (field === "price" || field === "cost") { value = String(value).replace(",", ".").trim(); if (!Number.isFinite(Number(value))) { return; } }
+          if (field === "currencyPrice" || field === "currencyCost") { value = String(value).trim().toUpperCase(); }
+          typed[field] = true;
           row[field] = value;
         });
+        // What the sheet typed decides the price, like typing it in the grid: a price wins over a margin (the engine's own rule).
+        if (typed.price && Number(row.price) > 0) { row.priceBy = "PRICE"; }
+        else if (typed.marginPct) { row.priceBy = "MARGIN"; row.price = ""; }
+        else { row.price = ""; }
+        // A cost on the sheet is an explicit manual cost; it needs its currency (the sheet's own, price currency as the fallback).
+        row.currency = row.currencyCost || row.currencyPrice || "";
+        delete row.currencyCost; delete row.currencyPrice;
+        if (typed.cost && Number(row.cost) > 0) { row.costManual = true; } else { row.cost = ""; }
+        if (typed.itemNo) { row.fromC4c = false; }
         if ((row.partNumber || "").trim()) { rows.push(row); }
       }
       if (rows.length > 0) {

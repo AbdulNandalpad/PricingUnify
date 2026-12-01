@@ -149,6 +149,38 @@ const DEFAULT_FIELD_MAP = {
   additionalCostReset: 'ZAddCost_KUT',
   additionalCostResetValue: '0',
   cost: '', // the fetched base cost has no C4C home
+  // The Excel upload template's remaining item columns (TSS's own Excel->C4C iFlow "Quote_Item_creation_4", mapping Mapc4c.mmap):
+  // key = the line field the app carries, value = the C4C item property (QUOTE only; an OPPORTUNITY item has none of these).
+  // kind: text | decimal | bool (only TRUE is sent) | code (the part before " - " of "CODE - description"). `unit`: a companion
+  // unit-code property written with a fixed value (the iFlow sends EA). A blank/missing property = not written, so a tenant
+  // that lacks one is a field-map change, not a code change. Values that are not valid for their kind are refused BEFORE the
+  // first write (typed C4C_ERROR naming the line and the field), never sent to fail the whole $batch inside C4C.
+  spec: {
+    easyText: { prop: 'Text1_KUT', kind: 'text' },
+    quotedLeadTime: { prop: 'QT_LEAD_TIME', kind: 'decimal' },
+    productSubCategory: { prop: 'ProductSubCategoryInternalID_SDK', kind: 'text' },
+    expectedAnnualQty: { prop: 'ExpectedAnnualQuantitycontent_SDK', kind: 'decimal', unitProp: 'ExpectedAnnualQuantityunitCode_SDK', unit: 'EA' },
+    dimensionUom: { prop: 'ItemDimensionUnit_SDK', kind: 'text' },
+    length: { prop: 'Length_SDK', kind: 'decimal' },
+    insideDia: { prop: 'In_Diam_SDK', kind: 'decimal' },
+    outsideDia: { prop: '', kind: 'decimal' }, // the template says: no matching C4C field yet — read, not sent
+    thickness: { prop: 'Thickness_SDK', kind: 'decimal' },
+    width: { prop: 'Width_SDK', kind: 'decimal' },
+    nato: { prop: 'NATO_SDK', kind: 'bool' },
+    militaryUse: { prop: 'Military_SDK', kind: 'bool' },
+    matCode: { prop: 'Mat_Code_SDK', kind: 'text' },
+    matType: { prop: 'MaterialTypecontent_SDK', kind: 'code' },
+    qualityCharCode: { prop: 'QualChcontent_SDK', kind: 'text' },
+    lotSize: { prop: 'LotSizecontent_SDK', kind: 'decimal', unitProp: 'LotSizeunitCode_SDK', unit: 'EA' },
+    requestedSupplierLevel: { prop: 'RequestedSupplierLevelcontent_SDK', kind: 'text' },
+    initialSampling: { prop: 'InitialSamplingcontent_SDK', kind: 'text' },
+    sampleQuantity: { prop: 'SampleQuantitycontent_SDK', kind: 'decimal', unitProp: 'SampleQuantityunitCode_SDK', unit: 'EA' },
+    institutionalApproval: { prop: 'InstitutionalApproval_SDK', kind: 'bool' },
+    shoreHardness: { prop: 'Shore_SDK', kind: 'text' },
+    mtoFlag: { prop: 'ZPriceAccept_KUT', kind: 'bool' },
+    mtsMtcFlag: { prop: 'ZLandedCost_KUT', kind: 'bool' },
+    discountPct: { prop: '', kind: 'decimal' }, // the iFlow does not send a discount — carried in the app only
+  },
   // Explanation texts (C4C's own Cdesc / Pdesc / Mdesc / sDesc, tenant spellings from the item feed). This app keeps
   // nothing, so the calculation is RECORDED here, built from the trace (srv/lib/explain.js). Price/margin texts are
   // QUOTE only. descMaxLength: the longest text sent (the feed shows 200+ chars in Cdesc; the real limit is unconfirmed).
@@ -723,6 +755,7 @@ function createC4cClient({
       }
       const norm = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '');
 
+      const specErrors = [];
       // Builds the PATCH body for one line from the (configurable) field map.
       function buildBody(line) {
         const body = {};
@@ -759,6 +792,27 @@ function createC4cClient({
           put(fields.sourceDesc, d.source);
           if (kind === 'QUOTE') { put(fields.priceDesc, d.price); put(fields.marginDesc, d.margin); }
         }
+        // The upload template's other item columns (QUOTE only), per the field map's `spec` section.
+        if (kind === 'QUOTE' && line.spec && fields.spec) {
+          for (const [key, def] of Object.entries(fields.spec)) {
+            const d = typeof def === 'string' ? { prop: def, kind: 'text' } : (def || {});
+            const raw = line.spec[key];
+            if (!d.prop || raw === undefined || raw === null || String(raw).trim() === '') continue;
+            let v = String(raw).trim();
+            if (d.kind === 'bool') {
+              if (raw !== true && !/^(true|x|yes|1|✓)$/i.test(v)) continue; // only a ticked flag is sent
+              body[d.prop] = true;
+              continue;
+            }
+            if (d.kind === 'decimal') {
+              v = v.replace(',', '.');
+              if (!/^-?\d+(\.\d+)?$/.test(v)) { specErrors.push(`${key} "${raw}" of "${line.partNumber}" is not a number`); continue; }
+            }
+            if (d.kind === 'code') v = v.replace(/^\s*(\S+)\s+-\s+.*$/, '$1');
+            body[d.prop] = v;
+            if (d.unitProp && d.unit) body[d.unitProp] = d.unit;
+          }
+        }
         // OPPORTUNITY never gets a price or margin — enforced here, not trusted from the caller.
         if (kind === 'QUOTE') {
           if (has(line.price)) {
@@ -788,6 +842,7 @@ function createC4cClient({
       const itemIdField = (fields.read && fields.read.itemId) || 'ItemID';
       const plan = [];
       for (const line of items) {
+        if (specErrors.length) break;
         if (line.create === true && norm(line.itemId) === '') {
           const body = buildBody(line);
           if (Object.keys(body).length === 0) {
@@ -825,6 +880,10 @@ function createC4cClient({
           return { status: 'C4C_ERROR', message: `Nothing to write for "${line.partNumber}": no value is mapped to a C4C field (check the field map on the Connections tab).`, written: 0 };
         }
         plan.push({ line, target: candidates[0], body });
+      }
+
+      if (specErrors.length) {
+        return { status: 'C4C_ERROR', message: `Nothing was written: ${specErrors.slice(0, 5).join('; ')}${specErrors.length > 5 ? ` (+${specErrors.length - 5} more)` : ''}.`, written: 0 };
       }
 
       // 4b. Write in request order: PATCH existing items (ETag-guarded), POST new ones. A new item's C4C ItemID is read from

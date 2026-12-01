@@ -77,6 +77,61 @@
         </f:SimpleForm>
       </Panel>
 
+      <Panel headerText="{i18n>secSpec}" expandable="true" expanded="false" class="sapUiNoContentPadding lineSection">
+        <f:SimpleForm editable="true" layout="ColumnLayout" columnsM="1" columnsL="1" columnsXL="1" labelSpanM="4" labelSpanL="4">
+          <f:content>
+            <Label text="{i18n>colSubCategory}"/>
+            <Input value="{vm>productSubCategory}"/>
+            <Label text="{i18n>colQuotedLeadTime}" tooltip="{i18n>colQuotedLeadTimeTip}"/>
+            <Input value="{vm>quotedLeadTime}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colEasyText}" tooltip="{i18n>colEasyTextTip}"/>
+            <TextArea value="{vm>easyText}" rows="2" growing="true"/>
+            <Label text="{i18n>colDiscount}" tooltip="{i18n>colDiscountTip}"/>
+            <Input value="{vm>discountPct}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colExpectedQty}"/>
+            <Input value="{vm>expectedAnnualQty}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colDimUom}"/>
+            <Input value="{vm>dimensionUom}"/>
+            <Label text="{i18n>colLength}"/>
+            <Input value="{vm>length}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colInsideDia}"/>
+            <Input value="{vm>insideDia}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colOutsideDia}" tooltip="{i18n>colOutsideDiaTip}"/>
+            <Input value="{vm>outsideDia}" type="Number" textAlign="End" tooltip="{i18n>colOutsideDiaTip}"/>
+            <Label text="{i18n>colThickness}"/>
+            <Input value="{vm>thickness}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colWidth}"/>
+            <Input value="{vm>width}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colMatCode}"/>
+            <Input value="{vm>matCode}"/>
+            <Label text="{i18n>colMatType}"/>
+            <Input value="{vm>matType}"/>
+            <Label text="{i18n>colQualityChar}"/>
+            <Input value="{vm>qualityCharCode}"/>
+            <Label text="{i18n>colShore}"/>
+            <Input value="{vm>shoreHardness}"/>
+            <Label text="{i18n>colLotSize}"/>
+            <Input value="{vm>lotSize}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colSupplierLevel}"/>
+            <Input value="{vm>requestedSupplierLevel}"/>
+            <Label text="{i18n>colInitialSampling}"/>
+            <Input value="{vm>initialSampling}"/>
+            <Label text="{i18n>colSampleQty}"/>
+            <Input value="{vm>sampleQuantity}" type="Number" textAlign="End"/>
+            <Label text="{i18n>colNato}"/>
+            <CheckBox selected="{vm>nato}"/>
+            <Label text="{i18n>colMilitary}"/>
+            <CheckBox selected="{vm>militaryUse}"/>
+            <Label text="{i18n>colInstApproval}"/>
+            <CheckBox selected="{vm>institutionalApproval}"/>
+            <Label text="{i18n>colMtoFlag}" tooltip="{i18n>colMtoFlagTip}"/>
+            <CheckBox selected="{vm>mtoFlag}" tooltip="{i18n>colMtoFlagTip}"/>
+            <Label text="{i18n>colMtsMtcFlag}" tooltip="{i18n>colMtoFlagTip}"/>
+            <CheckBox selected="{vm>mtsMtcFlag}" tooltip="{i18n>colMtoFlagTip}"/>
+          </f:content>
+        </f:SimpleForm>
+      </Panel>
+
       <Panel headerText="{i18n>secWhy}" class="sapUiNoContentPadding lineSection">
         <f:SimpleForm editable="false" layout="ColumnLayout" columnsM="1" columnsL="1" columnsXL="1" labelSpanM="4" labelSpanL="4">
           <f:content>
