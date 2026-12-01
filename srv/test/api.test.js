@@ -978,6 +978,17 @@ test('listC4cItemIds / deleteC4cItems: typed outcome without C4C credentials, 40
   assert.equal((await post('deleteC4cItems', { objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['10'] }, null)).status, 401);
 });
 
+test('a large write-back request (50-100 lines with their traces) is not refused for its size', async () => {
+  const pad = 'x'.repeat(450 * 1024); // far above express\'s default 100 kb body limit
+  const res = await fetch(`${BASE}/rest/pricing/writeBackToC4C`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+    body: JSON.stringify({ payload: { objectType: 'QUOTE', objectId: 'Q-1', items: [{ partNumber: 'EU-T100', landedCost: '1', trace: { pad } }] } }),
+  });
+  assert.equal(res.status, 200, 'not 400/413 "request entity too large"');
+  assert.equal((await res.json()).status, 'C4C_CREDENTIALS_MISSING');
+});
+
 // --- C4C facade: the exact contract the ABSL retrivePriceBI / getPricePoints scripts speak ---
 
 test('getCustomerPriceList accepts the raw ABSL payload and answers the calculatedPriceList contract', async () => {

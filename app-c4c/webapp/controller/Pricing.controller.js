@@ -78,14 +78,17 @@ sap.ui.define([
      *  there disappears here too; an item added there is announced (Reload brings it in). Cheap read, at most every 20 s. */
     _watchC4cItems: function () {
       var that = this;
-      var check = function () { that._syncWithC4c(); };
+      // Showing the tab again is the real signal (short gap); focus / pointer / visibility fire all the time -> at most once a minute
+      // (each check is a 1.6-2.6 s read of C4C, measured).
+      var check = function () { that._syncWithC4c(60000); };
+      var checkShown = function () { that._syncWithC4c(8000); };
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { check(); } });
       window.addEventListener("focus", check);
       // Switching to this tab in C4C does not focus the frame and fires no visibility event (C4C hides the pane, it does not leave
       // the page). What does happen: the frame gets a size again (resize), and the pointer enters it (mouseenter).
       var lastWidth = window.innerWidth;
       window.addEventListener("resize", function () {
-        if (lastWidth < 50 && window.innerWidth >= 50) { that._lastSync = 0; check(); } // was hidden (0 wide), shown again
+        if (lastWidth < 50 && window.innerWidth >= 50) { that._lastSync = 0; checkShown(); } // was hidden (0 wide), shown again
         lastWidth = window.innerWidth;
       });
       document.documentElement.addEventListener("mouseenter", check);
@@ -95,12 +98,12 @@ sap.ui.define([
         new IntersectionObserver(function (entries) {
           var visible = entries.some(function (e) { return e.isIntersecting; });
           if (visible && seen === false) { seen = true; return; }
-          if (visible) { check(); } else { seen = true; }
+          if (visible) { checkShown(); } else { seen = true; }
         }).observe(document.body);
       } catch (e) { /* no IntersectionObserver: focus / visibility cover it */ }
     },
 
-    _syncWithC4c: function () {
+    _syncWithC4c: function (minGapMs) {
       var that = this;
       var session = this.getSession();
       var vm = this._vm();
@@ -108,7 +111,7 @@ sap.ui.define([
       if (!objectId || !session.getProperty("/hostContext") || session.getProperty("/sessionExpired")) { return; }
       if (vm.getProperty("/busy") || vm.getProperty("/enriching") || this._syncing) { return; }
       var now = Date.now();
-      if (this._lastSync && now - this._lastSync < 8000) { return; }
+      if (this._lastSync && now - this._lastSync < (minGapMs || 60000)) { return; }
       this._lastSync = now;
       this._syncing = true;
       this.callRest("/rest/pricing/listC4cItemIds", { body: { payload: { objectType: session.getProperty("/objectType"), objectId: objectId } } })
@@ -1149,6 +1152,13 @@ sap.ui.define([
       vm.setProperty("/items", rows);
     },
 
+    /** What write-back needs of a calculation trace — not the API6 request/answer copies (costRouting) or the constraint list, which made
+     *  a 50-line request larger than the server's body limit ("request entity too large"). */
+    _slimTrace: function (trace) {
+      if (!trace) { return trace; }
+      return { configVersion: trace.configVersion, costCandidate: trace.costCandidate, steps: trace.steps, stockClass: trace.stockClass };
+    },
+
     _doWriteBack: function (lines, objectId) {
       var that = this;
       var t0 = Date.now();
@@ -1177,7 +1187,7 @@ sap.ui.define([
                 alternativeToLine: row.alternativeToLine,
                 quantity: row.quantity,
                 additionalCost: row.additionalCost,
-                trace: row.line.trace,
+                trace: that._slimTrace(row.line.trace), // the texts are built from the cost candidate, steps and config version only
                 result: row.line.result,
                 cost: row.cost,
                 landedCost: row.landedCost,
