@@ -847,6 +847,9 @@ sap.ui.define([
                 partNumber: row.line.partNumber,
                 itemId: row.fromC4c ? row.itemNo : undefined, // C4C's own item number: price-break lines share a product
                 quantity: row.quantity,
+                additionalCost: row.additionalCost,
+                trace: row.line.trace,
+                result: row.line.result,
                 cost: row.cost,
                 landedCost: row.landedCost,
                 price: row.price || undefined,

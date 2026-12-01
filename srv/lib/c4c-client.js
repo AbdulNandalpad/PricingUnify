@@ -21,6 +21,7 @@
  */
 
 const Decimal = require('decimal.js');
+const { describeLine } = require('./explain');
 
 /** Value for use INSIDE an OData single-quoted string literal in a URL: the quote is doubled
  *  (otherwise a value could close the literal and rewrite the filter) and the rest URL-encoded. */
@@ -53,6 +54,14 @@ const DEFAULT_FIELD_MAP = {
   lineCost: '', // derived by C4C (ZItemCostcontent); set a name here only if C4C stops deriving it
   lineCostCurrency: 'ZItemCostcurrencyCode',
   cost: '', // the fetched base cost has no C4C home
+  // Explanation texts (C4C's own Cdesc / Pdesc / Mdesc / sDesc, tenant spellings from the item feed). This app keeps
+  // nothing, so the calculation is RECORDED here, built from the trace (srv/lib/explain.js). Price/margin texts are
+  // QUOTE only. descMaxLength: the longest text sent (the feed shows 200+ chars in Cdesc; the real limit is unconfirmed).
+  costDesc: 'Cdesc_SDK',
+  priceDesc: 'Pdesc_SDK',
+  marginDesc: 'Mdesc_SDK',
+  sourceDesc: 'sDesc_SDK',
+  descMaxLength: 255,
   pricingType: '',
 
   // Entity model knobs — CONFIRMED against the real my352500 tenant (quote 235063, 2026-11-24):
@@ -441,6 +450,13 @@ function createC4cClient({
             body[fields.lineCost] = total.toFixed(2);
             put(fields.lineCostCurrency, cur);
           }
+        }
+        // The calculation, recorded in C4C's own description fields (the app itself keeps nothing).
+        if (line.trace && line.result) {
+          const d = describeLine(line, { kind, max: Number(fields.descMaxLength) || 0, stamp: `${user || 'unknown'} ${now().toISOString().slice(0, 10)}` });
+          put(fields.costDesc, d.cost);
+          put(fields.sourceDesc, d.source);
+          if (kind === 'QUOTE') { put(fields.priceDesc, d.price); put(fields.marginDesc, d.margin); }
         }
         // OPPORTUNITY never gets a price or margin — enforced here, not trusted from the caller.
         if (kind === 'QUOTE') {
