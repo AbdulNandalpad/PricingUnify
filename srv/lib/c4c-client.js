@@ -403,7 +403,7 @@ function createC4cClient({
    * carrying the grid's columns (partNumber, description, quantity, uom, customer part
    * number, origin of data, warehouse, picks, lead time, additional cost, supplier).
    */
-  async function fetchObjectItems({ objectType, objectId }) {
+  async function fetchObjectItems({ objectType, objectId, withCustomer = true, customerOnly = false, fresh = false }) {
     const kind = objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE';
     const fields = fieldsFor(kind);
     const gated = await gate(objectId);
@@ -429,7 +429,8 @@ function createC4cClient({
       // The items and the customer lookup do not depend on each other (both only need the header), so they run side by
       // side. Items are read page by page (C4C pages a long list and names the next page in d.__next); the old single
       // call silently stopped at the first page.
-      const itemsPromise = (async () => {
+      // customerOnly (the background half of a two-step load) reads no items at all.
+      const itemsPromise = customerOnly ? Promise.resolve({ rows: [] }) : (async () => {
         let url = `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerRow.ObjectID}'`;
         const all = [];
         for (let page = 0; url && page < MAX_PAGES; page++) {
@@ -466,7 +467,9 @@ function createC4cClient({
       // never fails the item fetch — the customer comes back with a `note` instead.
       let customer = null;
       const buyerId = val(headerRow, r.headerBuyerId);
-      if (buyerId) {
+      // withCustomer:false skips it (the screen asks for the customer separately, in the background): the customer read is
+      // the slowest part of opening a quote (4.3-4.7 s measured on QUA) and nothing on screen waits for it.
+      if (buyerId && (withCustomer || customerOnly)) {
         customer = { accountId: buyerId, quoteId: String(objectId), note: '' };
         try {
           // The customer and its sales data (price group) in ONE call via $expand — one round trip less when opening a quote.
@@ -474,11 +477,31 @@ function createC4cClient({
           // separately below (the older, slower path).
           const accUrl = `${root}/${r.accountCollection}?$filter=${r.accountKey} eq '${odataLit(buyerId)}'&$format=json`;
           const wantExpand = Boolean(r.accountPriceGroup && r.accountSalesDataNav);
-          let accRes = wantExpand
-            ? await fetchImpl(`${accUrl}&$expand=${r.accountSalesDataNav}`, { method: 'GET', headers: base })
-            : await fetchImpl(accUrl, { method: 'GET', headers: base });
-          if (wantExpand && !accRes.ok) accRes = await fetchImpl(accUrl, { method: 'GET', headers: base });
-          const accRows = accRes.ok ? (((await accRes.json()).d || {}).results || []) : [];
+          // An account changes rarely and is the same for every user: the row is reused for a few minutes (a reload with
+          // `fresh` goes back to C4C).
+          const accKey = `account|${destination.url}|${buyerId}`;
+          const cachedAccount = !fresh && cache ? cache.get(accKey) : undefined;
+          let accRes = { ok: true, status: 200 };
+          let accRows;
+          if (cachedAccount) {
+            accRows = [cachedAccount];
+          } else {
+            // CorporateAccount is a wide entity: asking for the whole row (and the whole sales-data node) took 4.3-4.7 s on QUA.
+            // Only the properties used here are requested ($select, and just the price group of the sales data). A tenant that
+            // rejects the narrow query gets the older full query, then the plainest one — slower, never broken.
+            const picked = [r.accountKey, 'ObjectID', r.accountExternalId, r.accountOod, r.accountOodRouting, r.accountClass,
+              r.accountSegment, r.accountCountry, r.accountTerritory, r.accountCurrency].filter(Boolean);
+            const attempts = [];
+            if (wantExpand) attempts.push(`${accUrl}&$select=${[...picked, `${r.accountSalesDataNav}/${r.accountPriceGroup}`].join(',')}&$expand=${r.accountSalesDataNav}`);
+            attempts.push(`${accUrl}&$select=${picked.join(',')}`); // narrow, no expand: the price group is then read by its own small call below
+            attempts.push(accUrl);
+            for (const url of attempts) {
+              accRes = await fetchImpl(url, { method: 'GET', headers: base });
+              if (accRes.ok) break;
+            }
+            accRows = accRes.ok ? (((await accRes.json()).d || {}).results || []) : [];
+            if (cache && accRows.length > 0) cache.set(accKey, accRows[0]);
+          }
           if (accRows.length === 0) {
             customer.note = accRes.ok ? `Customer account ${buyerId} not found in C4C.` : `Customer lookup failed (HTTP ${accRes.status}).`;
           } else {
@@ -532,7 +555,8 @@ function createC4cClient({
           currency: val(headerRow, r.headerCurrency) || null,
         },
         customer,
-        items: rows.map((row) => ({
+        // C4C answers in no particular order: show the lines in item-number order (10, 20, 30 …)
+        items: rows.slice().sort((a, b) => (Number(val(a, r.itemId)) || 0) - (Number(val(b, r.itemId)) || 0)).map((row) => ({
           itemId: val(row, r.itemId),
           partNumber: val(row, fields.itemProductField),
           description: val(row, r.description),
@@ -656,12 +680,17 @@ function createC4cClient({
       const headerObjectId = headerRows[0].ObjectID;
       const headerEtag = (headerRows[0].__metadata && headerRows[0].__metadata.etag) || null;
 
-      // 3. Read the items (ObjectID + product + ETag each).
-      const itemsRes = await call('GET',
-        `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerObjectId}'`);
-      if (!itemsRes.ok) { return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${itemsRes.status}).` }; }
-      const itemsBody = await itemsRes.json();
-      const c4cItems = (itemsBody.d && itemsBody.d.results) || [];
+      // 3. Read the items (ObjectID + product + ETag each) — only when a line has to be matched to an item that already exists
+      //    (an update). A run that only CREATES items needs nothing from this read, so its 1.4 s (measured on QUA) is saved.
+      const onlyCreates = items.length > 0 && items.every((l) => l.create === true && String(l.itemId === undefined || l.itemId === null ? '' : l.itemId).trim() === '');
+      let c4cItems = [];
+      if (!onlyCreates) {
+        const itemsRes = await call('GET',
+          `${root}/${collections.item}?$filter=${fields.itemParentField} eq '${headerObjectId}'`);
+        if (!itemsRes.ok) { return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${itemsRes.status}).` }; }
+        const itemsBody = await itemsRes.json();
+        c4cItems = (itemsBody.d && itemsBody.d.results) || [];
+      }
       const norm = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '');
 
       // Builds the PATCH body for one line from the (configurable) field map.
@@ -808,7 +837,11 @@ function createC4cClient({
           return { method: 'POST', path: collections.item, body: post };
         }
         const etag = (target.__metadata && target.__metadata.etag) || null;
-        return { method: 'PATCH', path: `${collections.item}('${target.ObjectID}')`, body, ifMatch: etag };
+        // The quantity is part of what was priced: an update must carry it too (a changed quantity used to reach C4C with the
+        // new price but the OLD quantity).
+        const upd = { ...body };
+        if (cr.quantity && line.quantity !== undefined && line.quantity !== null && String(line.quantity).trim() !== '') upd[cr.quantity] = String(line.quantity);
+        return { method: 'PATCH', path: `${collections.item}('${target.ObjectID}')`, body: upd, ifMatch: etag };
       }
 
       // Record a successful answer for one entry.

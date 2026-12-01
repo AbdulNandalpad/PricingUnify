@@ -960,9 +960,12 @@ sap.ui.define([
       var that = this;
       if (!value) { return; }
       var vm = this._vm();
+      var fresh = !!this._freshLookups; // "Reload from C4C": the customer is asked of C4C again too, not taken from the server's cache
       vm.busyStart();
+      // Step 1 of 2: the items only. The customer read is the slowest part of opening a quote (4+ s) and nothing on screen
+      // waits for it, so it follows in the background (_loadCustomerInBackground); Calculate waits for it (see enrichStart).
       this.callRest("/rest/pricing/fetchC4cObject", {
-        body: { payload: { objectType: this.getSession().getProperty("/objectType"), objectId: value } }
+        body: { payload: { objectType: this.getSession().getProperty("/objectType"), objectId: value, withCustomer: false, fresh: fresh } }
       })
         .then(function (res) {
           var bundle = that.getView().getModel("i18n").getResourceBundle();
@@ -1019,6 +1022,7 @@ sap.ui.define([
                 (res.region && res.region.value ? " " + bundle.getText("c4cRegionSet", [res.region.value]) : ""), "Success");
             }
             that._enrichFromProductMaster(); // background: the quote is already on screen, supplier / stock type / warehouse fill in
+            that._loadCustomerInBackground(value, !!(res.region && res.region.value), fresh);
           } else if (res.status === "C4C_NOT_CONFIGURED" || res.status === "C4C_CREDENTIALS_MISSING") {
             that._message(res.message, "Warning");
           } else {
@@ -1030,6 +1034,26 @@ sap.ui.define([
           that._message(String(err.message || err), "Error");
         })
         .finally(function () { vm.busyEnd(); });
+    },
+
+    /** Step 2 of opening a quote: the customer master (country, territory, class, price group, Origin of Data), read while the
+     *  quote is already on screen. The pricing call needs it, so Calculate / Write Back wait (enrichStart) until it is here.
+     *  The pricing region comes from the lines' Origin of Data when they have one; only if they have none does the customer's
+     *  own decide it. */
+    _loadCustomerInBackground: function (objectId, regionFromItems, fresh) {
+      var that = this;
+      var vm = this._vm();
+      vm.enrichStart();
+      this.callRest("/rest/pricing/fetchC4cObject", {
+        body: { payload: { objectType: this.getSession().getProperty("/objectType"), objectId: objectId, customerOnly: true, fresh: !!fresh } }
+      })
+        .then(function (res) {
+          if (res.status !== "OK") { if (res.message) { that._message(res.message, "Warning"); } return; }
+          vm.setProperty("/customer", res.customer || null);
+          if (!regionFromItems && res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
+        })
+        .catch(function (err) { that._enrichmentFailed(err); })
+        .finally(function () { vm.enrichEnd(); });
     },
 
     // ---- Excel/CSV import: paste from Excel (tab-separated) or upload a CSV export of the

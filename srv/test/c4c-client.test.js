@@ -72,6 +72,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
   assert.equal(itemPatch.headers['x-csrf-token'], 'csrf-123');
   // the REAL C4C item fields (from the tenant's own quote-item feed), amounts with their currency
   assert.deepEqual(itemPatch.body, {
+    Quantity: '50', // an update carries the quantity too
     CostAmountContent_KUT: '130.78', CostAmountcurrencyCode_KUT: 'EUR', // C4C CostAmount: cost per price unit
     ZItemCostcontent: '65.39', ZItemCostcurrencyCode: 'EUR',            // line cost total: 130.78 x 50 / 100
     MainPrice: '150.00', MainPriceCurrencyCode: 'EUR',                   // the standard item price per price unit
@@ -932,4 +933,62 @@ test('an OPPORTUNITY quote-style read still works with the opportunity names (ID
   assert.equal(it.uom, 'EA');
   assert.equal(it.customerPartNumber, 'CUST-1');
   assert.deepEqual(it.saved, { landedCost: '1.19', costCurrency: 'USD', price: '', priceCurrency: '', priceUnit: '100', marginPct: '' });
+});
+
+test('an UPDATE carries the changed quantity (it used to reach C4C with the new price but the old quantity)', async () => {
+  const c4c = fakeC4c({ items: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: { etag: 'W/"1"' } }] });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', quantity: 2, landedCost: '1', currency: 'EUR' }],
+  });
+  assert.equal(res.status, 'OK');
+  assert.equal(c4c.calls.find((c) => c.method === 'PATCH').body.Quantity, '2');
+});
+
+test('items come back from C4C in item-number order, whatever order C4C answered in', async () => {
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H' }] } });
+    if (u.includes('SalesQuoteItemCollection?')) return jsonRes({ d: { results: [{ ItemID: '20', ProductInternalID: 'B' }, { ItemID: '40', ProductInternalID: 'D' }, { ItemID: '10', ProductInternalID: 'A' }, { ItemID: '30', ProductInternalID: 'C' }] } });
+    return jsonRes({ d: { results: [] } });
+  };
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl }).fetchObjectItems({ objectType: 'QUOTE', objectId: 'Q-1' });
+  assert.deepEqual(res.items.map((i) => i.itemId), ['10', '20', '30', '40']);
+});
+
+test('the customer read is NARROW ($select of the used properties only) and the account row is cached; the two-step load splits items from customer', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    const u = decodeURIComponent(url);
+    urls.push(u);
+    if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H1', ID: '1', BuyerPartyID: '9', CurrencyCode: 'EUR' }] } });
+    if (u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [{ ItemID: '10', ProductInternalID: 'A' }] } });
+    if (u.includes('CorporateAccountCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'A1', ExternalID: '0001', CountryCode: 'DE', CorporateAccountSalesData: { results: [{ PriceGroupCode: 'X0' }] } }] } });
+    return jsonRes({ d: { results: [] } });
+  };
+  const { createLookupCache } = require('../lib/lookup-cache');
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache: createLookupCache({ ttlSeconds: 60 }) });
+  const acct = () => urls.filter((u) => u.includes('CorporateAccountCollection?'));
+
+  // step 1: items only, no customer read at all
+  const first = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', withCustomer: false });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.customer, null);
+  assert.equal(acct().length, 0);
+
+  // step 2: customer only — one narrow call, no items read
+  const itemCallsBefore = urls.filter((u) => u.includes('SalesQuoteItemCollection')).length;
+  const second = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true });
+  assert.deepEqual(second.items, []);
+  assert.equal(second.customer.priceGroup, 'X0');
+  assert.equal(second.customer.customerId, '0001');
+  assert.equal(urls.filter((u) => u.includes('SalesQuoteItemCollection')).length, itemCallsBefore, 'no items read');
+  assert.equal(acct().length, 1);
+  assert.match(acct()[0], /\$select=[^&]*ExternalID/);
+  assert.match(acct()[0], /CorporateAccountSalesData\/PriceGroupCode/, 'only the price group of the sales data');
+
+  // cached: the next open does not go back to C4C for the account; `fresh` does
+  await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true });
+  assert.equal(acct().length, 1, 'served from the cache');
+  await client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1', customerOnly: true, fresh: true });
+  assert.equal(acct().length, 2, 'fresh bypasses the cache');
 });

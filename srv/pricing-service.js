@@ -933,6 +933,11 @@ module.exports = (srv) => {
     const res = await currentC4c().fetchObjectItems({
       objectType: payload.objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE',
       objectId: payload.objectId,
+      // Two-step load (the screen's way): items first, the slow customer read afterwards in the background (customerOnly).
+      // Callers that send neither flag get everything in one answer, as before.
+      withCustomer: payload.withCustomer !== false,
+      customerOnly: payload.customerOnly === true,
+      fresh: payload.fresh === true,
     });
 
     // Bonus from the real tenant data: items carry OriginOfDataID (e.g. SMA), so the pricing
