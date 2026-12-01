@@ -25,7 +25,7 @@
 
       <MessageStrip id="sessionStrip" class="sapUiSmallMargin" text="{i18n>sessionExpired}" type="Error" showIcon="true"
         visible="{= !!${session>/sessionExpired} }">
-        <link><Link text="{i18n>reloadPage}" press=".onReloadPage"/></link>
+        <link><Link text="{i18n>signInAgain}" press=".onSignIn"/></link>
       </MessageStrip>
 
       <!-- Context header: object-page style — title row + horizontal facts strip. Read-only

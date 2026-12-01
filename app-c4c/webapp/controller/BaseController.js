@@ -60,6 +60,28 @@ sap.ui.define([
 
     onReloadPage: function () { window.location.reload(); },
 
+    /** Sign in again WITHOUT leaving the screen. Inside the C4C frame the identity provider's login page cannot be shown (it
+     *  refuses to be framed), so login happens in a small popup — top-level, where it works — which tells this window when
+     *  it is done. Entries on the screen are kept; a screen that never loaded (first load answered 401) reloads instead. */
+    onSignIn: function () {
+      var that = this;
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var popup = window.open("/app-c4c/signin-done.html", "tss-signin", "width=560,height=760");
+      if (!popup) { this._message ? this._message(bundle.getText("signInPopupBlocked"), "Warning") : this.toast(bundle.getText("signInPopupBlocked")); return; }
+      function onMessage(e) {
+        if (e.origin !== window.location.origin || e.data !== "tss-signed-in") { return; }
+        window.removeEventListener("message", onMessage);
+        var session = that.getSession();
+        if (session.getProperty("/meLoaded") && !session.getProperty("/meError")) {
+          session.setProperty("/sessionExpired", false);
+          that.toast(bundle.getText("signedInAgain"));
+        } else {
+          window.location.reload();
+        }
+      }
+      window.addEventListener("message", onMessage);
+    },
+
     toast: function (text) {
       MessageToast.show(text);
     },

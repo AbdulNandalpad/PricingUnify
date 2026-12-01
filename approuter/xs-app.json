@@ -14,10 +14,17 @@
       "csrfProtection": false
     },
     {
+      "source": "^/app-c4c/signin-done\\.html$",
+      "target": "signin-done.html",
+      "localDir": "resources",
+      "authenticationType": "xsuaa",
+      "cacheControl": "no-cache"
+    },
+    {
       "source": "^/app-c4c/(.*)$",
       "target": "$1",
       "localDir": "resources",
-      "authenticationType": "xsuaa",
+      "authenticationType": "none",
       "cacheControl": "no-cache"
     }
   ]

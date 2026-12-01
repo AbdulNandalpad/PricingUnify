@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TSS Pricing – signed in</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>body{font:14px/1.5 system-ui,sans-serif;color:#1d2d3e;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}</style>
+</head>
+<body>
+  <p id="msg">Signed in. This window closes by itself…</p>
+  <script>
+    // This page is served only to a signed-in user (the approuter routes it with authentication), so reaching it means the
+    // login worked. Opened as a popup from the app (inside the C4C frame): tell it and close. Opened as a normal page
+    // (top-level sign-in redirect): continue to where the user was going — same site only.
+    (function () {
+      var next = new URLSearchParams(location.search).get("next") || "";
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage("tss-signed-in", location.origin);
+          window.close();
+          return;
+        }
+      } catch (e) { /* fall through */ }
+      if (next.indexOf("/app-c4c/") === 0 && next.indexOf("//") !== 0) { location.replace(next); }
+      else { document.getElementById("msg").textContent = "Signed in. You can close this window and go back to the app."; }
+    })();
+  </script>
+</body>
+</html>

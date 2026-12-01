@@ -59,7 +59,20 @@ sap.ui.define([
       // cross-origin redirect to the login page (which fetch() cannot follow inside an iframe).
       fetch("/rest/pricing/me", { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } })
         .then(function (res) {
-          if (res.status === 401) { session.setProperty("/sessionExpired", true); throw new Error("Not signed in."); }
+          if (res.status === 401) {
+            session.setProperty("/sessionExpired", true);
+            // Opened directly in the browser (not inside C4C): go through the login page, then come back here. At most once a
+            // minute, so a login that does not stick can never loop.
+            if (window.top === window.self) {
+              var last = 0;
+              try { last = Number(window.sessionStorage.getItem("tssSignin") || 0); } catch (e) { /* storage blocked */ }
+              if (Date.now() - last > 60000) {
+                try { window.sessionStorage.setItem("tssSignin", String(Date.now())); } catch (e) { /* ignore */ }
+                window.location.replace("/app-c4c/signin-done.html?next=" + encodeURIComponent(window.location.pathname + window.location.search + window.location.hash));
+              }
+            }
+            throw new Error("Not signed in.");
+          }
           if (!res.ok) { throw new Error("Not signed in (HTTP " + res.status + ")."); }
           return res.json();
         })
@@ -78,6 +91,17 @@ sap.ui.define([
           session.setProperty("/meError", String(err.message || err));
           session.setProperty("/meLoaded", true);
         });
+
+      // Keep the session alive while the screen is open (the approuter ends an IDLE session) and notice an ended one early,
+      // so the user gets the sign-in link before pressing Calculate, not an error after.
+      function ping() {
+        if (document.visibilityState === "hidden" || !session.getProperty("/meLoaded") || session.getProperty("/meError")) { return; }
+        fetch("/rest/pricing/me", { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } })
+          .then(function (res) { if (res.status === 401) { session.setProperty("/sessionExpired", true); } })
+          .catch(function () { /* offline: the next real call says so */ });
+      }
+      window.setInterval(ping, 4 * 60 * 1000);
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { ping(); } });
     }
   });
 });
