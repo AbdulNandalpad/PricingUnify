@@ -73,7 +73,7 @@ Record PASS/FAIL per bullet; screenshot the Products tab and one item's detail.
 3. Record: PASS/FAIL, message, what C4C shows.
 
 ## TC9 — Clean up (only if the owner says so)
-Delete the items you created from the test quote/opportunity in C4C, and record that you did.
+Delete the items you created from the test quote in C4C, and record that you did.
 
 ---
 
