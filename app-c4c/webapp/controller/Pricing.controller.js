@@ -1455,6 +1455,7 @@ sap.ui.define([
         "product category": "productCategory", "category": "productCategory",
         "stock class": "stockClassSel", "mts/mtc": "stockClassSel",
         "pricing type": "pricingType",
+        "margin %": "marginPct", "margin": "marginPct", "margin pct": "marginPct", "margin percent": "marginPct",
         "price break": "priceBreak", "alternative to line": "alternativeToLine", "alternative line": "alternativeToLine"
       };
       var firstCells = parseLine(lines[0]).map(function (h) { return HEADER_MAP[h.toLowerCase().replace(/:$/, "").trim()]; });
@@ -1480,6 +1481,13 @@ sap.ui.define([
           }
           if (field === "pricingType") { value = /price.?list/i.test(value) ? "PRICE_LIST" : "COST_PLUS"; }
           if (field === "priceBreak") { value = /^(x|true|yes|✓|1)$/i.test(String(value).trim()); }
+          if (field === "marginPct") {
+            // a typed margin (0 <= m < 100, as % of the selling price) decides the price on this line, like typing it in the grid
+            value = String(value).replace("%", "").replace(",", ".").trim();
+            var m = Number(value);
+            if (!Number.isFinite(m) || m < 0 || m >= 100) { return; }
+            row.priceBy = "MARGIN";
+          }
           row[field] = value;
         });
         if ((row.partNumber || "").trim()) { rows.push(row); }
