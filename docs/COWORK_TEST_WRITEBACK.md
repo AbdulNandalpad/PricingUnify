@@ -1,9 +1,9 @@
 # Cowork test run — TSS Pricing write-back to C4C (QUA)
 
-You are testing the **TSS Pricing** app, embedded in SAP C4C **QUA** (`https://my352500.crm.ondemand.com`) as the **"Pricing APP"** tab on a Sales Quote, and also standalone. This run checks the new **write-back**: the app writes priced items to the C4C quote/opportunity in ONE OData `$batch` request. Please run the cases in order, record exactly what you see, and report back in the format at the end.
+You are testing the **TSS Pricing** app, embedded in SAP C4C **QUA** (`https://my352500.crm.ondemand.com`) as the **"Pricing APP"** tab on a Sales Quote, and also standalone. This run checks the new **write-back**: the app writes priced items to the C4C **quote** in ONE OData `$batch` request. **Quotes only — do not test opportunities.** Please run the cases in order, record exactly what you see, and report back in the format at the end.
 
 ## Ground rules
-- Use ONLY the test objects below. Do **not** open, change or write back to any other quote or opportunity.
+- Use ONLY the test objects below. Do **not** open, change or write back to any other quote, and do not touch opportunities at all.
 - **Never press Write Back a second time to "retry"** after an error or a gateway/timeout message. First reload the quote from C4C and count the items, then report. (A blind retry can create duplicate items.)
 - Do not change any configuration (Administration / Connections / Region rules) and do not change the C4C layout.
 - Copy messages **verbatim** (text, not a paraphrase). Take a screenshot whenever a case says so.
@@ -11,7 +11,6 @@ You are testing the **TSS Pricing** app, embedded in SAP C4C **QUA** (`https://m
 
 ## Test objects (the owner fills these in before the run)
 - Test quote ID: `<TEST_QUOTE_ID>` — a QUA quote with **no items** (or only items you may delete)
-- Test opportunity ID: `<TEST_OPPORTUNITY_ID>` — a QUA opportunity with no items
 - Test products (exist in the C4C product master): `ORAR00125-N7H07` (Origin of Data SMA, Americas) and `OR1600810-V9005` (Origin of Data SAP, Europe)
 
 ## How to read the timings
@@ -73,13 +72,7 @@ Record PASS/FAIL per bullet; screenshot the Products tab and one item's detail.
 2. Expected: item 50 is created; in C4C its **TSS Custom Item ID** (field `ItemID_KUT`) = `COWORK-TEST-1`, item type AGN. Existing items 10–40 unchanged.
 3. Record: PASS/FAIL, message, what C4C shows.
 
-## TC9 — Opportunity (cost only)
-1. Open the test opportunity → the app tab (or open the app with `objectType=OPPORTUNITY&objectId=<TEST_OPPORTUNITY_ID>` if there is no tab).
-2. Expected: the button reads **Calculate Cost** (no price/margin columns). Add `ORAR00125-N7H07` qty `1` and `OR1600810-V9005` qty `5` (no quantity breaks). Calculate Cost. Write Back.
-3. Expected in C4C (opportunity → Products): 2 items with product, quantity, UoM, **cost** (and cost unit 100); **no price or margin**.
-4. Record: message verbatim; Timings; what C4C shows; screenshot.
-
-## TC10 — Clean up (only if the owner says so)
+## TC9 — Clean up (only if the owner says so)
 Delete the items you created from the test quote/opportunity in C4C, and record that you did.
 
 ---
@@ -93,5 +86,4 @@ Delete the items you created from the test quote/opportunity in C4C, and record 
 
 ## Known limits (not failures)
 - Kits (ZKIT/ZCOM) are not written back.
-- An opportunity item records no calculation text and no price/margin (that entity has none).
 - If the first write after a deploy is slow because the app was cold, run TC6 and compare.
