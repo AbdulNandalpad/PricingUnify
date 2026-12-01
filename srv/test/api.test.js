@@ -1161,7 +1161,8 @@ test('fetchC4cProductDetails answers typed C4C_CREDENTIALS_MISSING in dev and is
     headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
     body: JSON.stringify({ payload: { partNumbers: [] } }),
   }).then((r) => r.json());
-  assert.deepEqual(empty, { status: 'OK', products: {} });
+  assert.deepEqual({ ...empty, timing: undefined }, { status: 'OK', products: {}, timing: undefined }); // + a timing note (0 C4C calls)
+  assert.deepEqual(empty.timing.calls, []);
 
   const noRole = await fetch(`${BASE}/rest/pricing/fetchC4cProductDetails`, {
     method: 'POST',
@@ -1180,7 +1181,9 @@ test('fetchC4cOriginOfData answers typed C4C_CREDENTIALS_MISSING in dev, empty l
   const res = await call('alice', { items: [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', warehouse: 'LG01' }], region: 'AMERICAS' });
   assert.equal(res.status, 200);
   assert.equal((await res.json()).status, 'C4C_CREDENTIALS_MISSING'); // typed — supplier data is never invented
-  assert.deepEqual(await (await call('alice', { items: [] })).json(), { status: 'OK', results: [] });
+  const none = await (await call('alice', { items: [] })).json();
+  assert.deepEqual({ ...none, timing: undefined }, { status: 'OK', results: [], timing: undefined });
+  assert.deepEqual(none.timing.calls, []);
   assert.equal((await call('carol', { items: [] })).status, 403);
 });
 
@@ -1328,4 +1331,19 @@ test('price answers an `explanation` per PRICED line: cost + source, and price +
   const missing = (await post({}, { partNumber: 'NOPE-1' })).items[0];
   assert.equal(missing.status, 'MISSING');
   assert.equal(missing.explanation, undefined);
+});
+
+test('timing: the C4C actions report how long they took; price reports it only when asked (no extra field for API callers)', async () => {
+  const post = (payload) => fetch(`${BASE}/rest/pricing/price`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+    body: JSON.stringify({ payload }),
+  }).then((r) => r.json());
+  const items = [{ partNumber: 'EU-T100', quantity: 10 }];
+  const plain = await post({ region: 'EUROPE', items });
+  assert.equal(plain.timing, undefined);
+  const asked = await post({ region: 'EUROPE', items, includeTiming: true });
+  assert.equal(typeof asked.timing.ms, 'number');
+  assert.ok(asked.timing.calls.every((c) => c.label && typeof c.ms === 'number' && c.calls >= 1));
+  assert.ok(!JSON.stringify(asked.timing).includes('EU-T100'), 'labels and milliseconds only — never part numbers or payloads');
 });

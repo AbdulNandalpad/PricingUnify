@@ -587,6 +587,23 @@ sap.ui.define([
 
     onCloseMessage: function () { this._message(""); },
 
+    /** "Timings": what each call took, as the browser saw it (whole round trip) and as the server measured it (and which
+     *  C4C / API6 calls inside it). Newest first. Meant for finding where the seconds go — nothing here is stored. */
+    onShowTimings: function () {
+      var list = this.getSession().getProperty("/timings") || [];
+      var text = list.length === 0 ? "Nothing measured yet — load a quote, calculate or write back first." : list.map(function (t) {
+        var head = t.when + "  " + t.op + "  —  " + (t.ms / 1000).toFixed(1) + " s in the browser";
+        if (t.server) {
+          head += ", " + (t.server.ms / 1000).toFixed(1) + " s on the server (the rest is network / sign-in gateway: " + Math.max(0, t.ms - t.server.ms) + " ms)";
+        }
+        var calls = ((t.server && t.server.calls) || []).map(function (c) {
+          return "      " + c.label + "  " + c.calls + "x  " + c.ms + " ms" + (c.calls > 1 ? " (slowest " + c.maxMs + ")" : "") + (c.failed ? "  FAILED " + c.failed : "");
+        });
+        return [head].concat(calls).join("\n");
+      }).join("\n\n");
+      MessageBox.information("Where the time goes (newest first). Copy this to share it.", { title: "Timings", details: "<pre style='white-space:pre-wrap;font-size:12px'>" + text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>", styleClass: "sapUiSizeCompact" });
+    },
+
     /** One grid row as a pricing item (what the engine receives for an ordinary line). */
     _rowToItem: function (row) {
       var item = { partNumber: (row.partNumber || "").trim(), quantity: Number(row.quantity) || 1, pricingType: row.pricingType || "COST_PLUS" };
@@ -781,7 +798,7 @@ sap.ui.define([
           vm.setProperty("/items", rows);
           // Re-build the payload so freshly resolved attributes flow into pricing too.
           var rebuilt = that._payloadItems(fillPrices);
-          return that.callRest("/rest/pricing/price", { body: { payload: Object.assign({}, payload, { items: rebuilt.payloadItems }) } })
+          return that.callRest("/rest/pricing/price", { body: { payload: Object.assign({}, payload, { items: rebuilt.payloadItems, includeTiming: true }) } })
             .then(function (res) { return { res: res, rowIndexes: rebuilt.rowIndexes, componentRowIndexes: rebuilt.componentRowIndexes }; });
         })
         .then(function (zip) {

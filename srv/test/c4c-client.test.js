@@ -670,3 +670,50 @@ test('lookup cache expires; Origin of Data rows are cached per part (including "
   assert.equal(second.warehouses.length, 1);
   assert.equal(second.suppliers[0].supplierId, 'S1');
 });
+
+test('timing: every C4C call is timed per kind (label + ms only) and returned with the result', async () => {
+  const { labelOf, summarize } = require('../lib/timing');
+  assert.equal(labelOf('get', "https://x/sap/c4c/odata/v1/c4codataapi/SalesQuoteItemCollection?$filter=ParentObjectID eq 'SECRET'"), 'GET SalesQuoteItemCollection');
+  assert.equal(labelOf('PATCH', "https://x/c4codataapi/SalesQuoteItemCollection('00163E1234ID')"), "PATCH SalesQuoteItemCollection('…')");
+  assert.deepEqual(summarize([{ label: 'GET A', ms: 100 }, { label: 'GET A', ms: 300, status: 500 }, { label: 'GET B', ms: 50 }]),
+    [{ label: 'GET A', calls: 2, ms: 400, maxMs: 300, failed: 1 }, { label: 'GET B', calls: 1, ms: 50, maxMs: 50, failed: 0 }]);
+
+  const c4c = fakeC4c();
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '1', currency: 'EUR' }] });
+  assert.equal(res.status, 'OK');
+  const labels = res.timing.calls.map((c) => c.label);
+  assert.ok(labels.includes('PATCH SalesQuoteItemCollection(\'…\')'), labels.join(' | '));
+  assert.ok(labels.includes('GET SalesQuoteCollection'));
+  assert.ok(!JSON.stringify(res.timing).includes('Q-1'), 'no ids in the timing');
+  assert.equal(typeof res.timing.ms, 'number');
+});
+
+test('opening a quote reads the customer AND its price group in one call (via $expand); a tenant that rejects the expand falls back to the older two-call path', async () => {
+  const mk = (rejectExpand) => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      const u = decodeURIComponent(url);
+      calls.push(u);
+      if (u.includes('SalesQuoteCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'H1', ID: '1', BuyerPartyID: '9', CurrencyCode: 'EUR' }] } });
+      if (u.includes('SalesQuoteItemCollection')) return jsonRes({ d: { results: [] } });
+      if (u.includes('CorporateAccountCollection?') && u.includes('$expand')) {
+        if (rejectExpand) return jsonRes({}, { status: 400 });
+        return jsonRes({ d: { results: [{ ObjectID: 'A1', ExternalID: '0001', CountryCode: 'DE', CorporateAccountSalesData: { results: [{ PriceGroupCode: 'X0' }] } }] } });
+      }
+      if (u.includes('CorporateAccountCollection?')) return jsonRes({ d: { results: [{ ObjectID: 'A1', ExternalID: '0001', CountryCode: 'DE' }] } });
+      if (u.includes("CorporateAccountCollection('A1')/")) return jsonRes({ d: { results: [{ PriceGroupCode: 'X0' }] } });
+      return jsonRes({ d: { results: [] } });
+    };
+    return { calls, client: createC4cClient({ resolveDestination: () => DEST, fetchImpl }) };
+  };
+  const fast = mk(false);
+  const a = await fast.client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
+  assert.equal(a.customer.priceGroup, 'X0');
+  assert.equal(fast.calls.filter((u) => u.includes('CorporateAccount')).length, 1, 'customer + price group = one call');
+
+  const slow = mk(true);
+  const b = await slow.client.fetchObjectItems({ objectType: 'QUOTE', objectId: '1' });
+  assert.equal(b.customer.priceGroup, 'X0', 'same answer on the fallback path');
+  assert.equal(slow.calls.filter((u) => u.includes('CorporateAccount')).length, 3); // rejected expand + plain + sales data
+});

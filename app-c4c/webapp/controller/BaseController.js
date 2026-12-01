@@ -37,6 +37,7 @@ sap.ui.define([
         init.headers["Content-Type"] = "application/json";
         init.body = JSON.stringify(options.body);
       }
+      var startedAt = Date.now();
       return fetch(path, init).catch(function () {
         // fetch only rejects when the request never got an answer (offline, gateway down, blocked redirect).
         var e = new Error("The pricing service could not be reached. Check your connection and try again; if the problem continues your session may have expired — reload the page.");
@@ -52,6 +53,20 @@ sap.ui.define([
             expired.status = 401;
             throw expired;
           }
+          // Remember how long this took (browser round trip) next to what the server measured inside it.
+          try {
+            var session = that.getSession();
+            var list = session.getProperty("/timings") || [];
+            var d = new Date();
+            list.unshift({
+              when: ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2),
+              op: path.replace("/rest/pricing/", "") + (res.ok ? "" : " (HTTP " + res.status + ")"),
+              ms: Date.now() - startedAt,
+              server: data && data.timing ? data.timing : null
+            });
+            session.setProperty("/timings", list.slice(0, 25));
+            if (window.console && console.info) { console.info("[timing] " + path + " " + (Date.now() - startedAt) + " ms" + (data && data.timing ? " (server " + data.timing.ms + " ms)" : "")); }
+          } catch (e) { /* measuring must never break a call */ }
           if (!res.ok) {
             var message = (data && data.error && data.error.message) || text || ("HTTP " + res.status);
             var err = new Error(message);

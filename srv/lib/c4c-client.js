@@ -22,6 +22,7 @@
 
 const Decimal = require('decimal.js');
 const { describeLine } = require('./explain');
+const { labelOf, summarize } = require('./timing');
 
 /** Value for use INSIDE an OData single-quoted string literal in a URL: the quote is doubled
  *  (otherwise a value could close the literal and rewrite the filter) and the rest URL-encoded. */
@@ -231,6 +232,38 @@ function createC4cClient({
   fetchImpl = fetch,
   now = () => new Date(),
 } = {}) {
+  // Every call to C4C is timed (label + milliseconds only) while a public method runs, and the sum per kind of call is
+  // returned as `timing` so slowness can be MEASURED (see lib/timing.js). Nothing else about a request is kept.
+  const rawFetch = fetchImpl;
+  let recording = null;
+  fetchImpl = async (url, init) => {
+    const t0 = Date.now();
+    const label = labelOf(init && init.method, url);
+    try {
+      const res = await rawFetch(url, init);
+      if (recording) recording.push({ label, ms: Date.now() - t0, status: res && res.status });
+      return res;
+    } catch (err) {
+      if (recording) recording.push({ label, ms: Date.now() - t0, error: true });
+      throw err;
+    }
+  };
+  function timed(fn) {
+    return async (...args) => {
+      const start = Date.now();
+      const mine = [];
+      const outer = recording;
+      recording = mine;
+      try {
+        const out = await fn(...args);
+        if (out && typeof out === 'object' && mine.length > 0) out.timing = { ms: Date.now() - start, calls: summarize(mine) };
+        return out;
+      } finally {
+        recording = outer;
+      }
+    };
+  }
+
   let envMap = {};
   try { envMap = JSON.parse(process.env.C4C_FIELD_MAP || '{}'); } catch { envMap = {}; }
   const fields = deepMerge(deepMerge(DEFAULT_FIELD_MAP, envMap), fieldMap || {});
@@ -315,10 +348,15 @@ function createC4cClient({
       if (buyerId) {
         customer = { accountId: buyerId, quoteId: String(objectId), note: '' };
         try {
-          const accRes = await fetchImpl(
-            `${root}/${r.accountCollection}?$filter=${r.accountKey} eq '${odataLit(buyerId)}'&$format=json`,
-            { method: 'GET', headers: base },
-          );
+          // The customer and its sales data (price group) in ONE call via $expand — one round trip less when opening a quote.
+          // A tenant that rejects the expand answers 400: then the plain customer call is made and the sales data fetched
+          // separately below (the older, slower path).
+          const accUrl = `${root}/${r.accountCollection}?$filter=${r.accountKey} eq '${odataLit(buyerId)}'&$format=json`;
+          const wantExpand = Boolean(r.accountPriceGroup && r.accountSalesDataNav);
+          let accRes = wantExpand
+            ? await fetchImpl(`${accUrl}&$expand=${r.accountSalesDataNav}`, { method: 'GET', headers: base })
+            : await fetchImpl(accUrl, { method: 'GET', headers: base });
+          if (wantExpand && !accRes.ok) accRes = await fetchImpl(accUrl, { method: 'GET', headers: base });
           const accRows = accRes.ok ? (((await accRes.json()).d || {}).results || []) : [];
           if (accRows.length === 0) {
             customer.note = accRes.ok ? `Customer account ${buyerId} not found in C4C.` : `Customer lookup failed (HTTP ${accRes.status}).`;
@@ -339,7 +377,12 @@ function createC4cClient({
             customer.currency = accCurrency || val(headerRow, r.headerCurrency);
             customer.currencySource = accCurrency ? 'ACCOUNT' : (customer.currency ? 'QUOTE' : '');
             customer.priceGroup = '';
-            if (r.accountPriceGroup && a.ObjectID) {
+            const expandedNav = a[r.accountSalesDataNav];
+            const expandedSales = Array.isArray(expandedNav) ? expandedNav : (expandedNav && expandedNav.results) || null;
+            if (r.accountPriceGroup && expandedSales) {
+              const first = expandedSales.find((x) => val(x, r.accountPriceGroup));
+              customer.priceGroup = first ? val(first, r.accountPriceGroup) : '';
+            } else if (r.accountPriceGroup && a.ObjectID) {
               try {
                 const sdRes = await fetchImpl(
                   `${root}/${r.accountCollection}('${odataLit(a.ObjectID)}')/${r.accountSalesDataNav}?$format=json`,
@@ -836,7 +879,15 @@ function createC4cClient({
     };
   }
 
-  return { writeBack, fetchObjectItems, searchProducts, fetchProductDetails, fetchOriginOfDataRows, describe, fields };
+  return {
+    writeBack: timed(writeBack),
+    fetchObjectItems: timed(fetchObjectItems),
+    searchProducts: timed(searchProducts),
+    fetchProductDetails: timed(fetchProductDetails),
+    fetchOriginOfDataRows: timed(fetchOriginOfDataRows),
+    describe,
+    fields,
+  };
 }
 
 module.exports = { createC4cClient, DEFAULT_FIELD_MAP, DEFAULT_SERVICE_PATH };

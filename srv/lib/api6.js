@@ -1,6 +1,7 @@
 const { createApi6Client, basicAuth, noAuth } = require('@tss-pricing/api6-client');
 const { store } = require('./store');
 const environment = require('./environment');
+const { record } = require('./timing');
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -79,12 +80,13 @@ const api6 = {
   get kitEndpoint() { return current().kitEndpoint; },
   get kitRequestorId() { return current().kitRequestorId; },
   get biPriceListEndpoint() { return current().biPriceListEndpoint; },
-  getPricingFacts: (args) => current().getPricingFacts(args),
-  fetchCostsBySequence: (args) => current().fetchCostsBySequence(args),
-  fetchPriceListCost: (args) => current().fetchPriceListCost(args),
-  fetchKitComponents: (args) => current().fetchKitComponents(args),
-  fetchBiPriceList: (body) => current().fetchBiPriceList(body),
-  fetchBiCosts: (body) => current().fetchBiCosts(body),
+  // Each outbound call is timed under the current request's collector (lib/timing.js): where the time goes is measured.
+  getPricingFacts: (args) => record('API6 pricing facts', () => current().getPricingFacts(args)),
+  fetchCostsBySequence: (args) => record('API6 cost by source order', () => current().fetchCostsBySequence(args)),
+  fetchPriceListCost: (args) => record('API6 price list', () => current().fetchPriceListCost(args)),
+  fetchKitComponents: (args) => record('API6 getKitComponents', () => current().fetchKitComponents(args)),
+  fetchBiPriceList: (body) => record('API6 getPriceList', () => current().fetchBiPriceList(body)),
+  fetchBiCosts: (body) => record('API6 getPriceList (cost)', () => current().fetchBiCosts(body)),
 };
 
 module.exports = { api6, DEFAULT_BASE_URL: environment.PROFILES.QUA.api6BaseUrl };

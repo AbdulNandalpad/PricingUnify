@@ -122,6 +122,9 @@
             </HBox>
             <ObjectStatus text="{vm>/orderTotal}" state="Information" class="sapUiSmallMarginBegin" visible="{= !!${vm>/orderTotal} }"/>
             <ToolbarSpacer/>
+            <Button id="timingsBtn" icon="sap-icon://measure" tooltip="Timings: where the time goes" type="Transparent" press=".onShowTimings">
+              <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>
+            </Button>
             <Button id="reloadItemsBtn" icon="sap-icon://refresh" tooltip="{i18n>reloadObject}" type="Transparent"
               visible="{= ${session>/embedded} &amp;&amp; !!${session>/objectId} }" enabled="{= !${vm>/busy} }" press=".onReloadObject">
               <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>

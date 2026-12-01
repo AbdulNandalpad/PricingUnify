@@ -1,4 +1,5 @@
 const { describeLine } = require('./lib/explain');
+const { collect, logLine } = require('./lib/timing');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
 const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
@@ -742,9 +743,25 @@ async function runPricing({ payload, userId }) {
 }
 
 module.exports = (srv) => {
+  // Every action that talks to C4C or API6 reports how long it took and where (`timing`: total ms + per kind of call), and
+  // writes one log line — slowness is measured, not guessed. Only labels and milliseconds, never ids, filters or payloads.
+  const reportTiming = (action, res, startedAt) => {
+    if (!res || typeof res !== 'object') return res;
+    const ms = Date.now() - startedAt;
+    res.timing = { calls: [], ...(res.timing || {}), ms };
+    logLine(action, res.timing);
+    return res;
+  };
+
+  const TIMED = ['fetchC4cObject', 'fetchC4cProductDetails', 'fetchC4cOriginOfData', 'writeBackToC4C'];
+  srv.before(TIMED, (req) => { req._tssStarted = Date.now(); });
+  srv.after(TIMED, (res, req) => reportTiming(req.event, res, req._tssStarted || Date.now()));
+
   srv.on('price', async (req) => {
-    const out = await runPricing({ payload: req.data.payload || {}, userId: req.user.id });
+    const { value: out, timing } = await collect(() => runPricing({ payload: req.data.payload || {}, userId: req.user.id }));
     if (out.error) return req.reject(out.error.status, out.error.message);
+    if ((req.data.payload || {}).includeTiming === true) out.body.timing = timing; // opt-in: API callers get no extra field
+    logLine(`price (${(out.body.items || []).length} lines)`, timing);
     return out.body;
   });
 
@@ -908,7 +925,7 @@ module.exports = (srv) => {
       if (sc.note) res.stockClassNote = sc.note;
       return res;
     });
-    return { status: 'OK', results };
+    return { status: 'OK', results, ...(rows.timing ? { timing: rows.timing } : {}) };
   });
 
   srv.on('fetchC4cObject', async (req) => {
