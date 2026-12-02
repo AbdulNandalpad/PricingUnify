@@ -73,6 +73,7 @@ test('QUA: editing is allowed and demo data is seeded; exportConfig returns ever
   for (const [kind, docs] of Object.entries(exp.documents)) fs.writeFileSync(path.join(out, `${kind}.json`), JSON.stringify(docs));
   require('../lib/seed').seed(); // this process's own store, seeded exactly like the QUA server
   const { loadConfigFiles } = require('../lib/config-files');
+  loadConfigFiles(require('./hermetic-env').testConfigDir()); // + the region rules, which live in config/ files
   const r = loadConfigFiles(out);
   assert.ok(r.files.includes('region-config.json'));
   assert.equal(r.applied, 0, 'everything exported already exists in this store -> nothing re-applied');

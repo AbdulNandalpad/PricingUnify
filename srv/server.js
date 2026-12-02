@@ -15,6 +15,7 @@ const { loadConfigFiles } = require('./lib/config-files');
 seed();
 // Config as code: config/<kind>.json (exported from QUA, committed, deployed) is applied on top of the seed.
 const loaded = loadConfigFiles();
+if (!loaded.files.includes('region-config.json')) console.error('[config] WARNING: no region-config.json found in the config folder — NO region can be priced. The region rules live in config/region-config.json (see config/README.md).');
 if (loaded.files.length) console.log(`[config] applied ${loaded.applied} document(s) from config/ (${loaded.skipped} already present): ${loaded.files.join(', ')}`);
 
 // Serve the SAPUI5 app (app-c4c/webapp) same-origin at /app-c4c in local dev, so the UI can

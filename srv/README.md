@@ -11,7 +11,7 @@ npm install            # from repo root
 node srv/server.js     # or: npm run start:srv
 ```
 
-Boots on `http://localhost:4004` with a seeded EUROPE (`salesOrg: '*'`) demo config and
+Boots on `http://localhost:4004` with the four region configurations loaded from `config/region-config.json` (EUROPE, CHINA, INDIA, AMERICAS) and
 API6 in recorded-payload mode — no external credentials needed. The CAP project root is
 the repo root (where `package.json`'s `cds` config lives, and where `srv/*.cds` is found
 by CAP's own `srv/` convention) — `server.js` forces `process.cwd()` there on boot so it
@@ -71,4 +71,4 @@ no code change needed.
 it over HTTP — auth (401/403), the happy pricing path against the seeded config, a
 missing-config 422, and the admin-gated config endpoints. No CDS entities/DB yet: config
 persistence is `config-model`'s in-memory `ConfigStore`, seeded fresh on every boot
-(`srv/lib/seed.js`) — real HANA/Postgres persistence is a later step.
+(demo suppliers/customers from `srv/lib/seed.js`, QUA only; ALL pricing rules from `config/*.json`) — there is no database by decision.

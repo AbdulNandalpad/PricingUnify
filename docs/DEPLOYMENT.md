@@ -82,7 +82,7 @@ from here.
 
 ## Known limitations, still true after this deploy
 
-- **No database, by decision** — see "Persistence: none" at the end of this document: the rules are code (seed + `config/*.json`), PROD is read-only.
+- **No database, by decision** — see "Persistence: none" at the end of this document: the rules are data files in the repo (`config/*.json`), PROD is read-only.
 - **CORS is off in production** (`[production]: { cors: false }` in the root
   `package.json`). Fine if Build Apps calls server-side; if you see CORS errors from a
   browser-based caller, that config is where to loosen it (or, better long-term: front
@@ -157,7 +157,7 @@ Run `npm test` unchanged — tests scrub every `TSS_*`/`API6_*`/`C4C_*` variable
 There is **no database** and none is needed: only one person maintains the pricing rules, and the results of a pricing
 session are written to C4C (write-back), which then holds them.
 
-- The rules live in the repo: the built-in seed (`srv/lib/seed.js`) plus `config/<kind>.json` files, applied on boot
+- The rules live in the repo as `config/<kind>.json` files — the four region configurations (`region-config.json`), the Origin-of-Data -> region routes (`region-route.json`) and the supplier terms (`supplier-config.json`) — applied on boot
   (`config/README.md`). A deploy therefore reproduces exactly the same rules every time.
 - **QUA is editable** (Admin screens) for experiments; edits live in memory and are lost on restart. **PROD is read-only**
   (`TSS_CONFIG_EDIT` overrides): every save answers 409 with the way to change it.

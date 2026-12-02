@@ -1,0 +1,62 @@
+[
+ {
+  "ood": "SAP",
+  "salesOrg": "*",
+  "region": "EUROPE",
+  "entityLabel": "TSS Germany",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ },
+ {
+  "ood": "SMA",
+  "salesOrg": "*",
+  "region": "AMERICAS",
+  "entityLabel": "TSS US Industrial",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ },
+ {
+  "ood": "CN",
+  "salesOrg": "*",
+  "region": "CHINA",
+  "entityLabel": "TSS China",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ },
+ {
+  "ood": "IN",
+  "salesOrg": "*",
+  "region": "INDIA",
+  "entityLabel": "TSS India",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ }
+]

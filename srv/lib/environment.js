@@ -53,7 +53,7 @@ function honours(conn) { return !conn || !conn.environment || conn.environment =
 const flag = (v, dflt) => (v === undefined || v === '' ? dflt : /^(1|true|yes|on)$/i.test(String(v).trim()));
 
 /** Config is CODE (owner decision 2026-11-26: no database; one person maintains it): rules live in the repo
- *  (seed.js + config/*.json) and reach PROD through a deploy. Editing through the Admin screen is therefore
+ *  (config/*.json; seed.js only holds QUA demo data) and reach PROD through a deploy. Editing through the Admin screen is therefore
  *  allowed by default in QUA only (experiments; they vanish on restart — export them to keep them) and
  *  refused elsewhere. TSS_CONFIG_EDIT=true|false overrides either way. */
 function configEditable() { return flag(process.env.TSS_CONFIG_EDIT, name() === 'QUA'); }

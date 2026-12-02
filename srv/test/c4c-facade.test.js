@@ -5,7 +5,7 @@ const { store } = require('../lib/store');
 const { seed } = require('../lib/seed');
 const { translateCustomerPriceListRequest } = require('../lib/c4c-facade');
 
-seed(); // seeds the process-wide store (a separate srv test process, so no clash with the api tests)
+seed(); require('../lib/config-files').loadConfigFiles(require('./hermetic-env').testConfigDir()); // seeds the process-wide store (a separate srv test process, so no clash with the api tests)
 
 // Request taken from a real BI price call (quote 235616).
 const line = (o) => ({

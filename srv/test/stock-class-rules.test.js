@@ -6,6 +6,7 @@ const { seed } = require('../lib/seed');
 const { stockClassRulesForOod, stockClassFromPicked, defaultWarehouseForOod } = require('../lib/origin-of-data');
 
 seed();
+require('../lib/config-files').loadConfigFiles(require('./hermetic-env').testConfigDir());
 const TODAY = '2026-11-24';
 
 test('the stock-class rule belongs to the part\'s Origin of Data: SAP-sourced parts get the Europe rule whichever region is pricing (China / Americas / India buying from Europe)', () => {

@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 /**
@@ -10,11 +12,26 @@ const path = require('node:path');
  */
 const STRIP = /^(API6_|C4C_|ANTHROPIC_|PRICING_|NODE_ENV$|CDS_|VCAP_|destinations$|TSS_)/;
 
+/**
+ * The config folder tests run against: the REAL region rules (config/region-config.json) and routes (config/region-route.json),
+ * copied into a per-process temp folder — WITHOUT config/supplier-config.json (158 placeholder suppliers), so pinned prices
+ * do not depend on the placeholder freight/duty table. One copy per test process, shared by the servers it spawns.
+ */
+let testDir = null;
+function testConfigDir() {
+  if (testDir) return testDir;
+  const dir = path.join(os.tmpdir(), `tss-test-config-${process.pid}`);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const file of ['region-config.json', 'region-route.json']) fs.copyFileSync(path.join(__dirname, '..', '..', 'config', file), path.join(dir, file));
+  testDir = dir;
+  return dir;
+}
+
 function hermeticEnv(extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!STRIP.test(k)) env[k] = v;
   // config/ holds the real (placeholder) supplier terms; tests pin their own values, so they never load that folder.
-  return { ...env, API6_MODE: 'recorded', TSS_CONFIG_DIR: path.join(__dirname, 'no-config-dir'), ...extra };
+  return { ...env, API6_MODE: 'recorded', TSS_CONFIG_DIR: testConfigDir(), ...extra };
 }
 
-module.exports = { hermeticEnv };
+module.exports = { hermeticEnv, testConfigDir };

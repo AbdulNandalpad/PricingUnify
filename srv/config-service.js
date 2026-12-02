@@ -60,7 +60,7 @@ module.exports = (srv) => {
   // through the running service (owner decision 2026-11-26 — no database, a single maintainer).
   srv.before(WRITE_ACTIONS, (req) => {
     if (!environment.configEditable()) {
-      return req.reject(409, `Configuration is read-only in ${environment.name()}: pricing rules are maintained as code (srv/lib/seed.js and config/*.json) and promoted by a deploy. Make the change in QUA, use Export configuration, commit the file, deploy. (TSS_CONFIG_EDIT=true overrides this.)`);
+      return req.reject(409, `Configuration is read-only in ${environment.name()}: pricing rules are maintained as code (config/*.json) and promoted by a deploy. Make the change in QUA, use Export configuration, commit the file, deploy. (TSS_CONFIG_EDIT=true overrides this.)`);
     }
   });
 
