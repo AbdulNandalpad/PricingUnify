@@ -55,7 +55,7 @@ for (const [region, item] of CASES) {
 test('flag 0 shows every add-on as not applied in the trace (nothing silently skipped)', async () => {
   const line = await price('AMERICAS', { partNumber: 'US-T100', quantity: 10, priceUnit: 100, supplierCountry: 'DE', stockClass: 'NonMTS', ood: 'SMA', additionalCost: 0 });
   const skipped = line.trace.steps.filter((s) => s.note && s.note.skipped).map((s) => s.id);
-  assert.ok(skipped.includes('LCA_HANDLING_OVERSEAS') && skipped.includes('FREIGHT') && skipped.includes('DUTY') && skipped.includes('PICK_CHARGE'), JSON.stringify(skipped));
+  assert.ok(skipped.includes('LCA_HANDLING') && skipped.includes('FREIGHT') && skipped.includes('DUTY') && skipped.includes('PICK_CHARGE'), JSON.stringify(skipped));
 });
 
 test('an unset flag still prices the full build-up (a caller that never heard of the flag is unchanged)', async () => {

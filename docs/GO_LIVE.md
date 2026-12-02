@@ -27,8 +27,7 @@ Owner decision 2026-12-01: first make the app work well (performance), then logi
 - [ ] Field names still missing: TSS Custom Item ID, item type / processing type on read, lead time write.
 - [x] Repeatable pricing: every region honours the Additional Cost flag, so a line handed back with flag 0 stays unchanged (2026-12-02; test-pinned). Quotes written BEFORE this fix hold inflated landed costs (e.g. 7158.45 per 100) — clear the Cost cell and Calculate again to refresh them.
 - [ ] Additional Cost options 3 and 5 (script sends 0 for option 3; option 5 unknown; with no tariff step options 1 = 4 and 2 = 3), margin ≤ 30 "validate manually" warning, ZSRV/ZTOL zero picks.
-- [ ] Americas 34 USD per-order pick: confirm it is the real rule (it dominates a cents-level part at qty 1, ~0.07 % of a 50,000-piece order), and that it applies when Additional Cost is 1.
-- [ ] Americas "Non Local 6.7 %" (gateway) vs our local/overseas 6.7 / 10.5 % split; empty supplier country currently falls into overseas.
+- [x] Americas LCA handling: one 6.7 % for every supplier country (owner 2026-12-02, matches the gateway's "Non Local 6.7 %"); the 34 USD pick is kept (owner).
 - [ ] Hardcoded C4C routing still to become config: OOD → SAP fallbacks, warehouse defaults (CNSHS1 vs CNSHF1), L_LCE rerouting.
 - [ ] Kits: write-back of priced kit rows; recognising kits on a loaded quote; C4C kit numbering. China cost-based line value (sample pending). SPU and quote-level approval total/margin stay parked.
 

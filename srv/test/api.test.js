@@ -385,16 +385,16 @@ test('Americas: Non-MTS, US supplier -- LCA Handling Fee plus freight/duty', asy
   assert.equal(line.result.unitPrice, '126.11'); // 100 + 6.7 + 106.7*(0.10+0.05)(=16.005) + 3.4
 });
 
-test('Americas: MTS, overseas supplier -- the higher overseas LCA Handling Fee tier applies', async () => {
+test('Americas: MTS, overseas supplier -- one 6.7% LCA Handling Fee for every supplier country (owner 2026-12-02)', async () => {
   const line = await priceRegion('AMERICAS', { partNumber: 'US-P003', quantity: 10, supplierCountry: 'CN' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '113.9'); // 100 + 100*0.105(=10.5) + 3.4
+  assert.equal(line.result.unitPrice, '110.1'); // 100 + 6.7 + 3.4 — the same as a US supplier
 });
 
-test('Americas: Non-MTS, overseas supplier -- overseas LCA Handling Fee plus freight/duty', async () => {
+test('Americas: Non-MTS, overseas supplier -- the same single LCA Handling Fee plus freight/duty', async () => {
   const line = await priceRegion('AMERICAS', { partNumber: 'US-P004', quantity: 10, supplierCountry: 'CN' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '130.48'); // 100 + 10.5 + 110.5*(0.10+0.05)(=16.575) + 3.4
+  assert.equal(line.result.unitPrice, '126.11'); // 100 + 6.7 + 106.7*(0.10+0.05)(=16.005) + 3.4
 });
 
 test('Americas: supplierCountry resolves from supplier-config when the item only names a supplier', async () => {
@@ -414,6 +414,20 @@ test('Americas: effective-dated LCA Handling Fee -- the real 6.2%->6.7% (Jan 202
 
   const after = await priceRegion('AMERICAS', { partNumber: 'US-P001', quantity: 10, supplierCountry: 'US' }); // defaults to today
   assert.equal(after.result.unitPrice, '110.1'); // the current 6.7% rate
+});
+
+test('Americas: the version history is intact — 2026 dates before 2026-12-01 keep the old local/overseas tiers (10.5% overseas), later dates use the single 6.7%', async () => {
+  const at = (priceDate) => fetch(`${BASE}/rest/pricing/price`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+    body: JSON.stringify({ payload: { region: 'AMERICAS', salesOrg: '*', priceDate, items: [{ partNumber: 'US-P001', quantity: 10, supplierCountry: 'CN' }] } }),
+  }).then((r) => r.json());
+  const june = await at('2026-06-01');
+  assert.equal(june.config.version, '2026.01.0');
+  assert.equal(june.items[0].result.unitPrice, '113.9'); // 100 + 10.5 + 3.4
+  const december = await at('2026-12-15');
+  assert.equal(december.config.version, '2026.12.0');
+  assert.equal(december.items[0].result.unitPrice, '110.1'); // 100 + 6.7 + 3.4, whatever the supplier country
 });
 
 test('a supplier override changes freight/duty/MOLV/MOQ, applied over the generic API6 elements', async () => {
@@ -693,7 +707,7 @@ test('IN-T100: local supplier = 100 INR flat; overseas (or unresolved) supplier 
   assert.equal(overseas.result.unitPrice, '140');
 });
 
-test('US-T100: US supplier = 100 + 6.7% LCA + 10%/5% f/d on 106.7 + 34/10 pick = 126.11 USD; overseas = 130.48 USD', async () => {
+test('US-T100: 100 + 6.7% LCA + 10%/5% f/d on 106.7 + 34/10 pick = 126.11 USD for any supplier country', async () => {
   const domestic = await priceRegion('AMERICAS', { partNumber: 'US-T100', quantity: 10, supplierCountry: 'US' });
   assert.equal(domestic.status, 'PRICED');
   assert.equal(domestic.trace.stockClass, 'NonMTS');
@@ -701,7 +715,7 @@ test('US-T100: US supplier = 100 + 6.7% LCA + 10%/5% f/d on 106.7 + 34/10 pick =
 
   const overseas = await priceRegion('AMERICAS', { partNumber: 'US-T100', quantity: 10 });
   assert.equal(overseas.status, 'PRICED');
-  assert.equal(overseas.result.unitPrice, '130.48'); // 10.5% LCA instead of 6.7%, and the f/d rates apply on the larger 110.5 basis
+  assert.equal(overseas.result.unitPrice, '126.11'); // no country at all: still 6.7 % (there is no overseas tier any more)
 });
 
 test('listSuppliers returns every supplier globally, independent of region', async () => {

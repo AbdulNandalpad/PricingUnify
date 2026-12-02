@@ -264,6 +264,16 @@ function seedAmericasRegionConfig() {
     { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE },
   ];
 
+  // Owner decision (2026-12-02): "use 6.7 % for Americas" — ONE LCA handling fee for every line, no local/overseas split any more
+  // (the gateway's own rule for the real Americas line, "Non Local", also used 6.7 %). The supplier's country no longer matters here.
+  const buildUpSingleRate = (rate) => [
+    { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
+    { id: 'LCA_HANDLING', type: 'FACTOR', basis: ['BASE_COST'], rate, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
+    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE }, // owner: keep the 34 USD pick
+  ];
+
   store.saveVersion({
     region: 'AMERICAS',
     salesOrg: '*',
@@ -296,6 +306,23 @@ function seedAmericasRegionConfig() {
     stockClassMap,
     additionalCostMap: ADDITIONAL_COST_MAP,
     buildUp: buildUpFor(0.067, 0.105),
+    constraints: [],
+    rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
+    provenance: HUMAN_PROVENANCE,
+  });
+  store.saveVersion({
+    region: 'AMERICAS',
+    salesOrg: '*',
+    version: '2026.12.0',
+    status: 'ACTIVE',
+    supersedes: '2026.01.0',
+    validFrom: '2026-12-01',
+    validTo: null,
+    resolution: [{ id: 'RES_JDE_E1', originOfData: 'SMA', costBasis: 'WEIGHTED_AVG', provenance: HUMAN_PROVENANCE }],
+    defaultWarehouse: 'LG01',
+    stockClassMap,
+    additionalCostMap: ADDITIONAL_COST_MAP,
+    buildUp: buildUpSingleRate(0.067),
     constraints: [],
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
     provenance: HUMAN_PROVENANCE,
