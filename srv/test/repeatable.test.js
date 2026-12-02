@@ -63,3 +63,15 @@ test('an unset flag still prices the full build-up (a caller that never heard of
   const noFlag = await price('AMERICAS', { partNumber: 'US-T100', quantity: 10, supplierCountry: 'US', stockClass: 'NonMTS', ood: 'SMA' });
   assert.equal(noFlag.result.unitPrice, withFlag.result.unitPrice);
 });
+
+test('Additional Cost 3 goes out as 0 and 5 is the same as 1, in every region (owner 2026-12-02)', async () => {
+  for (const [region, item] of CASES) {
+    const one = await price(region, { ...item, additionalCost: 1 });
+    const five = await price(region, { ...item, additionalCost: 5 });
+    const zero = await price(region, { ...item, additionalCost: 0 });
+    const three = await price(region, { ...item, additionalCost: 3 });
+    assert.equal(five.result.unitPrice, one.result.unitPrice, `${region}: 5 = 1`);
+    assert.equal(three.result.unitPrice, zero.result.unitPrice, `${region}: 3 = 0`);
+    assert.notEqual(one.result.unitPrice, zero.result.unitPrice, `${region}: 1 adds something`);
+  }
+});

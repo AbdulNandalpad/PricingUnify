@@ -338,7 +338,10 @@ test('topic 10: the Additional Cost flag (0-4) picks which elements apply, indep
   assert.equal(opt2.result.unitPrice, '111.09'); // "2 - Markup only": 100 + 4.8, +6 % anticipated increase
 
   const opt3 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 3 });
-  assert.equal(opt3.result.unitPrice, '111.09'); // "3 - No Landed cost and Pick": markup only now that there is no tariff step (same as option 2)
+  assert.equal(opt3.result.unitPrice, '100'); // "3 - No Landed cost and Pick": no scenario for it, goes out as 0 — the cost handed back (owner 2026-12-02)
+
+  const opt5 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 5 });
+  assert.equal(opt5.result.unitPrice, '148.75'); // "5 - Recalculation": the same as 1 (owner 2026-12-02)
 
   const opt4 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 4 });
   assert.equal(opt4.result.unitPrice, '148.75'); // "4 - Landed cost & Markup, No tariff": same as option 1 now that there is no tariff step

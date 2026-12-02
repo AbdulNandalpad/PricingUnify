@@ -247,7 +247,7 @@
                     <core:Item key="1" text="{i18n>addlCost1}"/>
                     <core:Item key="3" text="{i18n>addlCost3}"/>
                     <core:Item key="4" text="{i18n>addlCost4}"/>
-                    <core:Item key="5" text="{i18n>addlCost5}" enabled="false"/>
+                    <core:Item key="5" text="{i18n>addlCost5}"/>
                   </Select></t:template>
               </t:Column>
               <t:Column hAlign="End" width="5.6rem" visible="{= ${session>/objectType} !== 'OPPORTUNITY' }">

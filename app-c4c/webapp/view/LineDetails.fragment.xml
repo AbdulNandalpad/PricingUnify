@@ -50,7 +50,7 @@
               <core:Item key="1" text="{i18n>addlCost1}"/>
               <core:Item key="3" text="{i18n>addlCost3}"/>
               <core:Item key="4" text="{i18n>addlCost4}"/>
-              <core:Item key="5" text="{i18n>addlCost5}" enabled="false"/>
+              <core:Item key="5" text="{i18n>addlCost5}"/>
             </Select>
             <Label text="{i18n>colPerKit}" visible="{= !!${vm>parentItemNo} }" tooltip="{i18n>colPerKitTip}"/>
             <Text text="{vm>perKitQty}" visible="{= !!${vm>parentItemNo} }"/>

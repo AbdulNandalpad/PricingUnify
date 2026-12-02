@@ -15,14 +15,15 @@ const HUMAN_PROVENANCE = { source: 'HUMAN', authoredBy: 'seed@tss.example', auth
  * after a fetch because the stored cost already contains the add-ons, so a line re-opened from C4C (flag 0, stored landed
  * cost as its cost) must come back unchanged — which needs every region to honour the flag, not only EUROPE. `tariff` is
  * kept in the table only because C4C's option 4 is still named "...No tariff"; there is no tariff step any more, so options
- * 1 and 4 price alike, as do 2 and 3.
+ * 1 and 4 price alike. Option 3 = 0 and option 5 = 1 (owner, 2026-12-02).
  */
 const ADDITIONAL_COST_MAP = {
   0: { markup: false, landedCost: false, tariff: false, pick: false }, // "0 - Nothing to add"
   1: { markup: true, landedCost: true, tariff: true, pick: true }, // "1 - Landed cost & Markup"
   2: { markup: true, landedCost: false, tariff: false, pick: false }, // "2 - Markup only"
-  3: { markup: true, landedCost: false, tariff: true, pick: false }, // "3 - No Landed cost and Pick"
+  3: { markup: false, landedCost: false, tariff: false, pick: false }, // "3 - No Landed cost and Pick" — owner 2026-12-02: no scenario for it, it goes out as 0 (as C4C's own script sends it)
   4: { markup: true, landedCost: true, tariff: false, pick: true }, // "4 - Landed cost & Markup, No tariff"
+  5: { markup: true, landedCost: true, tariff: true, pick: true }, // "5 - Recalculation" — owner 2026-12-02: the same as 1
 };
 
 function seed() {

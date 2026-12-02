@@ -38,7 +38,7 @@ const itemShape = z.object({
   warehouse: z.string().optional().describe('Destination warehouse code (e.g. "1020"). Needed together with supplier for freight/duty.'),
   ood: z.string().optional().describe('Origin of Data code of the line (SAP, SMA, CN, IN).'),
   stockClass: STOCK_CLASS.optional().describe('Override the stock class. Normally resolved automatically — leave unset unless you know it.'),
-  additionalCost: z.union([z.string(), z.number()]).optional().describe('C4C "Additional Cost" flag (0 nothing to add, 1 landed cost & markup, 4 …no tariff). C4C default is 1.'),
+  additionalCost: z.union([z.string(), z.number()]).optional().describe('C4C "Additional Cost" flag (0 nothing to add, 1 landed cost & markup, 3 sent as 0, 4 landed cost & markup no tariff, 5 recalculation = same as 1). C4C default is 1.'),
   itemType: z.string().optional().describe('C4C item/processing type code, e.g. "AGN" (product), "ZTOL", "ZSRV".'),
   pricingType: PRICING_TYPE.optional().describe('COST_PLUS (default: cost source + configured add-ons) or PRICE_LIST (supplier price-list cost, then the same add-ons). Needs supplier or productCategory.'),
   productCategory: z.string().optional().describe('Product category — the price-list lookup key when no supplier is given.'),
