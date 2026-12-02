@@ -220,7 +220,7 @@
               </t:Column>
               <t:Column hAlign="End" width="4.2rem">
                 <Label text="{i18n>colQty}"/>
-                <t:template><Input value="{vm>quantity}" type="Number" textAlign="End" change=".onQtyChange" editable="{= !${vm>parentItemNo} }" tooltip="{= ${vm>parentItemNo} ? ${i18n>kitQtyFollowsTip} : '' }"/></t:template>
+                <t:template><Input value="{vm>quantity}" type="Number" textAlign="End" change=".onQtyChange" editable="{= !${vm>parentItemNo} }" tooltip="{= ${vm>parentItemNo} ? ${i18n>kitQtyFollowsTip} : (${vm>qtyNote} || '') }"><customData><core:CustomData key="typed" value="{= ${vm>qtyNote} ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
               </t:Column>
               <t:Column visible="{= !${vm>/narrow} }" width="3.4rem">
                 <Label text="{i18n>colUom}"/>

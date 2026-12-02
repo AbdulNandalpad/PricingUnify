@@ -286,7 +286,7 @@ function priceItem(item, request, facts, config) {
     const res = applyConstraint(cEff, running, { facts: itemFacts, quantity, sellPerPiece });
     if (res.skipped) { constraintSkipped.push({ id: c.id, reason: res.skipped }); continue; }
     if (res.applied) {
-      constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note, ...(ruleInfo || {}) });
+      constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note, ...(ruleInfo || {}), ...(c.repriceAtNewQuantity && res.quantity ? { reprice: true } : {}) });
       running = res.total;
       if (res.note && res.note.kind === 'FLOOR' && res.note.mode === 'PRICE') floorBound = true;
       // A FLOOR constraint in QUANTITY mode adjusts the order quantity instead of the unit

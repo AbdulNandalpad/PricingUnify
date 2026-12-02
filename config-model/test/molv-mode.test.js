@@ -30,3 +30,11 @@ test('a config-model-authored QUANTITY-mode MOLV constraint drives an actual qua
   assert.equal(line.result.unitPrice, '100'); // price stays put
   assert.equal(line.result.quantity, 5); // ceil(450 / 100)
 });
+
+test('repriceAtNewQuantity is valid on a QUANTITY-mode FLOOR and refused anywhere else', () => {
+  const mk = (c) => europeConfig({ constraints: [{ id: 'MOLV', type: 'CONSTRAINT', kind: 'FLOOR', minRef: 'molv', provenance: HUMAN_PROVENANCE, ...c }] });
+  assert.equal(validateRegionConfig(mk({ mode: 'QUANTITY', repriceAtNewQuantity: true })), true);
+  assert.throws(() => validateRegionConfig(mk({ repriceAtNewQuantity: true })), ConfigValidationError);                    // price mode
+  assert.throws(() => validateRegionConfig(mk({ mode: 'PRICE', repriceAtNewQuantity: true })), ConfigValidationError);
+  assert.throws(() => validateRegionConfig(mk({ mode: 'QUANTITY', repriceAtNewQuantity: 'yes' })), ConfigValidationError); // not a boolean
+});

@@ -162,6 +162,37 @@
                 </VBox>
               </Panel>
 
+              <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/floorRules}.length > 0 }">
+                <headerToolbar><OverflowToolbar><Title text="{i18n>floorRulesTitle}" level="H5"/></OverflowToolbar></headerToolbar>
+                <Text text="{i18n>floorRulesHint}" class="adminHint sapUiSmallMargin"/>
+                <Table items="{vm>/sheet/floorRules}" inset="false" class="adminTable">
+                  <columns>
+                    <Column width="10rem"><Text text="{i18n>floorRuleName}"/></Column>
+                    <Column minWidth="12rem"><Text text="{i18n>ruleWhen}"/></Column>
+                    <Column width="15rem"><Text text="{i18n>floorRuleMode}"/></Column>
+                    <Column width="13rem"><Text text="{i18n>floorRuleOn}"/></Column>
+                    <Column width="17rem"><Text text="{i18n>floorRuleReprice}"/></Column>
+                  </columns>
+                  <items>
+                    <ColumnListItem>
+                      <cells>
+                        <ObjectIdentifier title="{vm>id}"/>
+                        <Text text="{= ${vm>whenText} || ${i18n>ruleWhenAny} }"/>
+                        <Select selectedKey="{vm>mode}" width="100%">
+                          <core:Item key="PRICE" text="{i18n>floorModePrice}"/>
+                          <core:Item key="QUANTITY" text="{i18n>floorModeQuantity}"/>
+                        </Select>
+                        <Select selectedKey="{vm>on}" width="100%" enabled="{= ${vm>mode} === 'QUANTITY' }">
+                          <core:Item key="COST" text="{i18n>floorOnCost}"/>
+                          <core:Item key="SELL_PRICE" text="{i18n>floorOnSell}"/>
+                        </Select>
+                        <CheckBox selected="{vm>reprice}" enabled="{= ${vm>mode} === 'QUANTITY' }" text="{i18n>floorRepriceYes}"/>
+                      </cells>
+                    </ColumnListItem>
+                  </items>
+                </Table>
+              </Panel>
+
               <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/molvTables}.length > 0 }">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>molvTables}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>molvTablesHint}" class="adminHint sapUiSmallMargin"/>

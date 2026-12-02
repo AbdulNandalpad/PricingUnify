@@ -82,6 +82,7 @@ function checkBusinessRules(config) {
   }
   // An order rule checked on the SELLING price can only raise the quantity (raising the selling price is a pricing decision).
   for (const c of config.constraints || []) {
+    if (c.repriceAtNewQuantity && !(c.kind === 'FLOOR' && c.mode === 'QUANTITY')) errors.push(`constraint "${c.id}": "repriceAtNewQuantity" needs kind FLOOR in QUANTITY mode.`);
     if (c.on === 'SELL_PRICE' && !(c.kind === 'FLOOR' && c.mode === 'QUANTITY')) errors.push(`constraint "${c.id}": "on SELL_PRICE" needs kind FLOOR in QUANTITY mode.`);
   }
   // Order-rule tables (MOLV rows): FLOOR only, every row evaluable with a numeric minimum.

@@ -492,6 +492,7 @@ sap.ui.define([
     onQtyChange: function (oEvent) {
       var ctx = oEvent.getSource().getBindingContext("vm");
       var row = ctx.getObject();
+      row.qtyNote = ""; // a typed quantity is the user's own again
       if (row.itemType === "ZKIT") { this._syncKitQuantities(row); }
       this.onRowEdited(oEvent);
     },
@@ -1047,7 +1048,7 @@ sap.ui.define([
     /** Fill one grid row from one engine line (an ordinary line, a kit header, or a kit component). Returns
      *  { priced, withMargin } so the caller can summarize. Display only — every number comes from the engine. */
     _applyLine: function (row, line) {
-      var counts = { priced: 0, withMargin: 0 };
+      var counts = { priced: 0, withMargin: 0, qtyRaised: 0 };
       row.line = line;
       row.status = line.status;
       row.missingReason = line.status === "PRICED" ? "" : (line.missing ? (line.missing.reason || "") + (line.missing.element ? " — step " + line.missing.element + (line.missing.from ? " needs \"" + line.missing.from + "\"" : "") : "") + (line.missing.detail ? " — " + line.missing.detail : "") : "");
@@ -1083,6 +1084,16 @@ sap.ui.define([
           row.price = ""; row.marginPct = ""; row.marginNote = ""; // nothing typed and no predefined rule: cost only
         }
         // Fetch Costs (or no margin/price typed yet) leaves whatever the user typed untouched.
+        // A minimum-order-value rule that raises the QUANTITY: the grid shows the quantity the line is really priced at (and
+        // would be written with), and says why. Kit components follow their header's quantity, so they are left alone.
+        row.qtyNote = "";
+        var resultQty = Number(line.result.quantity);
+        if (!row.parentItemNo && row.itemType !== "ZKIT" && Number.isFinite(resultQty) && resultQty > Number(row.quantity)) {
+          var rep = line.trace && line.trace.repricing;
+          row.qtyNote = this.getView().getModel("i18n").getResourceBundle().getText(rep ? "qtyRaisedRepriced" : "qtyRaised", [row.quantity, resultQty, rep ? rep.passes.length : 0]);
+          row.quantity = String(resultQty);
+          counts.qtyRaised = 1;
+        }
       } else {
         row.landedCost = "";
         row.lineValue = "";
@@ -1159,12 +1170,14 @@ sap.ui.define([
           var rows = vm.getProperty("/items");
           var priced = 0;
           var pricedWithMargin = 0;
+          var qtyRaised = 0;
           (res.items || []).forEach(function (line, j) {
             var row = rows[zip.rowIndexes[j]];
             if (!row) { return; }
             var counts = that._applyLine(row, line);
             priced += counts.priced;
             pricedWithMargin += counts.withMargin;
+            qtyRaised += counts.qtyRaised;
             if (row.itemType === "ZKIT") {
               // The header shows the roll-up of its components; each component row shows its own result.
               var comps = (line.trace && line.trace.components) || [];
@@ -1183,6 +1196,7 @@ sap.ui.define([
           var summary = bundle.getText(fillPrices ? "pricedSummary" : "costedSummary", [priced, (res.items || []).length]);
           var recorded = res.api6Mode === "recorded";
           if (priced > 0 && pricedWithMargin === 0) { summary += " " + bundle.getText("enterMarginHint"); }
+          if (qtyRaised > 0) { summary += " " + bundle.getText("qtyRaisedSummary", [qtyRaised]); }
           if (recorded) { summary += " " + bundle.getText("recordedModeNote"); }
           that._message(summary, (priced === (res.items || []).length && !recorded) ? "Success" : "Warning");
         })

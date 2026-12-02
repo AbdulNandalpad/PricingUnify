@@ -22,3 +22,16 @@ and apply only there. Set `TSS_CONFIG_DIR` to read another folder.
 | `supplier-config.json` | the 158 SAP suppliers' freight/duty percentages (placeholders until live rates come from API6), built by `scripts/build-supplier-terms.py` |
 
 The tests run against copies of `region-config.json` and `region-route.json` only (not the supplier file), so pinned prices do not depend on the placeholder rates.
+
+## MOLV (minimum order line value) behaviour
+
+Each MOLV rule is a `FLOOR` entry in a region's `constraints`:
+
+- `mode` not set = **price mode**: the unit price is raised so the line reaches the minimum; quantity and cost stay.
+- `"mode": "QUANTITY"` = the quantity is raised instead; the price stays.
+- `"repriceAtNewQuantity": true` (quantity mode only) = the line is then priced **again** at the new quantity — new cost
+  tier, pick spread over more pieces — and the minimum is checked again; repeats until the quantity stops changing
+  (at most 3 passes). The trace carries `repricing`.
+- `"on": "SELL_PRICE"` (quantity mode only) checks the selling price instead of the landed cost.
+
+All of these can be edited in Administration → Region rules → "Minimum order value".

@@ -447,6 +447,8 @@ async function applySequenceRouting(facts, items, config, { region, salesOrg }) 
  * existing per-line fact resolution (supplier terms, stock class, quantity-break cost, BI cost) and a single
  * price() call cover components exactly the way they cover any other line — no separate pricing path.
  */
+const MAX_REPRICE_PASSES = 3; // upper bound for the re-pricing loop (each pass can only raise the quantity)
+
 async function priceWithKits({ region, salesOrg, priceDate, facts, config, request, biContext }) {
   const items = request.items;
   const kitIndices = [];
@@ -521,39 +523,85 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
   }
 
   const flatItems = [...nonKitItems, ...componentItems];
-  materializeLineFacts(facts, flatItems); // each line gets its OWN copy of its part's facts (same part on several lines must not share)
-  applySupplierOverrides(facts, flatItems, priceDate);
-  applyStockClassNormalization(facts, flatItems, config);
-  applyAdditionalCostFlags(flatItems, config);
-  applyPricingTypes(flatItems);
-  // PRICE_LIST before the automatic quantity-break cost: both select via selectedCostId, and
-  // an explicit user choice of PRICE_LIST outranks the automatic qty-break mechanism.
-  applyHostProvidedCosts(facts, flatItems);
-  await applyPriceListCosts(facts, flatItems, { region, salesOrg, priceDate });
-  applyQuantityBreakCost(facts, flatItems);
 
-  // Live mode: costs come from the API6 BI price endpoint (TEMPORARY cost source — see
-  // lib/bi-cost.js) for every COST_PLUS line that has no explicitly chosen cost. The per-source
-  // /costs/* endpoints don't exist on the gateway yet, so the sequence walk is skipped in live
-  // mode; in recorded mode nothing changes.
-  const biRouting = new Map();
-  if (api6.mode === 'live') {
-    const forBi = flatItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
-      && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
-    if (forBi.length) {
-      const bi = await api6.fetchBiCosts(buildBiBody({ items: forBi, ...biContext }));
-      for (const [item, routing] of applyBiCandidates(facts, forBi, bi)) biRouting.set(item, routing);
+  // Re-pricing at a raised quantity (an order rule in QUANTITY mode with repriceAtNewQuantity): the cost can be different
+  // at the new quantity break and a per-order charge (pick) spreads over more pieces, so the line is priced AGAIN at the
+  // quantity the rule asked for, from the original (untouched) input and a fresh copy of the part facts. Taken up front,
+  // because every step below mutates the lines and the facts in place.
+  const repriceEnabled = (config.constraints || []).some((c) => c.repriceAtNewQuantity);
+  const pristine = repriceEnabled ? flatItems.map((it) => structuredClone(it)) : null;
+  const baseFacts = repriceEnabled ? structuredClone(facts) : null;
+
+  // One full pass over a set of lines: facts per line, supplier terms, stock class, cost candidates (quantity breaks, price
+  // list, BI endpoint in live mode, per-source walk), exchange rates, then the engine.
+  const runPass = async (passItems, passFacts, prefix) => {
+    materializeLineFacts(passFacts, passItems, prefix); // each line gets its OWN copy of its part's facts (same part on several lines must not share)
+    applySupplierOverrides(passFacts, passItems, priceDate);
+    applyStockClassNormalization(passFacts, passItems, config);
+    applyAdditionalCostFlags(passItems, config);
+    applyPricingTypes(passItems);
+    // PRICE_LIST before the automatic quantity-break cost: both select via selectedCostId, and
+    // an explicit user choice of PRICE_LIST outranks the automatic qty-break mechanism.
+    applyHostProvidedCosts(passFacts, passItems);
+    await applyPriceListCosts(passFacts, passItems, { region, salesOrg, priceDate });
+    applyQuantityBreakCost(passFacts, passItems);
+
+    // Live mode: costs come from the API6 BI price endpoint (TEMPORARY cost source — see
+    // lib/bi-cost.js) for every COST_PLUS line that has no explicitly chosen cost. The per-source
+    // /costs/* endpoints don't exist on the gateway yet, so the sequence walk is skipped in live
+    // mode; in recorded mode nothing changes.
+    const biRouting = new Map();
+    if (api6.mode === 'live') {
+      const forBi = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
+        && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
+      if (forBi.length) {
+        const bi = await api6.fetchBiCosts(buildBiBody({ items: forBi, ...biContext }));
+        for (const [item, routing] of applyBiCandidates(passFacts, forBi, bi)) biRouting.set(item, routing);
+      }
+    }
+    const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(passFacts, passItems, config, { region, salesOrg });
+
+    await applyFxRates(passFacts, config, { api6Mode: api6.mode }); // online exchange rates for regions that price in their own currency (China)
+
+    const out = passItems.length ? price({ request: { ...request, items: passItems }, facts: passFacts, config }) : { items: [] };
+    out.items.forEach((line, i) => {
+      const walks = biRouting.get(passItems[i]) || routingByItem.get(passItems[i]);
+      if (walks && line.trace) line.trace.costRouting = walks.length === 1 ? walks[0] : walks;
+    });
+    return out;
+  };
+
+  const flatResult = await runPass(flatItems, facts, 'L');
+
+  if (repriceEnabled && flatResult.items.length) {
+    const wantsMore = (line, item) => line && line.status === 'PRICED' && line.trace && Array.isArray(line.trace.constraintPasses)
+      && line.trace.constraintPasses.some((c) => c.reprice) && Number(line.result.quantity) > Number(item.quantity);
+    const history = new Map(); // line index -> [{ pass, quantity, unitPrice, resultQuantity }]
+    let pending = [];
+    flatResult.items.forEach((line, i) => { if (wantsMore(line, flatItems[i])) pending.push(i); });
+    const pricedAt = new Map(flatItems.map((it, i) => [i, it.quantity])); // the quantity each line is currently priced at
+    for (let pass = 1; pass <= MAX_REPRICE_PASSES && pending.length; pass++) {
+      const passItems = pending.map((i) => ({ ...structuredClone(pristine[i]), quantity: flatResult.items[i].result.quantity }));
+      const sub = await runPass(passItems, structuredClone(baseFacts), `R${pass}_`);
+      const stillPending = [];
+      pending.forEach((i, k) => {
+        const line = sub.items[k];
+        const before = flatResult.items[i];
+        const list = history.get(i) || [];
+        list.push({ pass, quantity: Number(passItems[k].quantity), unitPrice: line.status === 'PRICED' ? line.result.unitPrice : null, resultQuantity: line.status === 'PRICED' ? line.result.quantity : null,
+          ...(line.status === 'PRICED' ? {} : { status: line.status, reason: line.missing && line.missing.reason }) });
+        history.set(i, list);
+        pricedAt.set(i, passItems[k].quantity);
+        flatResult.items[i] = line.status === 'PRICED' ? line : before; // a re-pricing that fails keeps the last good line, said in the history
+        if (line.status === 'PRICED' && wantsMore(line, passItems[k])) stillPending.push(i);
+      });
+      pending = stillPending;
+    }
+    for (const [i, list] of history) {
+      const line = flatResult.items[i];
+      if (line.trace) line.trace.repricing = { requestedQuantity: Number(flatItems[i].quantity), passes: list, settled: !pending.includes(i) };
     }
   }
-  const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(facts, flatItems, config, { region, salesOrg });
-
-  await applyFxRates(facts, config, { api6Mode: api6.mode }); // online exchange rates for regions that price in their own currency (China)
-
-  const flatResult = flatItems.length ? price({ request: { ...request, items: flatItems }, facts, config }) : { items: [] };
-  flatResult.items.forEach((line, i) => {
-    const walks = biRouting.get(flatItems[i]) || routingByItem.get(flatItems[i]);
-    if (walks && line.trace) line.trace.costRouting = walks.length === 1 ? walks[0] : walks;
-  });
   const nonKitLines = flatResult.items.slice(0, nonKitItems.length);
   const componentLines = flatResult.items.slice(nonKitItems.length);
   componentLines.forEach((line, i) => { line.perKitQuantity = componentPerKit[i]; });

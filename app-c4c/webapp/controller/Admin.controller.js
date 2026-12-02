@@ -483,6 +483,10 @@ sap.ui.define([
                 })
               };
             }),
+            // MINIMUM ORDER VALUE (MOLV) behaviour per rule: raise the price or the quantity, what it is checked on, and whether the line is priced again at the new quantity.
+            floorRules: (config.constraints || []).filter(function (k) { return k.kind === "FLOOR"; }).map(function (k) {
+              return { id: k.id, whenText: whenToText(k.when), mode: k.mode === "QUANTITY" ? "QUANTITY" : "PRICE", on: k.on === "SELL_PRICE" ? "SELL_PRICE" : "COST", reprice: !!k.repriceAtNewQuantity };
+            }),
             constraintCount: (config.constraints || []).length,
             version: today + "-r1",
             validFrom: today
@@ -608,8 +612,15 @@ sap.ui.define([
       // order rules: carried forward, with their MOLV rows as edited here
       doc.constraints = (loaded.constraints || []).map(function (k) {
         var table = (sheet.molvTables || []).filter(function (t) { return t.stepId === k.id; })[0];
-        if (!table) { return k; }
+        var floor = (sheet.floorRules || []).filter(function (f) { return f.id === k.id; })[0];
         var out = Object.assign({}, k);
+        if (floor) {
+          // price mode = no field (the default); the quantity-only options are dropped again when the rule goes back to price mode
+          if (floor.mode === "QUANTITY") { out.mode = "QUANTITY"; } else { delete out.mode; }
+          if (floor.mode === "QUANTITY" && floor.on === "SELL_PRICE") { out.on = "SELL_PRICE"; } else { delete out.on; }
+          if (floor.mode === "QUANTITY" && floor.reprice) { out.repriceAtNewQuantity = true; } else { delete out.repriceAtNewQuantity; }
+        }
+        if (!table) { return out; }
         out.rules = table.rules.map(function (r) {
           var rule = { min: String(r.min === undefined || r.min === null ? "" : r.min).trim().replace(",", ".") };
           if ((r.id || "").trim()) { rule.id = r.id.trim(); }
