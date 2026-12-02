@@ -27,7 +27,7 @@
           "currency": "USD",
           "basis": "WEIGHTED_AVG",
           "source": {
-            "system": "JDE_E1",
+            "system": "ERP",
             "table": "F4105",
             "field": "UNIT_COST",
             "key": "JDE_E1_1"
@@ -65,7 +65,7 @@
           "currency": "USD",
           "basis": "WEIGHTED_AVG",
           "source": {
-            "system": "JDE_E1",
+            "system": "ERP",
             "table": "F4105",
             "field": "UNIT_COST",
             "key": "JDE_E1_1"
@@ -84,7 +84,45 @@
           "currency": "USD",
           "basis": "WEIGHTED_AVG",
           "source": {
-            "system": "JDE_E1",
+            "system": "ERP",
+            "table": "F4105",
+            "field": "UNIT_COST",
+            "key": "JDE_E1_1"
+          },
+          "validFrom": "2025-01-01",
+          "retrievedAt": "2026-08-20T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
+    },
+    "US-T200": {
+      "default": "JDE_E1_1",
+      "candidates": [
+        {
+          "value": "100.00",
+          "currency": "USD",
+          "basis": "WEIGHTED_AVG",
+          "source": {
+            "system": "ERP",
+            "table": "F4105",
+            "field": "UNIT_COST",
+            "key": "JDE_E1_1"
+          },
+          "validFrom": "2025-01-01",
+          "retrievedAt": "2026-08-20T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
+    },
+    "US-NOREC": {
+      "default": "JDE_E1_1",
+      "candidates": [
+        {
+          "value": "100.00",
+          "currency": "USD",
+          "basis": "WEIGHTED_AVG",
+          "source": {
+            "system": "ERP",
             "table": "F4105",
             "field": "UNIT_COST",
             "key": "JDE_E1_1"
@@ -116,7 +154,12 @@
     "US-T100": {
       "freight": "0.1",
       "duty": "0.05"
-    }
+    },
+    "US-T200": {
+      "freight": "0.1",
+      "duty": "0.05"
+    },
+    "US-NOREC": {}
   },
   "classification": {
     "US-P001": {
@@ -133,7 +176,156 @@
     },
     "US-T100": {
       "stockClassRaw": "MTO"
+    },
+    "US-T200": {
+      "stockClassRaw": "MTO"
+    },
+    "US-NOREC": {
+      "stockClassRaw": "MTO"
     }
   },
-  "fx": {}
+  "fx": {},
+  "landedCostRates": {
+    "byPart": {
+      "US-P001": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "0",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      },
+      "US-P002": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "0",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      },
+      "US-P003": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "0",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      },
+      "US-P004": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "0",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      },
+      "US-T100": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "0",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      },
+      "US-T200": {
+        "freight": {
+          "conditionType": "ZFR1",
+          "calculationType": "PERCENT",
+          "value": "10",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "duty": {
+          "conditionType": "ZCU1",
+          "calculationType": "PERCENT",
+          "value": "5",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        },
+        "tariff": {
+          "conditionType": "ZTAR",
+          "calculationType": "PERCENT",
+          "value": "8",
+          "validFrom": "2026-01-01",
+          "validTo": "9999-12-31"
+        }
+      }
+    },
+    "bySupplierPlant": {}
+  }
 }

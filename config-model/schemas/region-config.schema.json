@@ -108,6 +108,16 @@
       "required": ["mode", "decimalPlaces"],
       "additionalProperties": false
     },
+    "landedCostRates": {
+      "type": "object",
+      "description": "Where freight / duty / tariff RATES come from. Absent or source TABLE = the supplier table / part facts (Europe). API6 = a service answers per supplier x receiving plant (the Americas); the table and recorded part facts are then NOT used for the listed fields, and a field the service has no record for leaves the step typed MISSING.",
+      "properties": {
+        "source": { "enum": ["TABLE", "API6"] },
+        "fields": { "type": "array", "items": { "enum": ["freight", "duty", "tariff"] }, "minItems": 1, "uniqueItems": true }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    },
     "fx": {
       "type": "object",
       "description": "Explicit currency-conversion step: rate type, date, and position in the build-up sequence — never implicit in an adapter (requirements §5.3).",

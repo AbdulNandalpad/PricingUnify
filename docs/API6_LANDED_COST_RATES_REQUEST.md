@@ -22,6 +22,15 @@ Agreed with the business (2026-12-02): for C4C only the **percentage** condition
 for the other calculation types and for certificate surcharges (ZC01, ZCER, ZQSP) later. Minimum order value (ZMOV / ZMVS) is
 **not** part of this request — it is still being discussed.
 
+## Update 2026-12-02: the Americas use this endpoint — and tariff joins freight and duty
+
+The business confirmed that for the **Americas** freight, duty **and tariff** come from a service and are not stored by us. The app is
+built for it: the answer may carry a third condition, `tariff` (same shape as `freight` / `duty`, e.g. condition type `ZTAR`), and
+`region-config.landedCostRates = { source: 'API6', fields: ['freight','duty','tariff'] }` makes the Americas read all three from this
+endpoint only (no table, no recorded part facts). A condition API6 has no record for is `null`: the step then answers a typed
+MISSING — never 0. Until API6 provides it the app runs in recorded mode (`landedCostRates` in the region's recorded scenario).
+The endpoint path is `connection-config.api6.landedCostEndpoint` (default `/core/item/rest/v1/getLandedCostRates`).
+
 ## What we ask API6 to provide
 
 One endpoint, called once per pricing run with all supplier / plant pairs of the quote (up to 500 lines, usually a few dozen

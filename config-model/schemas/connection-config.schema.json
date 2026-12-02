@@ -25,6 +25,7 @@
         },
         "priceListEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$" },
         "kitEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$", "description": "COMMON kit-components endpoint (API6 getKitComponents, default /core/item/rest/v1/getKitComponents): one endpoint for every Origin of Data, API6 routes to the right ERP." },
+        "landedCostEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$", "description": "API6 endpoint that answers freight / duty / tariff rates per supplier and receiving plant (default /core/item/rest/v1/getLandedCostRates; draft contract in docs/API6_LANDED_COST_RATES_REQUEST.md)." },
         "kitRequestorId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,20}$", "description": "requestorId sent with every kit request (default FS). An identifier, not a credential." },
         "kitEndpoints": {
           "type": "object",

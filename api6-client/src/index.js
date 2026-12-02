@@ -31,6 +31,7 @@ const DEFAULT_PRICE_LIST_ENDPOINT = '/costs/price-list';
 //  - INDIVIDUAL: `kitEndpoints[ood]` points one OOD straight at its own endpoint. An OOD with an entry uses
 //    it; every other OOD keeps using the common one, so switching OOD by OOD is a config change only.
 const DEFAULT_KIT_ENDPOINT = '/core/item/rest/v1/getKitComponents';
+const DEFAULT_LANDED_COST_ENDPOINT = '/core/item/rest/v1/getLandedCostRates'; // draft contract: docs/API6_LANDED_COST_RATES_REQUEST.md
 const DEFAULT_KIT_REQUESTOR_ID = 'FS';
 const DEFAULT_KIT_ENDPOINTS = {};
 
@@ -53,6 +54,7 @@ function createApi6Client({
   kitEndpoints = {},
   kitEndpoint = DEFAULT_KIT_ENDPOINT,
   kitRequestorId = DEFAULT_KIT_REQUESTOR_ID,
+  landedCostEndpoint = DEFAULT_LANDED_COST_ENDPOINT,
   biPriceListEndpoint = DEFAULT_BI_PRICE_LIST_ENDPOINT,
   requestMapping = null,
   fetchImpl,
@@ -73,6 +75,7 @@ function createApi6Client({
     priceListEndpoint,
     kitEndpoints: kitEndpoints_,
     kitEndpoint,
+    landedCostEndpoint,
     kitRequestorId,
     biPriceListEndpoint,
 
@@ -204,6 +207,55 @@ function createApi6Client({
         return { status: 'OK', ...base, components };
       } catch (err) {
         return { status: 'FAILED', ...base, components: [], message: err.message };
+      }
+    },
+
+
+    /**
+     * Freight / duty / tariff RATES for supplier x receiving plant (the warehouse code), from a SERVICE — the Americas do not keep
+     * them in a table (owner 2026-12-02: "freight, duty and tariff is coming from service and not stored; API6 will provide").
+     * Draft contract: docs/API6_LANDED_COST_RATES_REQUEST.md. Answers one entry per requested item, in order:
+     *   { freight, duty, tariff } each null (no record) | { rate: fraction string, conditionType, calculationType, validFrom, validTo }
+     *   | { unsupported: 'FIXED' } (a calculation type we do not apply yet). Never throws; a failed call is { status: 'FAILED' }.
+     * Recorded mode reads `landedCostRates` of the region scenario: bySupplierPlant["SUPPLIER|PLANT"] or byPart[partNumber].
+     */
+    async fetchLandedCostRates({ region, items, validOn, scenario }) {
+      const list = Array.isArray(items) ? items : [];
+      const keyOf = (it) => `${String(it.supplier || '').trim()}|${String(it.warehouse || '').trim()}`;
+      const pairs = new Map();
+      for (const it of list) {
+        const k = keyOf(it);
+        if (it.supplier && it.warehouse && !pairs.has(k)) pairs.set(k, { supplierCode: String(it.supplier).trim(), ...(it.supplierExternalId ? { supplierExternalId: String(it.supplierExternalId).trim() } : {}), plant: String(it.warehouse).trim() });
+      }
+      const request = { requestorId: kitRequestorId, validOn: validOn || null, items: [...pairs.values()] };
+      const base = { endpoint: landedCostEndpoint, request };
+      const norm = (c) => {
+        if (!c) return null;
+        const type = String(c.calculationType || 'PERCENT').toUpperCase();
+        if (type !== 'PERCENT') return { unsupported: type, conditionType: c.conditionType || null };
+        const v = Number(String(c.value).replace(',', '.'));
+        if (!Number.isFinite(v)) return null;
+        return { rate: String(parseFloat((v / 100).toPrecision(12))), conditionType: c.conditionType || null, calculationType: 'PERCENT', validFrom: c.validFrom || null, validTo: c.validTo || null };
+      };
+      const pick = (rec) => ({ freight: norm(rec && rec.freight), duty: norm(rec && rec.duty), tariff: norm(rec && rec.tariff) });
+      try {
+        if (connector.mode === 'recorded') {
+          const payload = await connector.call(scenario || `${String(region || '').toLowerCase()}-default`);
+          const rec = (payload && payload.landedCostRates) || {};
+          return { status: 'OK', ...base, results: list.map((it) => pick((rec.bySupplierPlant && rec.bySupplierPlant[keyOf(it)]) || (rec.byPart && rec.byPart[it.partNumber]))) };
+        }
+        if (pairs.size === 0) return { status: 'OK', ...base, results: list.map(() => pick(null)) }; // nothing to ask: no supplier / warehouse on any line
+        const res = await connector.call(null, { method: 'POST', path: landedCostEndpoint, body: request });
+        const st = res && res.status;
+        const code = st && typeof st === 'object' ? st.statusCode : st;
+        if (code && String(code).toUpperCase() !== 'SUCCESS') {
+          const faults = st && Array.isArray(st.faultMessage) ? st.faultMessage.filter(Boolean).join('; ') : '';
+          return { status: 'FAILED', ...base, results: [], message: `API6 answered ${code}${faults ? `: ${faults}` : ''}` };
+        }
+        const byKey = new Map(((res && res.landedCostList) || []).map((r) => [`${r.supplierCode}|${r.plant}`, r]));
+        return { status: 'OK', ...base, results: list.map((it) => pick(byKey.get(keyOf(it)))) };
+      } catch (err) {
+        return { status: 'FAILED', ...base, results: [], message: err.message };
       }
     },
 

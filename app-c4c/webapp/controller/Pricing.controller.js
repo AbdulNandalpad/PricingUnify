@@ -221,7 +221,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
+        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", rfq: false, rfqAuto: false, // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
          // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
         easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
@@ -785,6 +785,12 @@ sap.ui.define([
         .catch(function (err) { that._enrichmentFailed(err); });
     },
 
+    /** The user ticks / unticks the RFQ checkbox by hand: from now on it is theirs, the calculation no longer clears it. */
+    onRfqToggled: function (oEvent) {
+      var ctx = oEvent.getSource().getBindingContext("vm");
+      ctx.getModel().setProperty(ctx.getPath() + "/rfqAuto", false);
+    },
+
     /** SPU (ship pack unit) check, owner 2026-12-02: when the part has an SPU and the quantity is below it, the user sees a warning —
      *  the price is not touched. The small SPU is the pack the quantity is compared with (the large one only when there is no small). */
     _refreshSpu: function (row) {
@@ -1100,6 +1106,10 @@ sap.ui.define([
       row.status = line.status;
       row.missingReason = line.status === "PRICED" ? "" : (line.missing ? (line.missing.reason || "") + (line.missing.element ? " — step " + line.missing.element + (line.missing.from ? " needs \"" + line.missing.from + "\"" : "") : "") + (line.missing.detail ? " — " + line.missing.detail : "") : "");
       row.stale = false;
+      // No cost from any source: tick the RFQ checkbox (C4C's own rule, owner 2026-12-02 for every region) so the user creates an RFQ.
+      // Set by the calculation only; a cost found later clears what the calculation set, never a tick the user made.
+      if (line.status !== "PRICED" && line.missing && line.missing.reason === "NO_CANDIDATES") { row.rfq = true; row.rfqAuto = true; }
+      else if (line.status === "PRICED" && row.rfqAuto) { row.rfq = false; row.rfqAuto = false; }
 
       var cc = (line.trace && line.trace.costCandidate) || null;
       row.confidence = cc ? cc.confidence : "";
@@ -1244,6 +1254,8 @@ sap.ui.define([
           var recorded = res.api6Mode === "recorded";
           if (priced > 0 && pricedWithMargin === 0) { summary += " " + bundle.getText("enterMarginHint"); }
           if (qtyRaised > 0) { summary += " " + bundle.getText("qtyRaisedSummary", [qtyRaised]); }
+          var rfqLines = vm.getProperty("/items").filter(function (r) { return r.rfq && r.rfqAuto; }).length;
+          if (rfqLines > 0) { summary += " " + bundle.getText("rfqSummary", [rfqLines]); }
           var spuLines = vm.getProperty("/items").filter(function (r) { return !!r.spuWarn; }).length;
           if (spuLines > 0) { summary += " " + bundle.getText("spuSummary", [spuLines]); }
           if (recorded) { summary += " " + bundle.getText("recordedModeNote"); }
@@ -1337,6 +1349,7 @@ sap.ui.define([
         priceBreak: !!row.priceBreak,
         alternativeToLine: row.alternativeToLine,
         quantity: row.quantity,
+        rfq: row.rfq ? true : undefined,
         additionalCost: row.additionalCost,
         trace: priced ? this._slimTrace(row.line.trace) : undefined, // the texts are built from the cost candidate, steps and config version only
         result: priced ? row.line.result : undefined,
@@ -1576,6 +1589,7 @@ sap.ui.define([
               row.warehouse = (it.warehouse || "").trim();
               row.picks = Number.isFinite(Number(it.picks)) && it.picks !== "" ? String(Number(it.picks)) : (it.picks || "");
               row.leadTime = (it.leadTime || "").trim();
+              row.rfq = !!it.rfq;
               row.additionalCost = (it.additionalCost || "").trim() || row.additionalCost; // blank in C4C = its default (1)
               row.supplier = (it.supplier || "").trim();
               row.productCategory = (it.productCategory || "").trim();

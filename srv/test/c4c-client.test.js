@@ -261,7 +261,7 @@ test('fetchObjectItems returns the header context and every grid column the Prod
     itemId: '10', partNumber: 'EU-T100', description: 'Seal kit', quantity: '10.00000000000000', uom: 'EA',
     customerPartNumber: 'CUST-4711', ood: 'SAP', warehouse: 'EU01', picks: '2', leadTime: '6',
     additionalCost: '1', supplier: '', // no supplier field on the quote item (confirmed on the real tenant)
-    priceState: null, // the tenant's item feed carries no price-state fields here
+    priceState: null, rfq: false, // the tenant's item feed carries no price-state fields here
     productCategory: 'OR', priceBreak: false, alternativeToLine: '',
   });
   assert.equal(res.items[1].partNumber, 'P-10023'); // sparse rows come back with empty strings, never undefined keys
@@ -1287,4 +1287,29 @@ test('SPU: a failing SPU read never breaks the supplier / warehouse lookup — i
   assert.match(res.spuNote, /SPU could not be read \(HTTP 404/);
   await client.fetchOriginOfDataRows({ partNumbers: ['P1'] });
   assert.equal(calls.length, 6, 'a part whose SPU read failed is not served from the cache');
+});
+
+test('RFQ checkbox: read from the item; written (TRUE only) for a line without a cost when the property is on the item feed, else a warning names the missing field', async () => {
+  const feed = (extra) => [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', ...extra, __metadata: { etag: 'W/"1"' } }];
+  const read = createC4cClient({ resolveDestination: () => DEST, fetchImpl: async (url) => (url.includes('SalesQuoteCollection?') ? jsonFeed([{ ObjectID: 'H1', CurrencyCode: 'EUR' }]) : jsonFeed([{ ObjectID: 'I1', ItemID: '10', ProductInternalID: 'A', QuoteRFQ_KUT: true }, { ObjectID: 'I2', ItemID: '20', ProductInternalID: 'B', QuoteRFQ_KUT: false }])) });
+  const loaded = await read.fetchObjectItems({ objectType: 'QUOTE', objectId: 'Q-1', withCustomer: false });
+  assert.deepEqual(loaded.items.map((i) => i.rfq), [true, false]);
+
+  const ok = fakeC4c({ items: feed({ QuoteRFQ_KUT: false }) });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: ok.fetchImpl }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 5, rfq: true }] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.warning, undefined);
+  assert.equal(ok.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body.QuoteRFQ_KUT, true);
+
+  // a line that is not marked never writes the field (C4C itself never unticks it)
+  const off = fakeC4c({ items: feed({ QuoteRFQ_KUT: true }) });
+  await createC4cClient({ resolveDestination: () => DEST, fetchImpl: off.fetchImpl }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 5 }] });
+  assert.equal(off.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body.QuoteRFQ_KUT, undefined);
+
+  // the property is not on the feed (other spelling): not sent, said
+  const wrong = fakeC4c({ items: [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', Other: 1, __metadata: { etag: 'W/"1"' } }] });
+  const bad = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: wrong.fetchImpl, fieldMap: { rfqFlag: 'QuoteRFQ_WRONG' } }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 5, rfq: true }] });
+  assert.equal(bad.status, 'OK');
+  assert.match(bad.warning, /RFQ checkbox could not be ticked.*QuoteRFQ_WRONG/);
+  assert.equal(wrong.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body.QuoteRFQ_WRONG, undefined);
 });

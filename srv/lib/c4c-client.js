@@ -170,6 +170,9 @@ const DEFAULT_FIELD_MAP = {
   priceClean: 'ZIsPriceFetch_KUT',
   priceFlags: 'ZPriceFlags_KUT',
   priceCalled: 'ZPCalled_KUT',
+  // RFQ checkbox on the line (C4C's own retrivePriceBI ticks `Item.QuoteRFQ` when no cost is found; owner 2026-12-02: all regions tick it so the
+  // user creates an RFQ). OData spelling TO CONFIRM (the script says QuoteRFQ); written only when the property is on the item feed.
+  rfqFlag: 'QuoteRFQ_KUT',
   lastPrice: 'ZLastPrice_KUTContent_KUT', // TO CONFIRM (Amount type: <name>Content_KUT / <name>CurrencyCode_KUT, like ZRecommendPrice_KUT)
   lastPriceCurrency: 'ZLastPrice_KUTCurrencyCode_KUT',
   cost: '', // the fetched base cost has no C4C home
@@ -255,14 +258,14 @@ const DEFAULT_FIELD_MAP = {
     },
     read: {
       itemId: 'ID', description: 'PROD_DESC_KUT', quantityUnit: 'QuantityUnitCode', customerPartNumber: 'ZProductBuyerID_SDK',
-      originOfData: '', warehouse: '', additionalCost: '', priceClean: '', priceFlags: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
+      originOfData: '', warehouse: '', additionalCost: '', priceClean: '', priceFlags: '', rfqFlag: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
       supplier: 'Fcast_Suppliercontent_SDK', priceBreak: '', alternativeToLine: '',
       savedCost: 'CostAmountContent_KUT', savedCostCurrency: 'CostAmountcurrencyCode_KUT', savedPrice: '', savedPriceCurrency: '',
       savedPriceUnit: 'ZCostUnit_KUTContent_KUT', savedMargin: '',
     },
     lineCost: 'ItemCostcontent', lineCostCurrency: 'ItemCostcurrencyCode',
     additionalCostReset: '',
-    priceClean: '', priceFlags: '', priceCalled: '', lastPrice: '', lastPriceCurrency: '',
+    priceClean: '', priceFlags: '', priceCalled: '', lastPrice: '', lastPriceCurrency: '', rfqFlag: '',
     costDesc: '', priceDesc: '', marginDesc: '', sourceDesc: '',
     costUnit: 'ZCostUnit_KUTContent_KUT', costUnitCode: 'ZCostUnit_KUTUnitCode_KUT',
   },
@@ -289,6 +292,7 @@ const DEFAULT_FIELD_MAP = {
     numberOfPicks: 'ZNumberOfPicks',
     leadTime: 'ZLeadTime',
     additionalCost: 'ZAddCost_KUT',
+    rfqFlag: 'QuoteRFQ_KUT',
     priceClean: 'ZIsPriceFetch_KUT', // C4C's priced-and-clean marker (true) and the letters of what changed since — read back on load
     priceFlags: 'ZPriceFlags_KUT',
     supplier: '', // no supplier field on the quote item — it resolves via OOD/supplier master later
@@ -673,6 +677,7 @@ function createC4cClient({
           leadTime: val(row, r.leadTime),
           additionalCost: val(row, r.additionalCost),
           priceState: priceStateOf(row),
+          rfq: !!r.rfqFlag && (row[r.rfqFlag] === true || row[r.rfqFlag] === 'true' || row[r.rfqFlag] === 'X'),
           supplier: val(row, r.supplier),
           productCategory: val(row, r.productCategory),
           priceBreak: row[r.priceBreak] === true || row[r.priceBreak] === 'true' || row[r.priceBreak] === 'X',
@@ -805,6 +810,7 @@ function createC4cClient({
 
       const specErrors = [];
       const markerMissing = new Set(); // price-state property names the item feed does not show
+      const rfqMissing = new Set(); // the RFQ checkbox property, when the item feed does not show it
       // Builds the PATCH body for one line from the (configurable) field map.
       function buildBody(line) {
         const body = {};
@@ -818,6 +824,10 @@ function createC4cClient({
         if (fields.additionalCostReset && has(line.additionalCost)) {
           const flag = String(line.additionalCost).trim();
           put(fields.additionalCostReset, ONE_SHOT_ADD_COST.has(flag) ? fields.additionalCostResetValue : flag);
+        }
+        // The line has no cost: tick C4C's RFQ checkbox so the user creates an RFQ (only a TRUE is ever written — C4C itself never unticks it).
+        if (kind === 'QUOTE' && line.rfq === true && fields.rfqFlag) {
+          if (KNOWN_ITEM_PROPS.has(fields.rfqFlag)) body[fields.rfqFlag] = true; else rfqMissing.add(fields.rfqFlag);
         }
         // Price state: this line was just priced here, so it is "priced and clean" in C4C's own terms (see the field map).
         if (kind === 'QUOTE' && line.trace && line.result) {
@@ -1107,7 +1117,10 @@ function createC4cClient({
       const markerNote = markerMissing.size > 0
         ? `The price state (priced and clean) could not be written for some lines because C4C's item does not show the field(s) ${[...markerMissing].join(' | ')} — set the real names on the Connections field map (or write once more after the quote has items); a later Fetch Price in C4C may treat those lines as changed.`
         : '';
-      const finalWarning = [warning, slowNote.trim(), numberNote, markerNote].filter(Boolean).join(' ');
+      const rfqNote = rfqMissing.size > 0
+        ? `The RFQ checkbox could not be ticked for the lines without a cost because C4C's item does not show the field ${[...rfqMissing].join(' | ')} — set its real name on the Connections field map (or write once more after the quote has items).`
+        : '';
+      const finalWarning = [warning, slowNote.trim(), numberNote, markerNote, rfqNote].filter(Boolean).join(' ');
       return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };

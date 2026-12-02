@@ -451,7 +451,7 @@ test('Americas: the version history is intact — 2026 dates before 2026-12-01 k
   assert.equal(june.config.version, '2026.01.0');
   assert.equal(june.items[0].result.unitPrice, '113.9'); // 100 + 10.5 + 3.4
   const december = await at('2026-12-15');
-  assert.equal(december.config.version, '2026.12.2');
+  assert.equal(december.config.version, '2026.12.3');
   assert.equal(december.items[0].result.unitPrice, '110.1'); // 100 + 6.7 + 3.4, whatever the supplier country
 });
 

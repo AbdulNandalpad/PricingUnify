@@ -70,3 +70,31 @@ test('Americas has the same MOLV rule as Europe (owner 2026-12-02): the supplier
   const none = await price('AMERICAS', { partNumber: 'US-T100', quantity: 1, picks: 1 }); // no supplier: no minimum on file
   assert.deepEqual(none.trace.constraintPasses, []);
 });
+
+test('Americas: freight, duty and tariff come from the SERVICE (owner 2026-12-02) — recorded here; the trace shows the condition each rate came from', async () => {
+  const l = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1 });
+  assert.equal(l.status, 'PRICED');
+  // 100 + 6.7 LCA = 106.7; freight 10 % = 10.67; duty 5 % = 5.335; tariff 8 % = 8.536 -> 131.241; + 34 / 10 pick = 134.641
+  assert.equal(l.result.unitPrice, '134.64');
+  assert.deepEqual(l.trace.landedCostRates.tariff, { rate: '0.08', conditionType: 'ZTAR', validFrom: '2026-01-01', validTo: '9999-12-31' });
+  assert.equal(l.trace.landedCostRates.source, 'API6');
+  // Additional Cost option 4 = landed cost and markup, NO tariff
+  const noTariff = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1, additionalCost: 4 });
+  assert.equal(noTariff.result.unitPrice, '126.11'); // 106.7 + 10.67 + 5.335 = 122.705 + 3.4
+});
+
+test('Americas: a Non-MTS line the service has no record for is a typed MISSING at the freight step — never a silent 0, never the old table', async () => {
+  const l = await price('AMERICAS', { partNumber: 'US-NOREC', quantity: 10, picks: 1, supplier: 'ACME', warehouse: 'EU01' }); // ACME's table terms must NOT be used
+  assert.equal(l.status, 'MISSING');
+  assert.equal(l.missing.reason, 'RATE_MISSING');
+  assert.equal(l.missing.elementId, 'FREIGHT');
+});
+
+test('Americas cost source order (JDE E1 says MTS -> JDE cost; MTO / MTC -> the SAP cost): MTS = C4C > JDE E1 > CCP > price list; Non-MTS = C4C > SAP ERP > CCP > price list', async () => {
+  const mts = await price('AMERICAS', { partNumber: 'US-P001', quantity: 10, picks: 1 });
+  assert.equal(mts.trace.costCandidate.source.system, 'JDE_E1');
+  assert.deepEqual(mts.trace.costRouting.sequence, ['C4C', 'JDE_E1', 'CCP']);
+  const non = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1 });
+  assert.equal(non.trace.costCandidate.source.system, 'ERP');
+  assert.deepEqual(non.trace.costRouting.sequence, ['C4C', 'ERP', 'CCP']);
+});

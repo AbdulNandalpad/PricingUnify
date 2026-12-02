@@ -378,6 +378,41 @@ async function applyPriceListCosts(facts, items, { region, salesOrg, priceDate }
 const PRICE_LIST_SYSTEM = 'PRICE_LIST';
 
 /**
+ * Freight / duty / tariff RATES from a SERVICE (region-config.landedCostRates.source = 'API6'; the Americas — owner 2026-12-02: "coming
+ * from service and not stored like other regions"). For every line the configured fields are first CLEARED (neither the supplier table nor
+ * recorded part facts may supply them), then filled from API6's answer for the line's supplier x receiving plant (= warehouse). A field
+ * the service has no record for stays unset, so a step that needs it answers a typed MISSING (RATE_MISSING) — never a silent 0.
+ * Returns Map(line -> what was asked and what came back) for the trace.
+ */
+async function applyLandedCostService(facts, items, config, { region, priceDate }) {
+  const cfg = config && config.landedCostRates;
+  const out = new Map();
+  if (!cfg || cfg.source !== 'API6' || !items.length) return out;
+  const fields = Array.isArray(cfg.fields) && cfg.fields.length ? cfg.fields : ['freight', 'duty', 'tariff'];
+  const answer = await api6.fetchLandedCostRates({
+    region,
+    validOn: priceDate,
+    items: items.map((it) => ({ supplier: it.supplier, supplierExternalId: it.supplierExternalId, warehouse: it.warehouse, partNumber: it.partNumber })),
+  });
+  items.forEach((it, i) => {
+    const key = factsKeyOf(it);
+    facts.elements = facts.elements || {};
+    const el = (facts.elements[key] = facts.elements[key] || {});
+    for (const f of fields) delete el[f];
+    const r = answer.results && answer.results[i];
+    const info = { source: 'API6', endpoint: answer.endpoint, status: answer.status, ...(answer.message ? { note: answer.message } : {}) };
+    for (const f of fields) {
+      const c = r && r[f];
+      if (c && c.rate !== undefined) { el[f] = c.rate; info[f] = { rate: c.rate, conditionType: c.conditionType, validFrom: c.validFrom, validTo: c.validTo }; }
+      else if (c && c.unsupported) info[f] = { unsupported: c.unsupported, conditionType: c.conditionType };
+      else info[f] = null;
+    }
+    out.set(it, info);
+  });
+  return out;
+}
+
+/**
  * The supplier price list as the LAST source of a region's cost source order (owner 2026-12-02, Europe: C4C > ERP/CCD > CCP > supplier
  * price list). Only lines priced as cost-plus whose order names PRICE_LIST, that have no cost from any earlier source and no explicit
  * cost choice, look it up (supplier first, else product category — the same lookup as the PRICE_LIST pricing type). The entry is added as
@@ -598,6 +633,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     }
     const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(passFacts, passItems, config, { region, salesOrg });
     await applyPriceListFallback(passFacts, passItems, config, { region, salesOrg, priceDate }); // last source of the order: the supplier price list
+    const landedByItem = await applyLandedCostService(passFacts, passItems, config, { region, priceDate }); // Americas: freight / duty / tariff come from API6
 
     await applyFxRates(passFacts, config, { api6Mode: api6.mode, items: passItems }); // online exchange rates: a fixed region currency (China) or each line's price currency (Europe)
 
@@ -605,6 +641,8 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     out.items.forEach((line, i) => {
       const walks = biRouting.get(passItems[i]) || routingByItem.get(passItems[i]);
       if (walks && line.trace) line.trace.costRouting = walks.length === 1 ? walks[0] : walks;
+      const landed = landedByItem.get(passItems[i]);
+      if (landed && line.trace) line.trace.landedCostRates = landed;
     });
     return out;
   };
