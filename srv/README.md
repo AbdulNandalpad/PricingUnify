@@ -71,4 +71,4 @@ no code change needed.
 it over HTTP — auth (401/403), the happy pricing path against the seeded config, a
 missing-config 422, and the admin-gated config endpoints. No CDS entities/DB yet: config
 persistence is `config-model`'s in-memory `ConfigStore`, seeded fresh on every boot
-(demo suppliers/customers from `srv/lib/seed.js`, QUA only; ALL pricing rules from `config/*.json`) — there is no database by decision.
+(everything — rules, routes, supplier terms — comes from `config/*.json`; nothing is seeded from code) — there is no database by decision.

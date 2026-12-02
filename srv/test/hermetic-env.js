@@ -14,8 +14,8 @@ const STRIP = /^(API6_|C4C_|ANTHROPIC_|PRICING_|NODE_ENV$|CDS_|VCAP_|destination
 
 /**
  * The config folder tests run against: the REAL region rules (config/region-config.json) and routes (config/region-route.json),
- * copied into a per-process temp folder — WITHOUT config/supplier-config.json (158 placeholder suppliers), so pinned prices
- * do not depend on the placeholder freight/duty table. One copy per test process, shared by the servers it spawns.
+ * copied into a per-process temp folder — plus the demo suppliers/customers from srv/test/fixtures, but WITHOUT config/supplier-config.json (158 placeholder suppliers),
+ * so pinned prices do not depend on the placeholder freight/duty table. One copy per test process, shared by the servers it spawns.
  */
 let testDir = null;
 function testConfigDir() {
@@ -23,6 +23,8 @@ function testConfigDir() {
   const dir = path.join(os.tmpdir(), `tss-test-config-${process.pid}`);
   fs.mkdirSync(dir, { recursive: true });
   for (const file of ['region-config.json', 'region-route.json']) fs.copyFileSync(path.join(__dirname, '..', '..', 'config', file), path.join(dir, file));
+  // the demo suppliers (ACME, X_SIL, ...) and customers the pinned tests price with — TEST DATA ONLY, never part of the app
+  for (const file of ['supplier-config.json', 'party-config.json']) fs.copyFileSync(path.join(__dirname, 'fixtures', file), path.join(dir, file));
   testDir = dir;
   return dir;
 }

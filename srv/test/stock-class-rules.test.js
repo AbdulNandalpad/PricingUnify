@@ -2,10 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { store } = require('../lib/store');
-const { seed } = require('../lib/seed');
 const { stockClassRulesForOod, stockClassFromPicked, defaultWarehouseForOod } = require('../lib/origin-of-data');
 
-seed();
 require('../lib/config-files').loadConfigFiles(require('./hermetic-env').testConfigDir());
 const TODAY = '2026-11-24';
 

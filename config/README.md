@@ -6,12 +6,11 @@ No database: the rules live in the repo and reach PROD through a deploy.
 2. Admin → **Export configuration** downloads the config as JSON.
 3. Save each kind as `config/<kind>.json` (`region-config`, `supplier-config`, `region-route`, `party-config`,
    `connection-config`) — an array of documents, exactly as exported. Commit and deploy.
-4. On boot the service applies these files (the code seeds nothing but QUA demo suppliers/customers). A version that already exists is skipped; a new
+4. On boot the service applies these files (the code seeds NOTHING — no demo suppliers or customers either). A version that already exists is skipped; a new
    version takes over from its `validFrom`. An invalid document stops the boot with the file named.
 
-`TSS_ENVIRONMENT=PROD` is read-only by default (`TSS_CONFIG_EDIT=true` overrides). Demo suppliers/customers are
-seeded in QUA only (`TSS_SEED_DEMO=true` overrides), so PROD gets its real supplier terms from
-`config/supplier-config.json`. `connection-config` documents are stamped with the environment they were saved under
+`TSS_ENVIRONMENT=PROD` is read-only by default (`TSS_CONFIG_EDIT=true` overrides). The code seeds no suppliers or
+customers: the supplier terms come from `config/supplier-config.json` (and `party-config.json` if ever needed). `connection-config` documents are stamped with the environment they were saved under
 and apply only there. Set `TSS_CONFIG_DIR` to read another folder.
 
 ## What is in this folder today

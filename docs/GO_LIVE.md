@@ -17,7 +17,7 @@ Owner decision 2026-12-01: first make the app work well (performance), then logi
 
 ## 3. PROD environment
 - [ ] Real PROD URLs and credentials: `API6_BASE_URL_PROD`, `API6_USERNAME_PROD/_PASSWORD_PROD`, `C4C_URL_PROD`, `C4C_USERNAME_PROD/_PASSWORD_PROD`; `TSS_ENVIRONMENT=PROD`, `API6_MODE_PROD=live`.
-- [ ] **Real supplier terms** (freight/duty by supplier × warehouse) in `config/supplier-config.json`; the seeded X_SIL terms are demo values. Demo data off (`TSS_SEED_DEMO`).
+- [ ] **Real supplier terms** (freight/duty by supplier × warehouse) in `config/supplier-config.json`; the current 158 rows are placeholders. No demo data is seeded any more.
 - [ ] Region rules signed off by finance (golden tests with real, verified lines in `tests/golden/`).
 - [ ] Config promotion QUA → PROD = commit + deploy (no database); decide who changes config and how it is reviewed.
 - [ ] C4C PROD: mashup + Pricing tab on the PROD tenant (also an Opportunity mashup); clean up QUA leftovers (old mashup CM00086, "TSS Pricing" link section); note the layout change affects every user of that master layout.

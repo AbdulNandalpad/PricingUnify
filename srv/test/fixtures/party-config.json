@@ -1,0 +1,34 @@
+[
+ {
+  "customerId": "CUST-DE-001",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "territory": "DACH",
+  "customerCountry": "DE",
+  "customerCurrency": "EUR",
+  "customerOod": "SAP",
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ },
+ {
+  "customerId": "CUST-US-002",
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "territory": "US-INDUSTRIAL",
+  "customerCountry": "US",
+  "customerCurrency": "USD",
+  "customerOod": "SMA",
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  }
+ }
+]

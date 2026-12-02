@@ -9,10 +9,8 @@ process.chdir(path.join(__dirname, '..'));
 // Must run before anything requires '@tss-pricing/*' (see lib/internal-packages.js — Cloud Foundry relocates node_modules).
 require('./lib/internal-packages').install();
 
-const { seed } = require('./lib/seed');
 const { loadConfigFiles } = require('./lib/config-files');
 
-seed();
 // Config as code: config/<kind>.json (exported from QUA, committed, deployed) is applied on top of the seed.
 const loaded = loadConfigFiles();
 if (!loaded.files.includes('region-config.json')) console.error('[config] WARNING: no region-config.json found in the config folder — NO region can be priced. The region rules live in config/region-config.json (see config/README.md).');

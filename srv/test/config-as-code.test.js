@@ -60,7 +60,7 @@ test('PROD: no demo suppliers are seeded; the supplier from config/supplier-conf
   assert.equal((await one.json()).warehouses['1020'].freight, '0.02');
 });
 
-test('QUA: editing is allowed and demo data is seeded; exportConfig returns every version so it can be committed under config/', async () => {
+test('QUA: editing is allowed; exportConfig returns every version so it can be committed under config/', async () => {
   const call = api(qua.base);
   assert.equal((await call('pricing', 'me')).body.configEditable, true);
   const exp = (await call('config', 'exportConfig')).body;
@@ -71,7 +71,6 @@ test('QUA: editing is allowed and demo data is seeded; exportConfig returns ever
   // an exported document is accepted as-is by the loader (round trip)
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-roundtrip-'));
   for (const [kind, docs] of Object.entries(exp.documents)) fs.writeFileSync(path.join(out, `${kind}.json`), JSON.stringify(docs));
-  require('../lib/seed').seed(); // this process's own store, seeded exactly like the QUA server
   const { loadConfigFiles } = require('../lib/config-files');
   loadConfigFiles(require('./hermetic-env').testConfigDir()); // + the region rules, which live in config/ files
   const r = loadConfigFiles(out);

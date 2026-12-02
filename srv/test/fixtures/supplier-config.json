@@ -1,0 +1,182 @@
+[
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "ACME",
+  "supplierCountry": "DE",
+  "molv": "300.00",
+  "warehouses": {
+   "EU01": {
+    "freight": "0.18",
+    "duty": "0.095"
+   },
+   "US01": {
+    "freight": "0.25",
+    "duty": "0.15"
+   },
+   "CN01": {
+    "freight": "0.3",
+    "duty": "0.2"
+   },
+   "IN01": {
+    "freight": "0.22",
+    "duty": "0.12"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "X_SIL",
+  "supplierCountry": "IT",
+  "warehouses": {
+   "1020": {
+    "freight": "0.006",
+    "duty": "0.004"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "GLOBEX",
+  "supplierCountry": "NL",
+  "molv": "50.00",
+  "warehouses": {
+   "EU01": {
+    "freight": "0.08",
+    "duty": "0.04"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "INITECH",
+  "supplierCountry": "CN",
+  "molv": "50.00",
+  "warehouses": {
+   "EU01": {
+    "freight": "0.12",
+    "duty": "0.06"
+   },
+   "CN01": {
+    "freight": "0.05",
+    "duty": "0.02"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "US-ACME",
+  "supplierCountry": "US"
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "TOKYO",
+  "supplierCountry": "JP",
+  "molv": "500.00",
+  "warehouses": {
+   "EU01": {
+    "freight": "0.2",
+    "duty": "0.11"
+   },
+   "US01": {
+    "freight": "0.16",
+    "duty": "0.08"
+   },
+   "CN01": {
+    "freight": "0.1",
+    "duty": "0.05"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "BHARAT",
+  "supplierCountry": "IN",
+  "molv": "20.00",
+  "warehouses": {
+   "IN01": {
+    "freight": "0.05",
+    "duty": "0.02"
+   },
+   "EU01": {
+    "freight": "0.28",
+    "duty": "0.14"
+   }
+  }
+ },
+ {
+  "version": "2026.08.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-08-01",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "seed@tss.example",
+   "authoredAt": "2026-08-01T00:00:00Z"
+  },
+  "supplier": "AZTECA",
+  "supplierCountry": "MX",
+  "molv": "40.00",
+  "warehouses": {
+   "US01": {
+    "freight": "0.06",
+    "duty": "0.03"
+   }
+  }
+ }
+]
