@@ -40,7 +40,13 @@ function costText({ trace, result, quantity, priceUnit, additionalCost }) {
   const cur = (result && result.currency) || (cc && cc.currency) || '';
   const qty = num(quantity);
   const parts = [];
-  if (cc) parts.push(`${fmt(cc.value)} ${cur} (Unit Cost)`);
+  const baseFx = ((trace.steps || []).find((s) => s.type === 'BASE') || {}).note;
+  const fxNote = baseFx && baseFx.fx;
+  if (cc) {
+    parts.push(fxNote
+      ? `${fmt(cc.value)} ${fxNote.from} (Unit Cost) × ${fxNote.rate} (${fxNote.from}/${fxNote.to}${fxNote.asOf ? ` ${fxNote.asOf}` : ''}) = ${fmt(Number(fxNote.original) * Number(fxNote.rate))} ${fxNote.to}`
+      : `${fmt(cc.value)} ${cur} (Unit Cost)`);
+  }
   for (const s of trace.steps || []) {
     if (s.type === 'BASE') continue;
     if (s.note && s.note.skipped) continue;
@@ -52,7 +58,7 @@ function costText({ trace, result, quantity, priceUnit, additionalCost }) {
       // per piece x quantity = the per-order amount that was spread
       const order = qty !== null ? Number(s.delta) * qty : null;
       parts.push(order !== null && Number.isFinite(order)
-        ? `+ ${fmt(order)} ${cur} per order${n.times !== undefined ? ` (× ${n.times} ${n.timesItemField})` : ''} ÷ ${fmt(qty)} pcs (${s.id})`
+        ? `+ ${fmt(order)} ${cur} per order${n.fx ? ` (${n.original} ${n.fx.from} × ${n.fx.rate})` : ''}${n.times !== undefined ? ` (× ${n.times} ${n.timesItemField})` : ''} ÷ ${fmt(qty)} pcs (${s.id})`
         : `+ ${s.id} spread per piece`);
     } else {
       parts.push(`+ ${fmt(s.delta)} ${cur} (${s.id})`);

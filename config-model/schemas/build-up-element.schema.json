@@ -16,6 +16,7 @@
     },
     "rate": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }], "description": "Literal multiplier for FACTOR, e.g. 0.047 for 4.7%." },
     "rateRef": { "type": "string", "description": "Path into facts.elements to pull the rate from instead of a literal." },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "ADDER/PER_LINE only: the currency of a literal `amount` (e.g. the 21 EUR pick). Converted to the line's price currency when the region converts at the base cost (region-config.fx.convertAt = BASE)." },
     "timesItemField": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "PER_LINE only: multiply the per-order amount by this ITEM field (e.g. 'picks': 21 EUR x number of picks). A blank field takes timesDefault; without a default the line is typed MISSING." },
     "timesDefault": { "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }], "description": "PER_LINE only: the multiplier when the item field is blank." },
     "amount": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }], "description": "Literal absolute amount for ADDER/PER_LINE." },

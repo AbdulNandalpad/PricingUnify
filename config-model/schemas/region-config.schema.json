@@ -113,6 +113,8 @@
       "description": "Explicit currency-conversion step: rate type, date, and position in the build-up sequence — never implicit in an adapter (requirements §5.3).",
       "properties": {
         "targetCurrency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "The region's price currency. A line whose cost is in another currency is converted at the exchange rate supplied with the request (facts.fx[\"FROM/TO\"]) right after the build-up and before the order rules; no rate = MISSING(FX_RATE_MISSING)." },
+        "targetItemField": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "Instead of a fixed targetCurrency: an ITEM field that carries the currency the line is priced in (e.g. 'priceCurrency'). A line without it is not converted." },
+        "convertAt": { "enum": ["BASE", "END"], "description": "BASE = convert the base cost first and run the whole build-up in the price currency (Europe); END (default) = convert the finished running total (China)." },
         "rateType": { "type": "string" },
         "position": { "enum": ["BEFORE_FACTORS", "AFTER_FACTORS", "FINAL"] }
       },

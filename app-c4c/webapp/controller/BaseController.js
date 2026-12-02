@@ -128,6 +128,9 @@ sap.ui.define([
         var note = "";
         if (s.note && s.note.skipped) {
           note = "not applied — when: " + JSON.stringify(s.note.when);
+        } else if (s.type === "BASE" && s.note && s.note.fx) {
+          note = "cost " + s.note.fx.original + " " + s.note.fx.from + " × " + s.note.fx.rate + " (" + s.note.fx.from + "/" + s.note.fx.to
+            + (s.note.fx.asOf ? ", " + s.note.fx.asOf : "") + ") = the base cost in " + s.note.fx.to + " (cost currency → price currency)";
         } else if (s.type === "FACTOR" && s.note && s.note.rate !== undefined && s.note.rate !== null) {
           note = (Number(s.note.rate) * 100).toFixed(2).replace(/\.?0+$/, "") + " % of " + show(s.note.basisAmount);
         } else if (s.type === "ADDER") {

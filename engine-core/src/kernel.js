@@ -22,6 +22,15 @@ function roundTotal(total, rounding) {
   return total.toDecimalPlaces(rounding.decimalPlaces, mode);
 }
 
+/** Exchange rate FROM/TO out of facts.fx (an entry {rate, asOf, source} | {error} | a bare number). rate null = none usable. */
+function fxRateOf(facts, pair) {
+  const entry = facts && facts.fx && facts.fx[pair];
+  const raw = entry && typeof entry === 'object' ? entry.rate : entry;
+  let rate = null;
+  try { if (raw !== undefined && raw !== null && raw !== '') { rate = new Decimal(String(raw)); if (!(rate.isFinite() && rate.gt(0))) rate = null; } } catch (e) { rate = null; }
+  return { rate, entry };
+}
+
 function priceItem(item, request, facts, config) {
   // A quantity that is missing, non-numeric, zero or negative cannot be priced: typed MISSING for
   // this line (the rest of the batch is unaffected), never an exception and never a negative price.
@@ -169,7 +178,30 @@ function priceItem(item, request, facts, config) {
     return { partNumber: item.partNumber, status: 'MISSING', missing: { reason: e.reason, detail: e.detail },
       trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps: [], stockClass: item.stockClass }) };
   }
-  const ctx = { baseCost, quantity: item.quantity, facts: itemFacts, stepValues: {}, item };
+  // Currency conversion (region-config.fx). The TARGET is the region's fixed currency (`targetCurrency`, China) or a field of the
+  // line (`targetItemField`, e.g. "priceCurrency": the currency the line is priced in — owner 2026-12-02: Europe converts from the
+  // COST currency to the PRICE currency, not to the document currency). `convertAt: "BASE"` converts the base cost FIRST so the
+  // whole build-up runs in the price currency (percentages unchanged; a charge with its own `currency`, like the 21 EUR pick,
+  // is converted too); the default converts the finished running total after the build-up (China). No rate = typed MISSING.
+  const fxCfg = config.fx || {};
+  const fxItemTarget = fxCfg.targetItemField && item[fxCfg.targetItemField] ? String(item[fxCfg.targetItemField]).trim().toUpperCase() : '';
+  const fxTarget = fxCfg.targetCurrency || fxItemTarget || '';
+  const fxAtBase = fxCfg.convertAt === 'BASE';
+  let baseFx = null;
+  if (fxAtBase && fxTarget && chosen.currency && chosen.currency !== fxTarget) {
+    const pair = `${chosen.currency}/${fxTarget}`;
+    const { rate, entry } = fxRateOf(facts, pair);
+    if (!rate) {
+      const missing = { element: 'FX_CONVERSION', reason: 'FX_RATE_MISSING', pair, ...(entry && entry.error ? { detail: entry.error } : {}) };
+      return { partNumber: item.partNumber, status: 'MISSING', missing: { ...missing, elementId: 'FX_CONVERSION' },
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps: [trace.step('FX_CONVERSION', 'FX', { missing })], stockClass: item.stockClass }) };
+    }
+    baseFx = { from: chosen.currency, to: fxTarget, rate: rate.toString(), asOf: (entry && entry.asOf) || null, source: (entry && entry.source) || null, original: baseCost.toString() };
+    baseCost = baseCost.times(rate);
+  }
+  const ctx = { baseCost, quantity: item.quantity, facts: itemFacts, stepValues: {}, item,
+    // charges that name their own currency (BASE mode only): convert to the target at the same facts.fx
+    chargeTarget: fxAtBase && fxTarget ? fxTarget : '', fxRateOf: (pair) => fxRateOf(facts, pair) };
 
   let running = new Decimal(0);
   const steps = [];
@@ -202,7 +234,7 @@ function priceItem(item, request, facts, config) {
 
     let result;
     switch (el.type) {
-      case 'BASE': result = applyBase(el, ctx); break;
+      case 'BASE': result = applyBase(el, ctx); if (baseFx && result.note !== null) result.note = { ...(result.note || {}), fx: baseFx }; break;
       case 'FACTOR': result = applyFactor(stepEl, ctx); if (hitRule && result.note) result.note.rule = { id: hitRule.id || null, when: hitRule.when || null }; break;
       case 'ADDER': result = applyAdder(el, ctx); break;
       case 'PER_LINE': result = applyPerLine(el, ctx); break;
@@ -228,13 +260,10 @@ function priceItem(item, request, facts, config) {
   // the region's currency the running total is multiplied by the exchange rate (facts.fx["FROM/TO"], rate + date + source from
   // the caller) BEFORE the order rules, so a MOLV is compared in the region's currency. No rate = typed MISSING, never a guess.
   let outCurrency = chosen.currency;
-  const fxTarget = config.fx && config.fx.targetCurrency;
-  if (fxTarget && chosen.currency && chosen.currency !== fxTarget) {
+  if (baseFx) outCurrency = fxTarget; // the base cost was converted up front: the whole build-up is already in the price currency
+  if (!fxAtBase && fxTarget && chosen.currency && chosen.currency !== fxTarget) {
     const pair = `${chosen.currency}/${fxTarget}`;
-    const entry = facts.fx && facts.fx[pair];
-    const rawRate = entry && typeof entry === 'object' ? entry.rate : entry;
-    let rate = null;
-    try { if (rawRate !== undefined && rawRate !== null && rawRate !== '') { rate = new Decimal(String(rawRate)); if (!(rate.isFinite() && rate.gt(0))) rate = null; } } catch (e) { rate = null; }
+    const { rate, entry } = fxRateOf(facts, pair);
     if (!rate) {
       const missing = { element: 'FX_CONVERSION', reason: 'FX_RATE_MISSING', pair, ...(entry && entry.error ? { detail: entry.error } : {}) };
       steps.push(trace.step('FX_CONVERSION', 'FX', { missing }));

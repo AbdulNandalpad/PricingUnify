@@ -71,12 +71,24 @@ function applyFactor(el, ctx) {
   return { delta, note: { basis: el.basis, basisAmount: basisAmount.toString(), rate: rate.toString(), rateSource: source || 'CONFIG' } };
 }
 
+/** A charge that names its own `currency` (the 21 EUR pick) is converted to the line's price currency when the region converts at the
+ *  base (ctx.chargeTarget). Returns { value } or { missing }. */
+function convertCharge(el, value, ctx) {
+  if (!el.currency || !ctx.chargeTarget || el.currency === ctx.chargeTarget) return { value };
+  const pair = `${el.currency}/${ctx.chargeTarget}`;
+  const { rate, entry } = ctx.fxRateOf(pair);
+  if (!rate) return { missing: { element: el.id, reason: 'FX_RATE_MISSING', pair, ...(entry && entry.error ? { detail: entry.error } : {}) } };
+  return { value: value.times(rate), fx: { from: el.currency, to: ctx.chargeTarget, rate: rate.toString(), asOf: (entry && entry.asOf) || null, source: (entry && entry.source) || null } };
+}
+
 function applyAdder(el, ctx) {
   const { value, source } = resolveParam(el, 'amount', 'amountRef', ctx.facts);
   if (value === null) {
     return { delta: null, missing: { element: el.id, reason: 'AMOUNT_MISSING', from: source } };
   }
-  return { delta: value, note: { source } };
+  const c = convertCharge(el, value, ctx);
+  if (c.missing) return { delta: null, missing: c.missing };
+  return { delta: c.value, note: { source, ...(c.fx ? { fx: c.fx, original: value.toString() } : {}) } };
 }
 
 function applyPerLine(el, ctx) {
@@ -91,7 +103,9 @@ function applyPerLine(el, ctx) {
   // `timesItemField` (config): the per-order amount is charged once per unit of an item field — e.g. the pick charge x the NUMBER OF
   // PICKS of the line (21 EUR x 2 picks = 42 EUR for the order). A blank field takes `timesDefault` when config declares one, else
   // the line cannot be priced (typed MISSING) — never a silent 0 or 1. 0 is a real answer: no pick, no charge.
-  let amount = value;
+  const conv = convertCharge(el, value, ctx);
+  if (conv.missing) return { delta: null, missing: conv.missing };
+  let amount = conv.value;
   let times;
   if (el.timesItemField) {
     const raw = ctx.item ? ctx.item[el.timesItemField] : undefined;
@@ -102,10 +116,10 @@ function applyPerLine(el, ctx) {
       times = toDecimal(raw, 'FACT_INVALID', `item.${el.timesItemField} (needed by ${el.id})`);
     }
     if (times.isNegative()) throw new InvalidValueError('FACT_INVALID', `item.${el.timesItemField} = ${JSON.stringify(raw)} (needed by ${el.id}) must not be negative`);
-    amount = value.times(times);
+    amount = amount.times(times);
   }
   const delta = amount.div(quantity);
-  return { delta, note: { source, perQuantity: ctx.quantity, ...(times !== undefined ? { times: times.toString(), timesItemField: el.timesItemField } : {}) } };
+  return { delta, note: { source, perQuantity: ctx.quantity, ...(conv.fx ? { fx: conv.fx, original: value.toString() } : {}), ...(times !== undefined ? { times: times.toString(), timesItemField: el.timesItemField } : {}) } };
 }
 
 /** CONSTRAINT does not add to the build-up; it adjusts the running total in place (floor/step). */

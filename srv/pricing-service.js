@@ -599,7 +599,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(passFacts, passItems, config, { region, salesOrg });
     await applyPriceListFallback(passFacts, passItems, config, { region, salesOrg, priceDate }); // last source of the order: the supplier price list
 
-    await applyFxRates(passFacts, config, { api6Mode: api6.mode }); // online exchange rates for regions that price in their own currency (China)
+    await applyFxRates(passFacts, config, { api6Mode: api6.mode, items: passItems }); // online exchange rates: a fixed region currency (China) or each line's price currency (Europe)
 
     const out = passItems.length ? price({ request: { ...request, items: passItems }, facts: passFacts, config }) : { items: [] };
     out.items.forEach((line, i) => {
@@ -1017,9 +1017,13 @@ module.exports = (srv) => {
         if (wh.warehouse) { res.warehouse = wh.warehouse; res.warehouseBy = wh.warehouseBy; }
       }
       if (sc.note) res.stockClassNote = sc.note;
+      // SPU (ship pack unit) of the part at the line's Origin of Data: shown as a warning when the quantity is below it (no price effect).
+      const zeros = (v) => String(v || '').trim().replace(/^0+(?=\d)/, '');
+      const spuRow = (rows.spus || []).find((x) => x.partNumber === line.partNumber && zeros(x.ood) === zeros(line.ood));
+      if (spuRow && (spuRow.spu || spuRow.spuLarge)) res.spu = { qty: spuRow.spu || 0, large: spuRow.spuLarge || 0, uom: spuRow.uom || '' };
       return res;
     });
-    return { status: 'OK', results, ...(rows.timing ? { timing: rows.timing } : {}) };
+    return { status: 'OK', results, ...(rows.spuNote ? { spuNote: rows.spuNote } : {}), ...(rows.timing ? { timing: rows.timing } : {}) };
   });
 
   srv.on('fetchC4cObject', async (req) => {

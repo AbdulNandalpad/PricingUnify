@@ -170,7 +170,7 @@
                 <t:template>
                   <HBox>
                     <Button icon="sap-icon://hint" tooltip="{= (${vm>itemType} !== 'ZKIT' &amp;&amp; (!${vm>supplier} || !${vm>ood} || !${vm>warehouse} || !${vm>stockClassSel})) ? ${i18n>detailsMissingTip} : ${i18n>detailsTip} }"
-                      type="{= (${vm>itemType} !== 'ZKIT' &amp;&amp; (!${vm>supplier} || !${vm>ood} || !${vm>warehouse} || !${vm>stockClassSel})) ? 'Attention' : 'Transparent' }"
+                      type="{= ((${vm>itemType} !== 'ZKIT' &amp;&amp; (!${vm>supplier} || !${vm>ood} || !${vm>warehouse} || !${vm>stockClassSel})) || ${vm>spuWarn}) ? 'Attention' : 'Transparent' }"
                       press=".onOpenLineDetails"/>
                     <Button icon="sap-icon://download" type="Emphasized" tooltip="{i18n>getKitTip}" press=".onRefetchKit"
                       visible="{= ${vm>itemType} === 'ZKIT' }" enabled="{= !${vm>/busy} }"/>
@@ -220,7 +220,7 @@
               </t:Column>
               <t:Column hAlign="End" width="4.2rem">
                 <Label text="{i18n>colQty}"/>
-                <t:template><Input value="{vm>quantity}" type="Number" textAlign="End" change=".onQtyChange" editable="{= !${vm>parentItemNo} }" tooltip="{= ${vm>parentItemNo} ? ${i18n>kitQtyFollowsTip} : (${vm>qtyNote} || '') }"><customData><core:CustomData key="typed" value="{= ${vm>qtyNote} ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
+                <t:template><Input value="{vm>quantity}" type="Number" textAlign="End" change=".onQtyChange" editable="{= !${vm>parentItemNo} }" valueState="{= ${vm>spuWarn} ? 'Warning' : 'None' }" valueStateText="{vm>spuWarn}" tooltip="{= ${vm>parentItemNo} ? ${i18n>kitQtyFollowsTip} : (${vm>spuWarn} || ${vm>qtyNote} || '') }"><customData><core:CustomData key="typed" value="{= ${vm>qtyNote} ? 'true' : 'false' }" writeToDom="true"/></customData></Input></t:template>
               </t:Column>
               <t:Column visible="{= !${vm>/narrow} }" width="3.4rem">
                 <Label text="{i18n>colUom}"/>
@@ -244,7 +244,7 @@
               </t:Column>
               <t:Column width="4.4rem" hAlign="End" visible="{= ${vm>/xwide} }">
                 <Label text="{i18n>colPicks}"/>
-                <t:template><Input value="{vm>picks}" type="Number" textAlign="End"/></t:template>
+                <t:template><Input value="{vm>picks}" type="Number" textAlign="End" change=".onRowEdited" tooltip="{i18n>colPicksTip}"/></t:template>
               </t:Column>
               <t:Column width="11rem" visible="{= ${vm>/xwide} }">
                 <Label text="{i18n>colAddlCost}"/>

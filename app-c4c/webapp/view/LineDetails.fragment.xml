@@ -36,14 +36,19 @@
             <Input value="{vm>uom}"/>
             <Label text="{i18n>colPriceUnit}" tooltip="{i18n>colPriceUnitTip}"/>
             <Input value="{vm>priceUnit}" type="Number" textAlign="End" change=".onRowEdited" tooltip="{i18n>colPriceUnitTip}"/>
+            <Label text="{i18n>colPriceCurrency}" tooltip="{i18n>colPriceCurrencyTip}"/>
+            <Input value="{vm>priceCurrency}" maxLength="3" change=".onRowEdited" placeholder="{vm>/header/currency}" tooltip="{i18n>colPriceCurrencyTip}"/>
             <Label text="{i18n>colAltLine}"/>
             <Input value="{vm>alternativeToLine}" type="Number" change=".onAltEdited" editable="{= !${vm>parentItemNo} }" valueState="{= ${vm>altInvalid} ? 'Error' : 'None' }" valueStateText="{i18n>altInvalidText}"/>
             <Label text="{i18n>colPriceBreak}"/>
             <CheckBox selected="{vm>priceBreak}" select=".onRowEdited" enabled="{= !${vm>parentItemNo} }"/>
             <Label text="{i18n>colCategory}"/>
             <Input value="{vm>productCategory}" change=".onRowEdited"/>
+            <Label text="{i18n>colSpu}" tooltip="{i18n>colSpuTip}" visible="{= !!${vm>spu} || !!${vm>spuLarge} }"/>
+            <ObjectStatus text="{= ${vm>spu} ? ${vm>spu} + ' ' + ${vm>spuUom} + (${vm>spuLarge} ? ' (large ' + ${vm>spuLarge} + ')' : '') : 'large ' + ${vm>spuLarge} + ' ' + ${vm>spuUom} }"
+              state="{= ${vm>spuWarn} ? 'Warning' : 'None' }" visible="{= !!${vm>spu} || !!${vm>spuLarge} }" tooltip="{vm>spuWarn}"/>
             <Label text="{i18n>colPicks}"/>
-            <Input value="{vm>picks}" type="Number" textAlign="End"/>
+            <Input value="{vm>picks}" type="Number" textAlign="End" change=".onRowEdited" tooltip="{i18n>colPicksTip}"/>
             <Label text="{i18n>colAddlCost}" tooltip="{i18n>colAddlCostTip}"/>
             <Select selectedKey="{vm>additionalCost}" change=".onRowEdited" tooltip="{i18n>colAddlCostTip}">
               <core:Item key="0" text="{i18n>addlCost0}"/>

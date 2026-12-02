@@ -360,6 +360,13 @@ const DEFAULT_FIELD_MAP = {
     originSupplierDefault: 'DefaultSupplier',
     originWarehouseId: 'WarehouseID',
     originStockClass: 'StockClass',
+    // SPU = Ship Pack Unit, held on the Origin-of-Data NODE itself (OriginOfData.OriginOfData: Spu_Qty = small, Large_Spu_Qty = large;
+    // the C4C script copies them to ZSPU_Small / ZSPU). The node's collection name and the two field names are TO CONFIRM against the
+    // service's $metadata — a wrong name only costs the SPU warning (a note says why), never the supplier / stock / warehouse lookup.
+    originNodeCollection: 'OriginOfDataOriginOfDataCollection',
+    originSpu: 'Spu_Qty',
+    originSpuLarge: 'Large_Spu_Qty',
+    originBaseUom: 'BaseMeasureUnitCode',
     originStrategyCode: 'Strategy_code',
     originStrategyDesc: 'Strategy_desc',
     originLeadTime: 'LeadTime',
@@ -1353,19 +1360,20 @@ function createC4cClient({
    */
   async function fetchOriginOfDataRows({ partNumbers, fresh = false }) {
     const allParts = [...new Set((partNumbers || []).map((p) => String(p || '').trim()).filter(Boolean))].slice(0, LOOKUP_MAX_PARTS);
-    if (allParts.length === 0) return { status: 'OK', suppliers: [], warehouses: [] };
+    if (allParts.length === 0) return { status: 'OK', suppliers: [], warehouses: [], spus: [] };
     const gated = await gate(allParts[0]);
     if (gated.error) return gated.error;
     const destination = gated.destination;
     const ckey = (p) => `origin|${destination.url}|${p}`;
     const cachedSuppliers = [];
     const cachedWarehouses = [];
+    const cachedSpus = [];
     const parts = [];
     for (const p of allParts) {
       const hit = cache && !fresh ? cache.get(ckey(p)) : undefined;
-      if (hit) { cachedSuppliers.push(...hit.suppliers); cachedWarehouses.push(...hit.warehouses); } else { parts.push(p); }
+      if (hit && hit.spus) { cachedSuppliers.push(...hit.suppliers); cachedWarehouses.push(...hit.warehouses); cachedSpus.push(...hit.spus); } else { parts.push(p); } // an entry without SPU (its read failed) is asked again
     }
-    if (parts.length === 0) return { status: 'OK', suppliers: cachedSuppliers, warehouses: cachedWarehouses };
+    if (parts.length === 0) return { status: 'OK', suppliers: cachedSuppliers, warehouses: cachedWarehouses, spus: cachedSpus };
 
     const r = fields.read;
     const root = destination.url.replace(/\/$/, '') + r.originServicePath;
@@ -1387,10 +1395,24 @@ function createC4cClient({
     };
     const str = (v) => (v !== undefined && v !== null ? String(v).trim() : '');
     try {
+      let spuNote = '';
+      const spuOf = async (chunkParts) => {
+        if (!r.originNodeCollection) return [];
+        try { return await getAll(r.originNodeCollection, chunkParts); }
+        catch (e) { spuNote = `SPU could not be read (${e.message}) — check the Origin-of-Data node collection and its Spu_Qty field names on the Connections field map.`; return []; }
+      };
       const perChunk = await mapLimit(chunked(parts, LOOKUP_CHUNK), LOOKUP_PARALLEL,
-        (chunkParts) => Promise.all([getAll(r.originSupplierCollection, chunkParts), getAll(r.originWarehouseCollection, chunkParts)]));
+        (chunkParts) => Promise.all([getAll(r.originSupplierCollection, chunkParts), getAll(r.originWarehouseCollection, chunkParts), spuOf(chunkParts)]));
       const supplierRows = perChunk.flatMap((c) => c[0]);
       const warehouseRows = perChunk.flatMap((c) => c[1]);
+      const toQty = (v) => { const n = Number(String(v === undefined || v === null ? '' : v).replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
+      const spus = perChunk.flatMap((c) => c[2]).map((x) => ({
+        partNumber: str(x[r.originMaterial]),
+        ood: str(x[r.originOod]),
+        spu: toQty(x[r.originSpu]),
+        spuLarge: toQty(x[r.originSpuLarge]),
+        uom: str(x[r.originBaseUom]),
+      }));
       const suppliers = supplierRows.map((x) => ({
         partNumber: str(x[r.originMaterial]),
         ood: str(x[r.originOod]),
@@ -1413,10 +1435,10 @@ function createC4cClient({
       }));
       if (cache) {
         for (const p of parts) {
-          cache.set(ckey(p), { suppliers: suppliers.filter((x) => x.partNumber === p), warehouses: warehouses.filter((x) => x.partNumber === p) });
+          cache.set(ckey(p), { suppliers: suppliers.filter((x) => x.partNumber === p), warehouses: warehouses.filter((x) => x.partNumber === p), spus: spuNote ? undefined : spus.filter((x) => x.partNumber === p) });
         }
       }
-      return { status: 'OK', suppliers: [...cachedSuppliers, ...suppliers], warehouses: [...cachedWarehouses, ...warehouses] };
+      return { status: 'OK', suppliers: [...cachedSuppliers, ...suppliers], warehouses: [...cachedWarehouses, ...warehouses], spus: [...cachedSpus, ...spus], ...(spuNote ? { spuNote } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C Origin of Data lookup failed: ${err.message}` };
     }

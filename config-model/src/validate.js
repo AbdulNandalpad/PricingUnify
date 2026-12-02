@@ -109,6 +109,9 @@ function checkBusinessRules(config) {
     if (el.type !== 'PER_LINE') errors.push(`build-up element "${el.id}": timesItemField / timesDefault are only for PER_LINE steps.`);
     else if (el.timesDefault !== undefined && el.timesItemField === undefined) errors.push(`build-up element "${el.id}": timesDefault needs timesItemField.`);
   }
+  for (const el of config.buildUp || []) {
+    if (el.currency !== undefined && el.type !== 'ADDER' && el.type !== 'PER_LINE') errors.push(`build-up element "${el.id}": currency is only for ADDER / PER_LINE amounts.`);
+  }
   // A predefined margin is a share of the SELLING price: 0 <= m < 100 (the kernel refuses anything else).
   for (const rule of config.marginRules || []) {
     const m = Number(rule.marginPct);

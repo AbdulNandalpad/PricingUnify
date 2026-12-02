@@ -595,6 +595,10 @@
             "type": "string",
             "description": "Amounts are per this many pieces (default 1; C4C uses 100)."
           },
+          "priceCurrency": {
+            "type": "string",
+            "description": "The currency the line is priced in (ISO code). Regions that convert (Europe) convert the COST currency to it before calculating; blank = no conversion, the cost currency stays. The document currency plays no part."
+          },
           "picks": {
             "type": "number",
             "description": "Number of picks. The pick charge is per pick (e.g. 21 EUR x 2 picks). Omitted = the region's declared default (1); 0 = no pick charge. Regions without a pick (China) ignore it."

@@ -62,7 +62,7 @@ test('an authenticated pricing request prices against the seeded EUROPE config',
   // split; that number included freight+duty, which Europe's real MTS formula never applies.)
   assert.equal(line.result.unitPrice, '113.19');
   assert.equal(line.trace.stockClass, 'MTS'); // P-10023's recorded raw code "MTS" resolves via EUROPE's stockClassMap
-  assert.equal(body.config.version, '2026.12.1');
+  assert.equal(body.config.version, '2026.12.2');
   assert.equal(body.requestedBy, 'alice');
 });
 
@@ -520,7 +520,7 @@ test('getEffectiveConfig is readable by a PricingAdmin (and by no one else -- se
   assert.equal(res.status, 200);
   const config = await res.json();
   assert.equal(config.region, 'EUROPE');
-  assert.equal(config.version, '2026.12.1');
+  assert.equal(config.version, '2026.12.2');
 });
 
 test('a PricingViewer cannot request an AI config suggestion (403)', async () => {
@@ -1070,7 +1070,7 @@ test('getCustomerPriceList accepts the raw ABSL payload and answers the calculat
   assert.equal(l10.messageCode, 'M1'); // the ABSL's own "cost from CCD" convention
   assert.match(l10.explainCostDesc, /SCM_MARKUP \+4\.80/);
   assert.match(l10.explainCostDesc, /ANTICIPATED_COST_INCREASE \+8\.02/); // 6 % of 133.62 (cost + markup + freight + duty)
-  assert.match(l10.explainCostDesc, /config 2026\.12\.1/);
+  assert.match(l10.explainCostDesc, /config 2026\.12\.2/);
 
   assert.equal(l20.costPlusUnitAmt, '113.19');
   assert.equal(l20.c4cPriceMultipliedAmt, '155.00'); // never destroys an existing C4C price

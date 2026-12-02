@@ -376,6 +376,9 @@ test('fetchOriginOfDataRows reads the OriginOfData service (supplier + warehouse
         GlobalSupplierCode: 'X_TUI', ExternalID: '113955', SupplierName: 'Tuico Products SJC', DefaultSupplier: false,
       }] } });
     }
+    if (url.includes('OriginOfDataOriginOfDataCollection')) {
+      return jsonRes({ d: { results: [{ MaterialID: 'ORAR00125-N7H07', OriginOfDataID: 'SMA', Spu_Qty: '25.000', Large_Spu_Qty: '100', BaseMeasureUnitCode: 'EA' }] } });
+    }
     return jsonRes({ d: { results: [{
       MaterialID: 'ORAR00125-N7H07', OriginOfDataID: 'SMA', WarehouseID: 'LG01', StockClass: 'OMT', Strategy_code: 'Z8', Strategy_desc: 'MTS-Z & QuickSeal', LeadTime: '14', Country_WH: 'US', PreferredWarehouse: true,
     }] } });
@@ -385,11 +388,13 @@ test('fetchOriginOfDataRows reads the OriginOfData service (supplier + warehouse
   assert.equal(res.status, 'OK');
   assert.deepEqual(res.suppliers, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', parentOod: 'SMA', supplierId: 'X_TUI', externalId: '113955', name: 'Tuico Products SJC', isDefault: false }]);
   assert.deepEqual(res.warehouses, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', warehouseId: 'LG01', stockClassRaw: 'OMT', strategyCode: 'Z8', strategyDesc: 'MTS-Z & QuickSeal', leadTime: '14', country: 'US', preferred: true }]);
-  assert.equal(calls.length, 2);
+  // SPU (ship pack unit) comes from the Origin-of-Data node: small = Spu_Qty, large = Large_Spu_Qty
+  assert.deepEqual(res.spus, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', spu: 25, spuLarge: 100, uom: 'EA' }]);
+  assert.equal(calls.length, 3);
   assert.ok(calls.every((u) => u.includes('/sap/c4c/odata/cust/v1/originofdata/')));
   assert.match(calls[0], /OriginOfDataSupplierCollection\?\$filter=MaterialID eq 'ORAR00125-N7H07'&\$top=500/);
 
-  assert.deepEqual(await client.fetchOriginOfDataRows({ partNumbers: [] }), { status: 'OK', suppliers: [], warehouses: [] });
+  assert.deepEqual(await client.fetchOriginOfDataRows({ partNumbers: [] }), { status: 'OK', suppliers: [], warehouses: [], spus: [] });
   const denied = createC4cClient({ resolveDestination: () => DEST, fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({}) }) });
   const err = await denied.fetchOriginOfDataRows({ partNumbers: ['X'] });
   assert.equal(err.status, 'C4C_ERROR');
@@ -590,7 +595,7 @@ test('Origin of Data rows: every part is looked up (chunked) and a paged answer 
   assert.equal(new Set(res.warehouses.map((w) => w.partNumber)).size, 45);
   assert.ok(res.warehouses.some((w) => w.warehouseId === 'W2'), 'the second page was read');
   assert.equal(res.suppliers.length, 45);
-  assert.equal(calls.length, 3 * 2 + 1); // 3 chunks x (suppliers + warehouses) + 1 extra page
+  assert.equal(calls.length, 3 * 3 + 1); // 3 chunks x (suppliers + warehouses + SPU node) + 1 extra page
 });
 
 test('quote items are read page by page: a long item list is not cut at the first page', async () => {
@@ -675,9 +680,9 @@ test('lookup cache expires; Origin of Data rows are cached per part (including "
   const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache: createLookupCache({ ttlSeconds: 60 }) });
   const first = await client.fetchOriginOfDataRows({ partNumbers: ['P1', 'NOREC'] });
   assert.equal(first.warehouses.length, 1);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3); // suppliers, warehouses, SPU node
   const second = await client.fetchOriginOfDataRows({ partNumbers: ['P1', 'NOREC'] });
-  assert.equal(calls.length, 2, 'both parts served from the cache, the part without a record too');
+  assert.equal(calls.length, 3, 'both parts served from the cache, the part without a record too');
   assert.equal(second.warehouses.length, 1);
   assert.equal(second.suppliers[0].supplierId, 'S1');
 });
@@ -1262,4 +1267,24 @@ test('a line that was NOT calculated leaves C4C\'s price state alone', async () 
   const body = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
   assert.equal(body.ZIsPriceFetch_KUT, undefined);
   assert.equal(body.ZPriceFlags_KUT, undefined);
+});
+
+test('SPU: a failing SPU read never breaks the supplier / warehouse lookup — it says why, and is asked again next time', async () => {
+  const { createLookupCache } = require('../lib/lookup-cache');
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    if (url.includes('OriginOfDataOriginOfDataCollection')) return { ok: false, status: 404, json: async () => ({}) };
+    const id = 'P1';
+    return jsonRes({ d: { results: [url.includes('Warehouse') ? { MaterialID: id, OriginOfDataID: 'SAP', WarehouseID: '1020' } : { MaterialID: id, OriginOfDataID: 'SAP', GlobalSupplierCode: 'S1' }] } });
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache: createLookupCache({ ttlSeconds: 60 }) });
+  const res = await client.fetchOriginOfDataRows({ partNumbers: ['P1'] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.suppliers.length, 1);
+  assert.equal(res.warehouses.length, 1);
+  assert.deepEqual(res.spus, []);
+  assert.match(res.spuNote, /SPU could not be read \(HTTP 404/);
+  await client.fetchOriginOfDataRows({ partNumbers: ['P1'] });
+  assert.equal(calls.length, 6, 'a part whose SPU read failed is not served from the cache');
 });

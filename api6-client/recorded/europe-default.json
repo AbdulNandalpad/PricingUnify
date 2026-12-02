@@ -255,6 +255,25 @@
           "confidence": "EXACT"
         }
       ]
+    },
+    "EU-USD01": {
+      "default": "PIR_USD",
+      "candidates": [
+        {
+          "value": "100.00",
+          "currency": "USD",
+          "basis": "SUPPLIER_CATALOG",
+          "source": {
+            "system": "CCD",
+            "table": "EINE",
+            "field": "NETPR",
+            "key": "PIR_USD"
+          },
+          "validFrom": "2026-08-01",
+          "retrievedAt": "2026-08-20T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
     }
   },
   "elements": {
@@ -346,6 +365,12 @@
       "freight": "0",
       "duty": "0",
       "pickCharge": "21.00"
+    },
+    "EU-USD01": {
+      "freight": "0.1",
+      "duty": "0.05",
+      "molv": "50.00",
+      "moq": "1"
     }
   },
   "classification": {
@@ -386,6 +411,9 @@
       "stockClassRaw": "OMT"
     },
     "EU-PL01": {
+      "stockClassRaw": "OMT"
+    },
+    "EU-USD01": {
       "stockClassRaw": "OMT"
     }
   },
@@ -435,7 +463,18 @@
       }
     ]
   },
-  "fx": {},
+  "fx": {
+    "USD/EUR": {
+      "rate": "0.9",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "EUR/USD": {
+      "rate": "1.1",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    }
+  },
   "itemAttributes": {},
   "priceLists": {
     "bySupplier": {

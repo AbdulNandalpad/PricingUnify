@@ -54,6 +54,7 @@ curl -s -X POST "$BASE/rest/pricing/price" \
   when a `margin`, a `manualPrice`, or a region's predefined margin rule applies.
 - **Amounts are per `priceUnit` pieces** (C4C uses 100). The engine calculates per piece at full precision and
   scales just before rounding.
+- **`priceCurrency`** = the currency the line is priced in. Europe converts the cost's currency to it (online rates, never a guess; a missing rate is a typed `MISSING(FX_RATE_MISSING)` naming the pair) and then calculates in it; blank = no conversion.
 - **`picks`** = the line's number of picks: the pick charge is charged per pick (21 EUR x 2 picks = 42 EUR, spread over the quantity). Omitted = the region's declared default (1), `0` = no pick charge; China has no pick and ignores it.
 - **A line is `PRICED` or `MISSING`.** MISSING is a normal `200` answer with `missing.reason`
   (`NO_CANDIDATES`, `STOCK_CLASS_UNRESOLVED`, `RATE_MISSING`, …) — never an HTTP error and never a guess.

@@ -62,17 +62,25 @@ async function fetchRates(pairs, { fetchImpl = globalThis.fetch, now = Date.now 
 }
 
 /** Ask for every "FROM/TO" a region needs, where FROM is the currency of any cost candidate of the given parts. Mutates facts.fx. */
-async function applyFxRates(facts, config, { api6Mode, fetchImpl } = {}) {
-  const target = config && config.fx && config.fx.targetCurrency;
-  if (!target) return;
+async function applyFxRates(facts, config, { api6Mode, fetchImpl, items } = {}) {
+  const fx = (config && config.fx) || {};
+  const fixedTarget = fx.targetCurrency || '';
+  // Targets: the region's fixed currency, and/or the currency each line is priced in (targetItemField, e.g. "priceCurrency").
+  const targets = new Set();
+  if (fixedTarget) targets.add(fixedTarget);
+  if (fx.targetItemField) for (const it of items || []) { const t = it && it[fx.targetItemField] ? String(it[fx.targetItemField]).trim().toUpperCase() : ''; if (/^[A-Z]{3}$/.test(t)) targets.add(t); }
+  if (!targets.size) return;
   const cfg = settings();
   const live = cfg.explicitMode ? cfg.live : api6Mode === 'live';
   if (!live) return; // recorded mode: the recorded facts carry their own demo rates
   const pairs = new Set();
+  const add = (from, to) => { if (from && to && from !== to) pairs.add(`${from}/${to}`); };
   for (const cost of Object.values(facts.costs || {})) {
-    for (const c of (cost && cost.candidates) || []) if (c && c.currency && c.currency !== target) pairs.add(`${c.currency}/${target}`);
+    for (const c of (cost && cost.candidates) || []) for (const t of targets) add(c && c.currency, t);
   }
-  for (const c of (config.constraints || [])) for (const r of (c.rules || [])) if (r.currency && r.currency !== target) pairs.add(`${r.currency}/${target}`);
+  for (const c of (config.constraints || [])) for (const r of (c.rules || [])) for (const t of targets) add(r.currency, t);
+  // a charge with its own currency (the 21 EUR pick) is converted to the price currency too
+  for (const el of (config.buildUp || [])) if (el.currency) for (const t of targets) add(el.currency, t);
   if (!pairs.size) return;
   facts.fx = { ...(facts.fx || {}), ...(await fetchRates([...pairs], { fetchImpl })) };
 }

@@ -221,7 +221,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
+        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
          // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
         easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
@@ -494,6 +494,8 @@ sap.ui.define([
       var ctx = oEvent.getSource().getBindingContext("vm");
       var row = ctx.getObject();
       row.qtyNote = ""; // a typed quantity is the user's own again
+      this._refreshSpu(row);
+      ctx.getModel().setProperty(ctx.getPath() + "/spuWarn", row.spuWarn);
       if (row.itemType === "ZKIT") { this._syncKitQuantities(row); }
       this.onRowEdited(oEvent);
     },
@@ -783,11 +785,23 @@ sap.ui.define([
         .catch(function (err) { that._enrichmentFailed(err); });
     },
 
+    /** SPU (ship pack unit) check, owner 2026-12-02: when the part has an SPU and the quantity is below it, the user sees a warning —
+     *  the price is not touched. The small SPU is the pack the quantity is compared with (the large one only when there is no small). */
+    _refreshSpu: function (row) {
+      var spu = Number(row.spu) > 0 ? Number(row.spu) : (Number(row.spuLarge) > 0 ? Number(row.spuLarge) : 0);
+      var qty = Number(row.quantity);
+      var below = spu > 0 && Number.isFinite(qty) && qty > 0 && qty < spu && !row.parentItemNo;
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      row.spuWarn = below ? bundle.getText("spuWarn", [qty, spu, row.spuUom || ""]) : "";
+    },
     /** One line's answer from the Origin-of-Data lookup into its BLANK cells (a user's entry always wins). */
     _fillFromOrigin: function (r, o, notes) {
       // A line that had no Origin of Data gets its region's own (shown in the column).
       if (o.ood && !(r.ood || "").trim()) { r.ood = o.ood; }
       if (o.warehouse && !(r.warehouse || "").trim()) { r.warehouse = o.warehouse; }
+      // Ship pack unit of the part at this Origin of Data: only a WARNING when the quantity is below it (no price effect).
+      if (o.spu) { r.spu = o.spu.qty ? String(o.spu.qty) : ""; r.spuLarge = o.spu.large ? String(o.spu.large) : ""; r.spuUom = o.spu.uom || ""; }
+      this._refreshSpu(r);
       if (o.supplier) {
         if (!(r.supplier || "").trim()) { r.supplier = o.supplier.id || ""; }
         if (!(r.supplierExternalId || "").trim()) { r.supplierExternalId = o.supplier.externalId || ""; }
@@ -985,6 +999,10 @@ sap.ui.define([
       }
       if ((row.itemType || "").trim()) { item.itemType = row.itemType.trim(); }
       // The pick charge is per pick: a blank field is 0 picks (C4C's own rule), never a silent 1.
+      // The currency the line is priced in (a starting value from the quote's currency, editable per line): the engine converts the
+      // COST currency to it before calculating — the document currency itself plays no other part.
+      var priceCur = String(row.priceCurrency || "").trim() || String(this._vm().getProperty("/header/currency") || "").trim();
+      if (priceCur) { item.priceCurrency = priceCur.toUpperCase(); }
       var picksTyped = String(row.picks === undefined || row.picks === null ? "" : row.picks).trim();
       item.picks = picksTyped === "" ? 0 : Number(picksTyped);
       if (row.stockClassSel) { item.stockClass = row.stockClassSel; }
@@ -1226,6 +1244,8 @@ sap.ui.define([
           var recorded = res.api6Mode === "recorded";
           if (priced > 0 && pricedWithMargin === 0) { summary += " " + bundle.getText("enterMarginHint"); }
           if (qtyRaised > 0) { summary += " " + bundle.getText("qtyRaisedSummary", [qtyRaised]); }
+          var spuLines = vm.getProperty("/items").filter(function (r) { return !!r.spuWarn; }).length;
+          if (spuLines > 0) { summary += " " + bundle.getText("spuSummary", [spuLines]); }
           if (recorded) { summary += " " + bundle.getText("recordedModeNote"); }
           that._message(summary, (priced === (res.items || []).length && !recorded) ? "Success" : "Warning");
         })
@@ -1570,6 +1590,7 @@ sap.ui.define([
                 var unit = Number(sv.priceUnit) > 0 ? Number(sv.priceUnit) : 100;
                 row.priceUnit = String(unit);
                 row.currency = (sv.costCurrency || sv.priceCurrency || "").trim();
+                row.priceCurrency = (sv.priceCurrency || "").trim();
                 if (sv.landedCost) {
                   row.cost = String(Number(sv.landedCost)); row.landedCost = String(Number(sv.landedCost));
                   var ps = it.priceState || null;
