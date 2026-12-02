@@ -27,7 +27,7 @@
           "currency": "CNY",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "SAP",
+            "system": "ERP",
             "table": "MBEW",
             "field": "VERPR",
             "key": "SAP_1"
@@ -46,7 +46,7 @@
           "currency": "CNY",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "SAP",
+            "system": "CCD",
             "table": "MBEW",
             "field": "VERPR",
             "key": "SAP_1"
@@ -65,7 +65,7 @@
           "currency": "CNY",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "SAP",
+            "system": "CCD",
             "table": "MBEW",
             "field": "VERPR",
             "key": "SAP_1"
@@ -84,7 +84,7 @@
           "currency": "CNY",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "SAP",
+            "system": "ERP",
             "table": "MBEW",
             "field": "VERPR",
             "key": "SAP_1"
@@ -198,7 +198,7 @@
           "currency": "CNY",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "JDE_CHINA",
+            "system": "CCD",
             "table": "F4105",
             "field": "UNIT_COST",
             "key": "JDE_CHINA_7"
@@ -217,7 +217,7 @@
           "currency": "EUR",
           "basis": "MOVING_AVG",
           "source": {
-            "system": "SAP",
+            "system": "ERP",
             "table": "MBEW",
             "field": "VERPR",
             "key": "SAP_8"

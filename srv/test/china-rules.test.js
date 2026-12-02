@@ -133,3 +133,24 @@ test('India cost source order (owner 2026-12-02): MTS = C4C > FS (Fourth Shift) 
   const nonMts = await call({ stockClass: 'NonMTS' });
   assert.deepEqual(nonMts.trace.costRouting.sequence, ['C4C', 'FS', 'CCD', 'CCP']);
 });
+
+test('China cost source order (owner 2026-12-02): MTS = C4C > JDE China > SAP ERP > CCP > price list; Non-MTS = C4C > CCD > CCP > price list', async () => {
+  const call = async (partNumber, extra = {}) => {
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'CHINA', salesOrg: '*', items: [{ quantity: 1, partNumber, ood: 'CN', supplierCountry: 'CN', ...extra }] } }) });
+    return (await r.json()).items[0];
+  };
+  // MTS in JDE China: JDE answers, the walk stops there
+  const jde = await call('CN-P001');
+  assert.equal(jde.trace.costCandidate.source.system, 'JDE_CHINA');
+  assert.deepEqual(jde.trace.costRouting.sequence, ['C4C', 'JDE_CHINA', 'ERP', 'CCP']);
+  // MTS with no JDE cost: JDE tried and empty, then the SAP ERP cost is used
+  const sap = await call('CN-P002', { ood: 'SAP' });
+  assert.equal(sap.trace.stockClass, 'MTS');
+  assert.equal(sap.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:ERP');
+  assert.deepEqual(sap.trace.costRouting.calls.map((c) => [c.system, c.found]), [['C4C', 0], ['JDE_CHINA', 0], ['ERP', 1]]);
+  // Non-MTS: the step cost (CCD); neither JDE nor the SAP ERP is in its order
+  const non = await call('CN-P003', { ood: 'SAP' });
+  assert.equal(non.trace.stockClass, 'NonMTS');
+  assert.deepEqual(non.trace.costRouting.sequence, ['C4C', 'CCD', 'CCP']);
+  assert.equal(non.trace.costCandidate.source.system, 'CCD');
+});
