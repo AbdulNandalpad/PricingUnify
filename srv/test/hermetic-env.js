@@ -1,4 +1,5 @@
 'use strict';
+const path = require('node:path');
 
 /**
  * Environment for a server a TEST spawns. Starts from the developer's shell (PATH etc. are needed)
@@ -12,7 +13,8 @@ const STRIP = /^(API6_|C4C_|ANTHROPIC_|PRICING_|NODE_ENV$|CDS_|VCAP_|destination
 function hermeticEnv(extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!STRIP.test(k)) env[k] = v;
-  return { ...env, API6_MODE: 'recorded', ...extra };
+  // config/ holds the real (placeholder) supplier terms; tests pin their own values, so they never load that folder.
+  return { ...env, API6_MODE: 'recorded', TSS_CONFIG_DIR: path.join(__dirname, 'no-config-dir'), ...extra };
 }
 
 module.exports = { hermeticEnv };

@@ -1,0 +1,2846 @@
+[
+ {
+  "supplier": "A_CDH_CX",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0107",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "A_CDH_LG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0107",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "A_CDH_SL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0107",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "A_NBO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0135",
+    "duty": "0.065"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "A_SHA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0287",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "D_KLM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0196",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_BNG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0549",
+    "duty": "0.025"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_CON",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0195",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_CZW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0075",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_ERS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0055",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_AC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_BR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_CC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_EN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_FI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_FK",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_OR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_PM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_MLT_SM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_SAR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0037",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_SCT",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0164",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_SHA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0287",
+    "duty": "0.06"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_TIJ",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0155",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_TUR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0178",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_TWB",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0083",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_TWC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0083",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "E_TWC_IS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0083",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "H_HUD",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.065",
+    "duty": "0.035"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "L_LCA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0519",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "L_LCJ",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0467",
+    "duty": "0.045"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "M_ACN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.4971",
+    "duty": "0.005"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "O_ECR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0148",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_BNG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0549",
+    "duty": "0.055"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_BRO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.041",
+    "duty": "0.045"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_BRW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0084",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_FWN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0519",
+    "duty": "0.0605"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_HLG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0067",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_HLG_AE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0067",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_HLG_AU",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0067",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_HLG_IN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0067",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_LIV",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0149",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_MOD",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0215",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_RTH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0126",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_SHA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0287",
+    "duty": "0.06"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_SHA_PU",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0287",
+    "duty": "0.06"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "P_STW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0691",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_ADL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0098",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_APO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0329",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_CLP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0032",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_EMC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.223",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_FLO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.019",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_GRD",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0663",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_OVE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0002",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "W_PDC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.1204",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_AGF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0147",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ALL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0414",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_AML",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0656",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_AOS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.027",
+    "duty": "0.07"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ART",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0155",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ASP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.2387",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_AST",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.009",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ASW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.108",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_BOE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.01",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_BOI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0166",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_BRM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0102",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_BRT",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0206",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_BSE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0073",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CAP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0284",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CAR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0228",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CEP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.03",
+    "duty": "0.065"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CFO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0394",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CHI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0582",
+    "duty": "0.0356"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CHO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.08",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CLA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0415",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CLH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0052",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_CMC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0074",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_COK",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0295",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_DIH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0495",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_DJN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0055",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_DUI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0096",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_EAL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0593",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_EIW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0",
+    "duty": "0.0295"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ERK",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0205",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_FAI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0559",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_FAN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0603",
+    "duty": "0.065"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_FIR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.012",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_FOS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0498",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_FRB_DM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0403",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GAL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0113",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GAP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0462",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GBI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0184",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GBL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0135",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GBR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0632",
+    "duty": "0.035"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GBS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0045",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GEH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0008",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GKW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.001",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GMS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0301",
+    "duty": "0.035"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GUA",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0119",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_GUM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.019",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HAF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0227",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HEN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0082",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HLY",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0522",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HOF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0135",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HSM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0027",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_HYC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0198",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_IGM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0364",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_INB",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.147",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_IPL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0923",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ITS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0154",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_IVY",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.031",
+    "duty": "0.035"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_JTS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.07",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_KAB",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.05",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_KAL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0392",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_KES",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0068",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_KLG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.1143",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_KOZ",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.02",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_LIN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0609",
+    "duty": "0.06"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_LJF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0344",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_LUM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.106",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_MFC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.102",
+    "duty": "0.03"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_MOC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.07",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_MRC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0606",
+    "duty": "0.045"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_MTP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0037",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_MTX",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0035",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_NFI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.04",
+    "duty": "0.02"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_NOV",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0196",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_NRN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0255",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ORG",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0154",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ORG_CN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0154",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_ORI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0085",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_OTO",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0115",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_PAM",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0125",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_PAW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0552",
+    "duty": "0.05"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_PER",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0444",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_POS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0814",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_POW",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0237",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_PPE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0161",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_PRD",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0208",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_RUZ",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0035",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SER",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.035",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SHF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0107",
+    "duty": "0.025"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SIL",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0056",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SKF",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0395",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SMR",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0659",
+    "duty": "0.005"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SPE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.1",
+    "duty": "0.03"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_SPH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0152",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TAN",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0223",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TEH",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0052",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TES",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.016",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TFI",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0562",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TIS",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0317",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TIV",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0327",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TME",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0201",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_TMP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0191",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_VCT",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0534",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_VLC",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0358",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_WYP",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.016",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ },
+ {
+  "supplier": "X_XPE",
+  "version": "2026-12-02-sap-placeholder",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-02",
+  "validTo": null,
+  "warehouses": {
+   "1020": {
+    "freight": "0.0062",
+    "duty": "0"
+   }
+  },
+  "provenance": {
+   "source": "IMPORTED",
+   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
+   "authoredAt": "2026-12-02T09:04:32Z"
+  }
+ }
+]
