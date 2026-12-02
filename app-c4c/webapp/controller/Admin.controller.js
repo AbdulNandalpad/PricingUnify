@@ -465,6 +465,15 @@ sap.ui.define([
                 _orig: el
               };
             }),
+            // RULES TABLES: a factor whose rate depends on conditions lists rows; the first row that holds decides the rate.
+            ruleTables: (config.buildUp || []).filter(function (el) { return Array.isArray(el.rules); }).map(function (el) {
+              return {
+                stepId: el.id,
+                rules: el.rules.map(function (r) {
+                  return { id: r.id || "", label: r.label || "", whenText: whenToText(r.when), ratePct: that._ratioToPct(r.rate) };
+                })
+              };
+            }),
             constraintCount: (config.constraints || []).length,
             version: today + "-r1",
             validFrom: today
@@ -505,6 +514,33 @@ sap.ui.define([
       this._vm().setProperty("/sheet/buildUp", buildUp);
     },
 
+    // ---- rules tables: add / remove / reorder rows (order matters: the first row that holds wins) ----
+    _ruleRows: function (oEvent) {
+      var ctx = oEvent.getSource().getBindingContext("vm");
+      var parts = ctx.getPath().split("/"); // /sheet/ruleTables/<t>/rules/<r>
+      var tablePath = parts.slice(0, 4).join("/");
+      return { tablePath: tablePath, index: Number(parts[5]), rules: this._vm().getProperty(tablePath + "/rules") };
+    },
+    onAddRule: function (oEvent) {
+      var path = oEvent.getSource().getBindingContext("vm").getPath();
+      var rules = this._vm().getProperty(path + "/rules");
+      rules.push({ id: "", label: "", whenText: "", ratePct: "" });
+      this._vm().setProperty(path + "/rules", rules);
+    },
+    onRemoveRule: function (oEvent) {
+      var r = this._ruleRows(oEvent);
+      r.rules.splice(r.index, 1);
+      this._vm().setProperty(r.tablePath + "/rules", r.rules);
+    },
+    onMoveRuleUp: function (oEvent) {
+      var r = this._ruleRows(oEvent);
+      if (r.index > 0) { r.rules.splice(r.index - 1, 0, r.rules.splice(r.index, 1)[0]); this._vm().setProperty(r.tablePath + "/rules", r.rules); }
+    },
+    onMoveRuleDown: function (oEvent) {
+      var r = this._ruleRows(oEvent);
+      if (r.index < r.rules.length - 1) { r.rules.splice(r.index + 1, 0, r.rules.splice(r.index, 1)[0]); this._vm().setProperty(r.tablePath + "/rules", r.rules); }
+    },
+
     onSaveSheet: function () {
       var that = this;
       var vm = this._vm();
@@ -543,6 +579,19 @@ sap.ui.define([
           if (basis) { el.basis = basis; } else { delete el.basis; }
           var when = textToWhen(row.whenText);
           if (when !== undefined) { el.when = when; } else { delete el.when; }
+          // A step with a rules table takes its rate from the rows (the single rate cell stays empty).
+          var table = (sheet.ruleTables || []).filter(function (t) { return t.stepId === row.id; })[0];
+          if (table) {
+            el.rules = table.rules.map(function (r) {
+              var rule = { rate: that._pctToRatio(r.ratePct) };
+              if ((r.id || "").trim()) { rule.id = r.id.trim(); }
+              if ((r.label || "").trim()) { rule.label = r.label.trim(); }
+              var w = textToWhen(r.whenText);
+              if (w !== undefined) { rule.when = w; }
+              return rule;
+            });
+            delete el.rate; delete el.rateRef;
+          }
           return el;
         })
       });

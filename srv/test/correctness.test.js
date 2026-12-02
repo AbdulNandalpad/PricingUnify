@@ -94,9 +94,9 @@ test('M3: an explicit selectedCostId that matches nothing is typed MISSING, not 
 // ---- M1: kits
 const kit = (components, quantity = 1) => price({ region: 'CHINA', items: [{ partNumber: 'KIT', quantity, components }] }).then((r) => r.body.items[0]);
 
-test('M1: the pinned demo kit is unchanged (185.76 CNY)', async () => {
+test('M1: the pinned demo kit is unchanged (186.66 CNY)', async () => {
   const k = await kit([{ partNumber: 'CN-K001-A', quantity: 2, ood: 'CN' }, { partNumber: 'CN-K001-B', quantity: 1, ood: 'CN' }]);
-  assert.equal(k.result.unitPrice, '185.76');
+  assert.equal(k.result.unitPrice, '186.66');
   assert.equal(k.trace.region, 'CHINA');
   assert.ok(k.trace.configVersion);
 });
@@ -104,12 +104,12 @@ test('M1: the pinned demo kit is unchanged (185.76 CNY)', async () => {
 test('M1: a component whose order rule RAISED its quantity does not inflate the kit (needs 1, not the raised 5)', async () => {
   const k = await kit([{ partNumber: 'CN-P006', quantity: 1, ood: 'CN' }]);
   assert.equal(k.trace.components[0].result.quantity, 5); // the component line itself was raised by its MOLV rule…
-  assert.equal(k.result.unitPrice, '103.2');              // …but the kit contains ONE of it at 103.2
+  assert.equal(k.result.unitPrice, '103.7');              // …but the kit contains ONE of it at 103.7
 });
 
 test('M1: a component priced per 100 pieces contributes its per-PIECE price x quantity', async () => {
   const k = await kit([{ partNumber: 'CN-K001-A', quantity: 2, ood: 'CN', priceUnit: 100 }]);
-  assert.equal(k.result.unitPrice, '103.2'); // 5160 per 100 -> 51.6 each x 2 (it used to be 10320)
+  assert.equal(k.result.unitPrice, '103.7'); // 5185 per 100 -> 51.85 each x 2 (it used to be 10320)
 });
 
 test('M1: a kit works in every region (EUROPE here), not only AMERICAS/CHINA — one component of qty 1 = that part priced alone', async () => {

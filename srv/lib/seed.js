@@ -155,12 +155,32 @@ function seedChinaRegionConfig() {
     ],
     buildUp: [
       { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
-      { id: 'ROUTE_JDE_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.032, when: ["item.ood === 'CN'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'FREIGHT_DUTY_US', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.32, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry === 'US'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'FREIGHT_DUTY_NONUS', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.21, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry !== 'US'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'DIRECT_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier !== '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'LCE_MARKUP_BASE', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier === '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'LCE_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS', 'LCE_MARKUP_BASE'], rate: 0.06, when: ["item.ood !== 'CN'", "item.supplier === '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+      // Owner's "China Pricing Scenarios — Stock Class Based" (2026-12-02), as RULES TABLES: each step lists rows, the first row
+      // whose conditions hold decides the rate (no row = step not applied). Two routes by Origin of Data:
+      //   JDE China (OOD = CN): MTS cost already contains freight + duty; Non-MTS gets the supplier-country factor, then LCS.
+      //   SAP fallback (OOD is not CN, or supplier 88058 = LCE): freight & duty by supplier country, LCS, then LCE — MTS and Non-MTS alike.
+      // "a || b" in a condition is either/or; a list of conditions is AND.
+      {
+        id: 'FREIGHT_DUTY', type: 'FACTOR', basis: ['BASE_COST'], composite: true, allocatable: false, when: 'item.includeLandedCost !== false',
+        rules: [
+          { id: 'FD_JDE_MTS', label: 'JDE China, MTS: cost already includes freight & duty', when: ["item.ood === 'CN'", "item.supplier !== '88058'", "item.stockClass === 'MTS'"], rate: 0 },
+          { id: 'FD_US', label: 'US supplier: freight & duty x1.32', when: "item.supplierCountry === 'US'", rate: 0.32 },
+          { id: 'FD_VN', label: 'Vietnam supplier: x1.10', when: "item.supplierCountry === 'VN'", rate: 0.10 },
+          { id: 'FD_CN', label: 'China supplier: x1.00', when: "item.supplierCountry === 'CN'", rate: 0 },
+          { id: 'FD_OTHER', label: 'Any other country: x1.21', rate: 0.21 },
+        ],
+        provenance: HUMAN_PROVENANCE,
+      },
+      {
+        id: 'LCS_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY'], when: 'item.includeMarkup !== false',
+        rules: [{ id: 'LCS_ALL', label: 'LCS markup 3.7 % on every line', rate: 0.037 }],
+        provenance: HUMAN_PROVENANCE,
+      },
+      {
+        id: 'LCE_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY', 'LCS_MARKUP'], when: 'item.includeMarkup !== false',
+        rules: [{ id: 'LCE_SAP', label: 'SAP fallback (OOD is not CN, or supplier 88058): LCE markup 6 %', when: "item.ood !== 'CN' || item.supplier === '88058'", rate: 0.06 }],
+        provenance: HUMAN_PROVENANCE,
+      },
     ],
     // Topic 5: the newest China sheet (with a stakeholder correction comment) says MOLV
     // adjusts QUANTITY, not price -- "Quantity = MOLV/Unit sell price". Older China/Americas

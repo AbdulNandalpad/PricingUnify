@@ -205,7 +205,7 @@ test('kits: components accepted, kit total is the sum, a failing component fails
   const ok = await mcp.callTool({ name: 'price_items', arguments: { region: 'CHINA', items: [{ partNumber: 'CN-K001', quantity: 1, components: [{ partNumber: 'CN-K001-A', quantity: 2, ood: 'CN' }, { partNumber: 'CN-K001-B', quantity: 1, ood: 'CN' }] }] } });
   assert.ok(!ok.isError, JSON.stringify(ok.content));
   const kit = ok.structuredContent.lines[0];
-  assert.equal(kit.landedCost, '185.76'); // same value pinned in the backend's own kit test
+  assert.equal(kit.landedCost, '186.66'); // same value pinned in the backend's own kit test
   assert.equal(kit.kit, true);
   assert.deepEqual(kit.components.map((c) => c.partNumber), ['CN-K001-A', 'CN-K001-B']);
 

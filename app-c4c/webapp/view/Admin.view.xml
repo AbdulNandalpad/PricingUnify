@@ -122,6 +122,44 @@
                 <Text text="{i18n>constraintsCarried}: {vm>/sheet/constraintCount}" class="adminHint sapUiSmallMargin"/>
               </Panel>
 
+              <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/ruleTables}.length > 0 }">
+                <headerToolbar><OverflowToolbar><Title text="{i18n>rulesTables}" level="H5"/></OverflowToolbar></headerToolbar>
+                <Text text="{i18n>rulesTablesHint}" class="adminHint sapUiSmallMargin"/>
+                <VBox items="{vm>/sheet/ruleTables}">
+                  <VBox class="sapUiSmallMargin">
+                    <OverflowToolbar>
+                      <ObjectIdentifier title="{vm>stepId}"/>
+                      <ToolbarSpacer/>
+                      <Button icon="sap-icon://add" text="{i18n>addRule}" type="Transparent" press=".onAddRule"/>
+                    </OverflowToolbar>
+                    <Table items="{vm>rules}" inset="false" class="adminTable">
+                      <columns>
+                        <Column width="9rem"><Text text="{i18n>ruleId}"/></Column>
+                        <Column minWidth="14rem"><Text text="{i18n>ruleLabel}"/></Column>
+                        <Column minWidth="16rem"><Text text="{i18n>ruleWhen}"/></Column>
+                        <Column width="6rem" hAlign="End"><Text text="{i18n>ruleRatePct}"/></Column>
+                        <Column width="8rem"><Text text=""/></Column>
+                      </columns>
+                      <items>
+                        <ColumnListItem>
+                          <cells>
+                            <Input value="{vm>id}"/>
+                            <Input value="{vm>label}"/>
+                            <Input value="{vm>whenText}" placeholder="{i18n>ruleWhenAny}"/>
+                            <Input value="{vm>ratePct}" textAlign="End"/>
+                            <HBox>
+                              <Button icon="sap-icon://navigation-up-arrow" type="Transparent" tooltip="{i18n>ruleUp}" press=".onMoveRuleUp"/>
+                              <Button icon="sap-icon://navigation-down-arrow" type="Transparent" tooltip="{i18n>ruleDown}" press=".onMoveRuleDown"/>
+                              <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveRule"/>
+                            </HBox>
+                          </cells>
+                        </ColumnListItem>
+                      </items>
+                    </Table>
+                  </VBox>
+                </VBox>
+              </Panel>
+
               <Panel headerText="{i18n>versionHistory}" class="adminCard" width="auto" expandable="true" expanded="false">
                 <Table items="{vm>/versions}" inset="false" noDataText="{i18n>noVersions}">
                   <columns>

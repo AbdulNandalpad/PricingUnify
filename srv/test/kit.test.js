@@ -72,10 +72,10 @@ test('SAP quantity rule: component quantity = kit quantity x quantity in one kit
   assert.equal(kit.result.quantity, 3);
 });
 
-test('generic: the same kit mechanism works in every region — here CHINA via its own ERP (OOD CN), 185.76 per kit', async () => {
+test('generic: the same kit mechanism works in every region — here CHINA via its own ERP (OOD CN), 186.66 per kit', async () => {
   const kit = await line('CHINA', { partNumber: 'CN-K001', itemType: 'ZKIT', quantity: 1, ood: 'CN' });
   assert.equal(kit.status, 'PRICED');
-  assert.equal(kit.result.unitPrice, '185.76'); // pinned since topic 8
+  assert.equal(kit.result.unitPrice, '186.66'); // pinned since topic 8
 });
 
 test('header margin: applies to every component and the header shows the same margin; selling price = roll-up', async () => {

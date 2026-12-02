@@ -29,6 +29,8 @@ function same(left, right) {
  *  branches on more than one field at once (e.g. China: origin of data AND supplier AND COO). */
 function evaluateWhen(expr, scope) {
   if (Array.isArray(expr)) return expr.every((e) => evaluateWhen(e, scope));
+  // "a || b || c" — either/or inside ONE condition (the list form is AND; this is the OR). Each part is a plain comparison.
+  if (typeof expr === 'string' && expr.includes('||')) return expr.split('||').some((e) => evaluateWhen(e, scope));
   // "path in A,B,C" — list membership (e.g. India's margin by product-category group).
   const inM = String(expr).match(/^\s*([\w.]+)\s+in\s+(.+?)\s*$/);
   if (inM) {
@@ -65,6 +67,10 @@ function checkWhen(expr) {
     return null;
   }
   if (typeof expr !== 'string' || expr.trim() === '') return `"when" must be a non-empty expression, got ${JSON.stringify(expr)}`;
+  if (expr.includes('||')) {
+    for (const part of expr.split('||')) { const bad = checkWhen(part); if (bad) return bad; }
+    return null;
+  }
   if (IN_RE.test(expr)) {
     const list = expr.match(IN_RE)[2].split(',').map((v) => v.trim());
     return list.some((v) => v === '') ? `empty value in the list of "${expr}"` : null;

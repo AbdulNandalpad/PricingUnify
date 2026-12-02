@@ -80,6 +80,15 @@ function checkBusinessRules(config) {
     const bad = checkWhen(owner.when);
     if (bad) errors.push(`${kind} "${owner.id}": ${bad}.`);
   }
+  // Rules table rows: every condition must be evaluable and every rate numeric.
+  for (const el of config.buildUp || []) {
+    if (el.rules === undefined) continue;
+    if (el.type !== 'FACTOR') { errors.push(`build-up element "${el.id}": a rules table is only for FACTOR steps.`); continue; }
+    el.rules.forEach((r, i) => {
+      if (r.when !== undefined) { const bad = checkWhen(r.when); if (bad) errors.push(`rules table of "${el.id}", row ${i + 1}: ${bad}.`); }
+      if (!Number.isFinite(Number(r.rate))) errors.push(`rules table of "${el.id}", row ${i + 1}: rate ${JSON.stringify(r.rate)} is not a number.`);
+    });
+  }
   // A predefined margin is a share of the SELLING price: 0 <= m < 100 (the kernel refuses anything else).
   for (const rule of config.marginRules || []) {
     const m = Number(rule.marginPct);

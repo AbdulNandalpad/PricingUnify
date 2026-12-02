@@ -186,10 +186,24 @@ function priceItem(item, request, facts, config) {
       continue;
     }
 
+    // A FACTOR may carry a RULES TABLE (decision table): the FIRST row whose conditions hold decides the rate. No row
+    // holds = the step does not apply (recorded as skipped, contributing 0), exactly like a failed `when`.
+    let hitRule = null;
+    let stepEl = el;
+    if (el.type === 'FACTOR' && Array.isArray(el.rules)) {
+      hitRule = el.rules.find((r) => !r.when || evaluateWhen(r.when, scope)) || null;
+      if (!hitRule) {
+        ctx.stepValues[el.id] = new Decimal(0);
+        steps.push(trace.step(el.id, el.type, { delta: new Decimal(0), runningTotal: running, note: { skipped: true, noRuleMatched: true } }));
+        continue;
+      }
+      stepEl = { ...el, rate: hitRule.rate };
+    }
+
     let result;
     switch (el.type) {
       case 'BASE': result = applyBase(el, ctx); break;
-      case 'FACTOR': result = applyFactor(el, ctx); break;
+      case 'FACTOR': result = applyFactor(stepEl, ctx); if (hitRule && result.note) result.note.rule = { id: hitRule.id || null, when: hitRule.when || null }; break;
       case 'ADDER': result = applyAdder(el, ctx); break;
       case 'PER_LINE': result = applyPerLine(el, ctx); break;
       default: throw new Error(`Unknown build-up element type "${el.type}" on "${el.id}".`);

@@ -25,6 +25,21 @@
       ],
       "description": "Conditional inclusion expression, e.g. \"item.warehouse === 'US01'\". An array of expressions is AND-ed together, for logic that branches on more than one field at once (e.g. China: origin of data AND supplier AND COO)."
     },
+    "rules": {
+      "type": "array", "minItems": 1,
+      "description": "RULES TABLE for a FACTOR: rows evaluated top to bottom, the FIRST row whose `when` holds supplies the rate; no row holding = the step does not apply. Replaces a single `rate`/`rateRef` when the factor depends on conditions (e.g. China freight & duty by supplier country and route).",
+      "items": {
+        "type": "object",
+        "required": ["rate"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "when": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }] },
+          "rate": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }] }
+        },
+        "additionalProperties": false
+      }
+    },
     "composite": { "type": "boolean", "description": "Tags a FACTOR built from multiple regional sub-rates (e.g. China F&D)." },
     "allocatable": { "type": "boolean", "default": true, "description": "Set false on COMPOSITE factors per requirements §5.1." },
     "provenance": { "$ref": "provenance.schema.json" }

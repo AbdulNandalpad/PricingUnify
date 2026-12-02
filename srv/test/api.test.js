@@ -192,34 +192,34 @@ async function priceChina(item) {
   return res.items[0];
 }
 
-test('China route 1: OOD is JDE China -- the cost is already landed, only the 3.2% LCS markup applies', async () => {
+test('China route 1 (JDE China, MTS): the cost is already landed, only the 3.7% LCS markup applies', async () => {
   const line = await priceChina({ partNumber: 'CN-P001', quantity: 1, ood: 'CN' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '103.2');
+  assert.equal(line.result.unitPrice, '103.7');
 });
 
-test('China route 2 (US supplier country): direct from a non-LCE supplier -- freight&duty x1.32, then 3.2% markup', async () => {
+test('China SAP fallback (US supplier country, MTS): freight&duty x1.32, 3.7% LCS, then 6% LCE', async () => {
   const line = await priceChina({ partNumber: 'CN-P002', quantity: 1, ood: 'SAP', supplier: 'TSS_LIVORNO', supplierCountry: 'US' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '136.22');
+  assert.equal(line.result.unitPrice, '145.1');   // 100 x 1.32 x 1.037 x 1.06
 });
 
-test('China route 2 (non-US supplier country): direct from a non-LCE supplier -- freight&duty x1.21, then 3.2% markup', async () => {
+test('China SAP fallback (other supplier country, Non-MTS): freight&duty x1.21, 3.7% LCS, then 6% LCE', async () => {
   const line = await priceChina({ partNumber: 'CN-P003', quantity: 1, ood: 'SAP', supplier: 'TSS_LIVORNO', supplierCountry: 'IT' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '124.87');
+  assert.equal(line.result.unitPrice, '133.01');
 });
 
-test('China route 3 (US supplier country, via LCE/SAP Europe): freight&duty, 3.2% markup, then a further 6% LCE markup', async () => {
+test('China supplier 88058 (LCE), US supplier country: same chain as the SAP fallback', async () => {
   const line = await priceChina({ partNumber: 'CN-P004', quantity: 1, ood: 'SAP', supplier: '88058', supplierCountry: 'US' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '144.4');
+  assert.equal(line.result.unitPrice, '145.1');
 });
 
 test('China route 3 (non-US supplier country, via LCE/SAP Europe): same chain at the non-US freight&duty rate', async () => {
   const line = await priceChina({ partNumber: 'CN-P005', quantity: 1, ood: 'SAP', supplier: '88058', supplierCountry: 'IT' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '132.36');
+  assert.equal(line.result.unitPrice, '133.01');
 });
 
 test('the supplier "88058" (LCE) is not a real supplier-config entry -- China route branching depends only on ood/supplierCountry/supplier `when`-conditions, not supplier-config overrides', async () => {
@@ -230,8 +230,8 @@ test('the supplier "88058" (LCE) is not a real supplier-config entry -- China ro
 test('China MOLV (topic 5): below-MOLV orders bump the QUANTITY, not the price -- the corrected mechanism from the newest reference sheet', async () => {
   const below = await priceChina({ partNumber: 'CN-P006', quantity: 1, ood: 'CN' });
   assert.equal(below.status, 'PRICED');
-  assert.equal(below.result.unitPrice, '103.2'); // unchanged -- MOLV never touches price in QUANTITY mode
-  assert.equal(below.result.quantity, 5); // ceil(500 / 103.2)
+  assert.equal(below.result.unitPrice, '103.7'); // unchanged -- MOLV never touches price in QUANTITY mode
+  assert.equal(below.result.quantity, 5); // ceil(500 / 103.7)
   assert.equal(below.trace.constraintPasses[0].mode, 'QUANTITY');
 
   const atMolv = await priceChina({ partNumber: 'CN-P006', quantity: 5, ood: 'CN' });
@@ -263,15 +263,15 @@ test('topic 8: a kit header prices as the sum of its components, each through it
   }).then((r) => r.json());
   const line = res.items[0];
   assert.equal(line.status, 'PRICED');
-  // CN-K001-A: 50 * 1.032 = 51.6, x2 = 103.2. CN-K001-B: 80 * 1.032 = 82.56, x1 = 82.56.
-  // Header unit price (per kit) = 103.2 + 82.56 = 185.76. Requested 3 kits -- quantity carries
+  // CN-K001-A: 50 * 1.037 = 51.85, x2 = 103.7. CN-K001-B: 80 * 1.037 = 82.96, x1 = 82.96.
+  // Header unit price (per kit) = 103.7 + 82.96 = 186.66. Requested 3 kits -- quantity carries
   // through untouched, same as any other line (extension is unitPrice x quantity elsewhere).
-  assert.equal(line.result.unitPrice, '185.76');
+  assert.equal(line.result.unitPrice, '186.66');
   assert.equal(line.result.quantity, 3);
   assert.equal(line.trace.kit, true);
   assert.equal(line.trace.components.length, 2);
-  assert.equal(line.trace.components[0].result.unitPrice, '51.6');
-  assert.equal(line.trace.components[1].result.unitPrice, '82.56');
+  assert.equal(line.trace.components[0].result.unitPrice, '51.85');
+  assert.equal(line.trace.components[1].result.unitPrice, '82.96');
 });
 
 test('topic 8: a kit with an unresolvable component comes back MISSING, not silently priced off the good components', async () => {
@@ -690,14 +690,14 @@ test('EU-T100: 100 + 4.8% markup + 10%/5%/8% freight/duty/tariff on 104.8, +6% a
   assert.equal(line.result.unitPrice, '129.85');
 });
 
-test('CN-T100: JDE China route = 100 × 1.032 = 103.2 CNY; SAP route (US supplier country) = 136.22 CNY', async () => {
+test('CN-T100: JDE China MTS = 100 × 1.037 = 103.7 CNY; SAP route (US supplier country) = 145.1 CNY', async () => {
   const jde = await priceChina({ partNumber: 'CN-T100', quantity: 1, ood: 'CN' });
   assert.equal(jde.status, 'PRICED');
-  assert.equal(jde.result.unitPrice, '103.2');
+  assert.equal(jde.result.unitPrice, '103.7');
 
   const sap = await priceChina({ partNumber: 'CN-T100', quantity: 1, ood: 'SAP', supplier: 'TSS_LIVORNO', supplierCountry: 'US' });
   assert.equal(sap.status, 'PRICED');
-  assert.equal(sap.result.unitPrice, '136.22'); // 100 + 32 (×1.32 F&D) + 3.2% on 132
+  assert.equal(sap.result.unitPrice, '145.1'); // 100 ×1.32 (F&D) ×1.037 (LCS) ×1.06 (LCE)
 });
 
 test('IN-T100: local supplier = 100 INR flat; overseas (or unresolved) supplier = 140 INR (+40%)', async () => {

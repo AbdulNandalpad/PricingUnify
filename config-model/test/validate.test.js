@@ -61,3 +61,15 @@ test('CONSTRAINT elements do not belong in buildUp (kernel applies them separate
   config.buildUp.push({ id: 'STRAY_CONSTRAINT', type: 'CONSTRAINT', kind: 'FLOOR', provenance: HUMAN_PROVENANCE });
   assert.throws(() => validateRegionConfig(config), ConfigValidationError);
 });
+
+test('a FACTOR rules table validates; a bad row condition or a non-numeric rate is refused with the row named', () => {
+  const { europeConfig: cfg, HUMAN_PROVENANCE: P } = require('./fixtures');
+  const mk = (rules) => cfg({ buildUp: [
+    { id: 'BASE_COST', type: 'BASE', provenance: P },
+    { id: 'FD', type: 'FACTOR', basis: ['BASE_COST'], rules, provenance: P },
+  ], constraints: [] });
+  assert.equal(validateRegionConfig(mk([{ when: "item.supplierCountry === 'US'", rate: 0.32 }, { rate: '0.21' }])), true);
+  const details = (rules) => { try { validateRegionConfig(mk(rules)); } catch (e) { return JSON.stringify(e.details || e.errors || e.message); } return ''; };
+  assert.match(details([{ when: 'not a condition', rate: 0.1 }]), /row 1/);
+  assert.notEqual(details([{ rate: 'abc' }]), '');
+});
