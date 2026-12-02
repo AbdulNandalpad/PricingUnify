@@ -14,9 +14,9 @@ EUROPE (origin SAP), AMERICAS (SMA), CHINA (CN), INDIA (IN). Each has its own bu
 
 ## Core concepts
 - **Stock class**: MTS (made to stock) or NonMTS. It decides which charges apply (e.g. Europe adds
-  freight/duty/tariff only for NonMTS). Resolved automatically; a part with an unresolved class prices
+  freight/duty only for NonMTS). Resolved automatically; a part with an unresolved class prices
   as MISSING (STOCK_CLASS_UNRESOLVED) — pass \`stockClass\` or call get_item_attributes.
-- **Supplier × warehouse**: freight, duty and tariff are percentage rates held per supplier and destination
+- **Supplier × warehouse**: freight and duty are percentage rates held per supplier and destination
   warehouse. Pass both \`supplier\` and \`warehouse\` to get them.
 - **Price unit**: amounts are per \`priceUnit\` pieces (C4C uses 100). The math runs per piece and is scaled
   at the end, so small costs are not rounded away.

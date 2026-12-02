@@ -25,7 +25,7 @@ const api = (base) => async (service, action, body, user = 'bob') => {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tss-config-'));
 const supplier = {
   supplier: 'REAL-SUP', supplierCountry: 'DE', version: '2026-11-26-r1', status: 'ACTIVE', supersedes: null, validFrom: '2026-11-26', validTo: null,
-  warehouses: { 1020: { freight: '0.02', duty: '0.01', tariff: '0' } },
+  warehouses: { 1020: { freight: '0.02', duty: '0.01' } },
   provenance: { source: 'HUMAN', authoredBy: 'owner', authoredAt: '2026-11-26T00:00:00Z' },
 };
 fs.writeFileSync(path.join(dir, 'supplier-config.json'), JSON.stringify([supplier]));

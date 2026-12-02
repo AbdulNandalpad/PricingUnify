@@ -25,7 +25,7 @@ const { translateCustomerPriceListRequest, renderCalculatedPriceList, buildPrice
 // margin to calculate selling price."
 const PRICING_TYPES = ['COST_PLUS', 'PRICE_LIST'];
 
-const SUPPLIER_WAREHOUSE_ADDER_FIELDS = ['freight', 'duty', 'tariff'];
+const SUPPLIER_WAREHOUSE_ADDER_FIELDS = ['freight', 'duty'];
 // MOQ is deliberately not here — it's a property of the order/part, not the supplier
 // (owner: "MOQ is not based on the supplier, its based on the order"); the MIN_QTY
 // constraint still reads it from the part's own facts, unaffected by this.
@@ -102,8 +102,8 @@ function applySupplierOverrides(facts, items, priceDate) {
       if (supplierConfig[field] !== undefined && supplierConfig[field] !== null) overrides[field] = supplierConfig[field];
     }
 
-    // Freight/duty/tariff are per-destination-warehouse, not supplier-wide (owner: "supplier
-    // is independent of the region... freight duty and tariff for specific warehouse") — a
+    // Freight/duty are per-destination-warehouse, not supplier-wide (owner: "supplier
+    // is independent of the region... freight duty for specific warehouse") — a
     // line only gets them when it names BOTH a supplier and a warehouse that supplier ships
     // to; no warehouse (or a warehouse this supplier has no entry for) falls back to
     // whatever API6/generic facts already have, same as a supplier with no override at all.
@@ -293,7 +293,7 @@ function applyPricingTypes(items) {
  * product-category-keyed — owner decision 2026-11-24), injected as one more cost candidate and
  * explicitly selected via item.selectedCostId, reusing engine-core's "an explicit selection
  * always wins" precedence — the same mechanism as the quantity-break cost. The normal build-up
- * (markup, freight/duty/tariff, pick, constraints) then applies unchanged on top. A line whose
+ * (markup, freight/duty, pick, constraints) then applies unchanged on top. A line whose
  * caller already picked a specific candidate (selectedCostId set) is left alone — the most
  * explicit choice wins. A lookup miss is a typed MISSING naming every key tried.
  */

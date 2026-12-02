@@ -126,7 +126,7 @@ test('typed failures, never an invented BOM: unknown kit, invalid quantity, a co
 test('a kit next to ordinary lines: results stay in request order and ordinary lines are unaffected', async () => {
   const r = await price({ region: 'EUROPE', items: [{ partNumber: 'EU-T100', quantity: 10 }, { partNumber: 'EU-KIT01', itemType: 'ZKIT', quantity: 1, ood: 'SAP' }, { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' }] });
   assert.deepEqual(r.body.items.map((i) => i.partNumber), ['EU-T100', 'EU-KIT01', 'EU-T100']);
-  assert.deepEqual([r.body.items[0].result.unitPrice, r.body.items[2].result.unitPrice], ['138.74', '157.07']);
+  assert.deepEqual([r.body.items[0].result.unitPrice, r.body.items[2].result.unitPrice], ['129.85', '143.74']);
 });
 
 // ---- the explode endpoint

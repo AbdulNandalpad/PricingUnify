@@ -558,7 +558,7 @@
           },
           "warehouse": {
             "type": "string",
-            "description": "Destination warehouse; with supplier selects freight/duty/tariff terms."
+            "description": "Destination warehouse; with supplier selects freight/duty terms."
           },
           "ood": {
             "type": "string",

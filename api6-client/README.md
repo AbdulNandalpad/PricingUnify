@@ -1,7 +1,7 @@
 # api6-client
 
 The single door to API6 (requirements §8). One call per pricing run; API6 delivers raw
-facts only — routing, cost candidates with provenance, elements (freight/duty/tariff
+facts only — routing, cost candidates with provenance, elements (freight/duty
 amounts, MOLV/MOV/SPU), FX — never a pre-applied markup. Output is shaped exactly like
 engine-core's `facts` argument.
 

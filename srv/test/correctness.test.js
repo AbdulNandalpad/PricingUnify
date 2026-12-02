@@ -35,12 +35,12 @@ test('C1: the same part with different suppliers prices each line on ITS OWN sup
   assert.deepEqual(await prices([
     { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' },
     { partNumber: 'EU-T100', quantity: 10, supplier: 'GLOBEX', warehouse: 'EU01' },
-  ]), ['157.07', '132.07']); // standalone: ACME 157.07, GLOBEX 132.07 (both used to answer 132.07)
+  ]), ['143.74', '126.52']); // standalone: ACME 157.07, GLOBEX 132.07 (both used to answer 132.07)
 });
 
 test('C1: a supplier line does not leak its terms onto a plain line of the same part, in either order', async () => {
-  assert.deepEqual(await prices([{ partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' }, { partNumber: 'EU-T100', quantity: 10 }]), ['157.07', '138.74']);
-  assert.deepEqual(await prices([{ partNumber: 'EU-T100', quantity: 10 }, { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' }]), ['138.74', '157.07']);
+  assert.deepEqual(await prices([{ partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' }, { partNumber: 'EU-T100', quantity: 10 }]), ['143.74', '129.85']);
+  assert.deepEqual(await prices([{ partNumber: 'EU-T100', quantity: 10 }, { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' }]), ['129.85', '143.74']);
 });
 
 test('C1: lines of one part with different host costs (price-break shape) each use their own cost', async () => {

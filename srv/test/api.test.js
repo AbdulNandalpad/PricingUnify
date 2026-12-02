@@ -323,25 +323,25 @@ async function priceRegion(region, item) {
 }
 
 test('topic 10: the Additional Cost flag (0-4) picks which elements apply, independent of stock class', async () => {
-  // P-90700: NonMTS, base 100, freight 10%, duty 5%, tariff 8% (rates on base+markup=104.7), pick 20 (qty 1).
+  // P-90700: NonMTS, base 100, freight 10%, duty 5% (rates on base+markup=104.8), pick 20 (qty 1).
   const opt0 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 0 });
   assert.equal(opt0.status, 'PRICED');
   assert.equal(opt0.result.unitPrice, '100'); // "0 - Nothing to add" -- base cost only
 
   const opt1 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 1 });
-  assert.equal(opt1.result.unitPrice, '157.64'); // "1 - Landed cost & Markup": 100 + 4.7 + 10.47 + 5.235 + 8.376 + 20
+  assert.equal(opt1.result.unitPrice, '148.75'); // "1 - Landed cost & Markup": 100 + 4.8 + 10.48 + 5.24, +6 % anticipated increase, + 20 pick
 
   const noFlag = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1 });
-  assert.equal(noFlag.result.unitPrice, '157.64'); // never setting the flag prices identically to option 1 for a NonMTS part
+  assert.equal(noFlag.result.unitPrice, '148.75'); // never setting the flag prices identically to option 1 for a NonMTS part
 
   const opt2 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 2 });
-  assert.equal(opt2.result.unitPrice, '111.09'); // "2 - Markup only": 100 + 4.7
+  assert.equal(opt2.result.unitPrice, '111.09'); // "2 - Markup only": 100 + 4.8, +6 % anticipated increase
 
   const opt3 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 3 });
-  assert.equal(opt3.result.unitPrice, '119.98'); // "3 - No Landed cost and Pick": 100 + 4.7(markup) + 8.376(tariff 8% of 104.7, not named so stays included)
+  assert.equal(opt3.result.unitPrice, '111.09'); // "3 - No Landed cost and Pick": markup only now that there is no tariff step (same as option 2)
 
   const opt4 = await priceRegion('EUROPE', { partNumber: 'P-90700', quantity: 1, additionalCost: 4 });
-  assert.equal(opt4.result.unitPrice, '148.75'); // "4 - Landed cost & Markup, No tariff": 100 + 4.7 + 10.47 + 5.235 + 20
+  assert.equal(opt4.result.unitPrice, '148.75'); // "4 - Landed cost & Markup, No tariff": same as option 1 now that there is no tariff step
 });
 
 test('topic 10: additionalCost never forces freight/duty onto an MTS part -- stock class and the flag both have to allow it', async () => {
@@ -373,16 +373,16 @@ test('India: overseas supplier (or unresolved supplier country) -- the +40% mark
   assert.equal(unknown.result.unitPrice, '70', 'an unresolved supplier country falls in the overseas branch -- the higher rate, never a silent under-price');
 });
 
-test('Americas: MTS, US supplier -- LCA Handling Fee only, no freight/duty/tariff', async () => {
+test('Americas: MTS, US supplier -- LCA Handling Fee only, no freight/duty', async () => {
   const line = await priceRegion('AMERICAS', { partNumber: 'US-P001', quantity: 10, supplierCountry: 'US' });
   assert.equal(line.status, 'PRICED');
   assert.equal(line.result.unitPrice, '110.1'); // 100 + 100*0.067(=6.7) + 34/10(=3.4)
 });
 
-test('Americas: Non-MTS, US supplier -- LCA Handling Fee plus freight/duty/tariff', async () => {
+test('Americas: Non-MTS, US supplier -- LCA Handling Fee plus freight/duty', async () => {
   const line = await priceRegion('AMERICAS', { partNumber: 'US-P002', quantity: 10, supplierCountry: 'US' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '128.24'); // 100 + 6.7 + 106.7*(0.10+0.05+0.02)(=18.139) + 3.4
+  assert.equal(line.result.unitPrice, '126.11'); // 100 + 6.7 + 106.7*(0.10+0.05)(=16.005) + 3.4
 });
 
 test('Americas: MTS, overseas supplier -- the higher overseas LCA Handling Fee tier applies', async () => {
@@ -391,10 +391,10 @@ test('Americas: MTS, overseas supplier -- the higher overseas LCA Handling Fee t
   assert.equal(line.result.unitPrice, '113.9'); // 100 + 100*0.105(=10.5) + 3.4
 });
 
-test('Americas: Non-MTS, overseas supplier -- overseas LCA Handling Fee plus freight/duty/tariff', async () => {
+test('Americas: Non-MTS, overseas supplier -- overseas LCA Handling Fee plus freight/duty', async () => {
   const line = await priceRegion('AMERICAS', { partNumber: 'US-P004', quantity: 10, supplierCountry: 'CN' });
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.unitPrice, '132.69'); // 100 + 10.5 + 110.5*(0.10+0.05+0.02)(=18.785) + 3.4
+  assert.equal(line.result.unitPrice, '130.48'); // 100 + 10.5 + 110.5*(0.10+0.05)(=16.575) + 3.4
 });
 
 test('Americas: supplierCountry resolves from supplier-config when the item only names a supplier', async () => {
@@ -416,7 +416,7 @@ test('Americas: effective-dated LCA Handling Fee -- the real 6.2%->6.7% (Jan 202
   assert.equal(after.result.unitPrice, '110.1'); // the current 6.7% rate
 });
 
-test('a supplier override changes freight/duty/tariff/MOLV/MOQ, applied over the generic API6 elements', async () => {
+test('a supplier override changes freight/duty/MOLV/MOQ, applied over the generic API6 elements', async () => {
   const withoutSupplier = await fetch(`${BASE}/rest/pricing/price`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
@@ -431,21 +431,21 @@ test('a supplier override changes freight/duty/tariff/MOLV/MOQ, applied over the
     body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [{ partNumber: 'P-70200', quantity: 30, supplier: 'ACME', warehouse: 'EU01' }] } }),
   }).then((r) => r.json());
   assert.equal(withAcme.items[0].status, 'PRICED');
-  assert.equal(withAcme.items[0].result.unitPrice, '233.15'); // ACME's EU01-warehouse rates (18%/9.5%/12% on 157.05), quantity above the part's MOQ so no constraint fires
+  assert.equal(withAcme.items[0].result.unitPrice, '213.16'); // ACME's EU01-warehouse rates (18%/9.5% on 157.05), quantity above the part's MOQ so no constraint fires
   assert.equal(withAcme.items[0].trace.constraintPasses.length, 0);
 });
 
-test('freight/duty/tariff are per-warehouse, not supplier-wide -- the same supplier prices differently depending on which warehouse the goods ship to', async () => {
+test('freight/duty are per-warehouse, not supplier-wide -- the same supplier prices differently depending on which warehouse the goods ship to', async () => {
   // P-70200: base 150, NonMTS (CMT), qty 30 -> basis = base+4.7% = 157.05, pick 21/30 = 0.7;
-  // freight/duty/tariff are RATES on that basis.
+  // freight/duty are RATES on that basis.
   const noWarehouse = await priceRegion('EUROPE', { partNumber: 'P-70200', quantity: 30, supplier: 'ACME' });
   assert.equal(noWarehouse.result.unitPrice, '181'); // no warehouse named -- falls back to the generic API6 rates (6%/2.2%/0), same as no supplier at all
 
   const euWarehouse = await priceRegion('EUROPE', { partNumber: 'P-70200', quantity: 30, supplier: 'ACME', warehouse: 'EU01' });
-  assert.equal(euWarehouse.result.unitPrice, '233.15'); // ACME's EU01 rates (18%/9.5%/12%)
+  assert.equal(euWarehouse.result.unitPrice, '213.16'); // ACME's EU01 rates (18%/9.5%)
 
   const usWarehouse = await priceRegion('EUROPE', { partNumber: 'P-70200', quantity: 30, supplier: 'ACME', warehouse: 'US01' });
-  assert.equal(usWarehouse.result.unitPrice, '267.31'); // same supplier, US01 rates (25%/15%/20%) -- a genuinely different landed cost for the same goods, same supplier
+  assert.equal(usWarehouse.result.unitPrice, '233.98'); // same supplier, US01 rates (25%/15%) -- a genuinely different landed cost for the same goods, same supplier
 });
 
 test('a below-MOQ, below-MOLV order surfaces both constraints without silently failing -- MOLV from the supplier, MOQ from the part\'s own facts', async () => {
@@ -670,7 +670,7 @@ test('EU-T100: 100 + 4.8% markup + 10%/5%/8% freight/duty/tariff on 104.8, +6% a
   assert.equal(line.status, 'PRICED');
   assert.equal(line.trace.costCandidate.value, '100.00');
   assert.equal(line.trace.stockClass, 'NonMTS');
-  assert.equal(line.result.unitPrice, '138.74');
+  assert.equal(line.result.unitPrice, '129.85');
 });
 
 test('CN-T100: JDE China route = 100 × 1.032 = 103.2 CNY; SAP route (US supplier country) = 136.22 CNY', async () => {
@@ -693,15 +693,15 @@ test('IN-T100: local supplier = 100 INR flat; overseas (or unresolved) supplier 
   assert.equal(overseas.result.unitPrice, '140');
 });
 
-test('US-T100: US supplier = 100 + 6.7% LCA + 10%/5%/8% f/d/t on 106.7 + 34/10 pick = 134.64 USD; overseas = 139.32 USD', async () => {
+test('US-T100: US supplier = 100 + 6.7% LCA + 10%/5% f/d on 106.7 + 34/10 pick = 126.11 USD; overseas = 130.48 USD', async () => {
   const domestic = await priceRegion('AMERICAS', { partNumber: 'US-T100', quantity: 10, supplierCountry: 'US' });
   assert.equal(domestic.status, 'PRICED');
   assert.equal(domestic.trace.stockClass, 'NonMTS');
-  assert.equal(domestic.result.unitPrice, '134.64');
+  assert.equal(domestic.result.unitPrice, '126.11');
 
   const overseas = await priceRegion('AMERICAS', { partNumber: 'US-T100', quantity: 10 });
   assert.equal(overseas.status, 'PRICED');
-  assert.equal(overseas.result.unitPrice, '139.32'); // 10.5% LCA instead of 6.7%, and the f/d/t rates apply on the larger 110.5 basis
+  assert.equal(overseas.result.unitPrice, '130.48'); // 10.5% LCA instead of 6.7%, and the f/d rates apply on the larger 110.5 basis
 });
 
 test('listSuppliers returns every supplier globally, independent of region', async () => {
@@ -715,34 +715,35 @@ test('listSuppliers returns every supplier globally, independent of region', asy
   // are present, not that they're alone.
   for (const expected of ['ACME', 'GLOBEX', 'INITECH', 'US-ACME']) assert.ok(ids.includes(expected), `missing ${expected}`);
   const initech = suppliers.find((s) => s.supplier === 'INITECH');
-  assert.equal(initech.warehouses.EU01.tariff, '0.2'); // a RATE: 20%
+  assert.equal(initech.warehouses.EU01.freight, '0.12'); // a RATE: 12%
+  assert.equal(initech.warehouses.EU01.tariff, undefined); // there is no tariff any more
   assert.equal(initech.supplierCountry, 'CN');
 });
 
 test('same part shipped to the same warehouse via three different suppliers — three different landed costs, driven by the supplier\'s per-warehouse terms, not the region', async () => {
-  // EU-T100 qty 10, NonMTS: 100 + 4.7 markup + supplier freight + duty + tariff + 2 pick.
+  // EU-T100 qty 10, NonMTS: 100 + 4.8 markup + supplier freight + duty + 2 pick, +6 % anticipated increase.
   const acme = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' });
-  assert.equal(acme.result.unitPrice, '157.07'); // 104.7 * (0.18+0.095+0.12) = 41.36
+  assert.equal(acme.result.unitPrice, '143.74'); // 104.8 * (0.18+0.095) = 28.82
 
   const globex = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'GLOBEX', warehouse: 'EU01' });
-  assert.equal(globex.result.unitPrice, '132.07'); // 104.7 * (0.08+0.04+0.05) = 17.8
+  assert.equal(globex.result.unitPrice, '126.52'); // 104.8 * (0.08+0.04) = 12.58
 
   const initech = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'INITECH', warehouse: 'EU01' });
-  assert.equal(initech.result.unitPrice, '155.4'); // 104.7 * (0.12+0.06+0.2) = 39.79
+  assert.equal(initech.result.unitPrice, '133.18'); // 104.8 * (0.12+0.06) = 18.86
 
   const none = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10 });
-  assert.equal(none.result.unitPrice, '138.74'); // no supplier -> the part's own generic rates (10%/5%/8%)
+  assert.equal(none.result.unitPrice, '129.85'); // no supplier -> the part's own generic rates (10%/5%)
 });
 
 test('the same supplier (ACME) prices the same part differently depending on the destination warehouse', async () => {
   const toEurope = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01' });
-  assert.equal(toEurope.result.unitPrice, '157.07'); // ACME's EU01 rates (18%/9.5%/12%)
+  assert.equal(toEurope.result.unitPrice, '143.74'); // ACME's EU01 rates (18%/9.5%)
 
   const toAmericas = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'US01' });
-  assert.equal(toAmericas.result.unitPrice, '179.84'); // same ACME, US01 rates (25%/15%/20%) -- ships the same goods, different landed cost
+  assert.equal(toAmericas.result.unitPrice, '157.62'); // same ACME, US01 rates (25%/15%) -- ships the same goods, different landed cost
 
   const noWarehouse = await priceRegion('EUROPE', { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME' });
-  assert.equal(noWarehouse.result.unitPrice, '138.74'); // ACME named but no warehouse -- falls back to the part's own generic rates
+  assert.equal(noWarehouse.result.unitPrice, '129.85'); // ACME named but no warehouse -- falls back to the part's own generic rates
 });
 
 test('getEffectiveRegionRoute and getEffectivePartyConfig are readable by a PricingAdmin', async () => {
@@ -777,9 +778,9 @@ test('PRICE_LIST sources the cost from the supplier price list; the normal build
   const [line] = (await res.json()).items;
   assert.equal(line.status, 'PRICED');
   // Price-list cost 90.00 (ACME list, minQty-1 tier) replaces the ERP/CCD 100.00, then the
-  // normal NonMTS build-up applies: 90 + 4.7% = 94.23, + freight 10% + duty 5% + tariff 8%
+  // normal NonMTS build-up applies: 90 + 4.7% = 94.23, + freight 10% + duty 5%
   // of 94.23 (= 9.423 + 4.7115 + 7.5384), + pick 20/10 = 2 -> 117.9029 -> 117.9.
-  assert.equal(line.result.unitPrice, '125.07');
+  assert.equal(line.result.unitPrice, '117.08');
   assert.equal(line.trace.costCandidate.source.system, 'PRICE_LIST');
   assert.equal(line.trace.costCandidate.source.field, 'SUPPLIER:ACME'); // which key matched -- never silent
   assert.equal(line.trace.costCandidate.selectedBy, 'USER'); // explicit per-line selection, same precedence as always
@@ -795,7 +796,7 @@ test('PRICE_LIST falls back from supplier to product category for the lookup key
   });
   const [line] = (await res.json()).items;
   assert.equal(line.status, 'PRICED');
-  // Category list cost 80.00; P-10023 is MTS so no freight/duty/tariff:
+  // Category list cost 80.00; P-10023 is MTS so no freight/duty:
   // 80 + 4.7% (3.76) + pick 21/1 (21) = 104.76.
   assert.equal(line.result.unitPrice, '109.87');
   assert.equal(line.trace.costCandidate.source.field, 'CATEGORY:SEALS');
@@ -847,7 +848,7 @@ test('an OPPORTUNITY is cost only: the result carries landedCost and never a pri
   assert.equal(body.costOnly, true);
   const [line] = body.items;
   assert.equal(line.status, 'PRICED');
-  assert.equal(line.result.landedCost, '138.74');
+  assert.equal(line.result.landedCost, '129.85');
   assert.equal(line.result.unitPrice, undefined);
   assert.equal(line.result.price, undefined);
   assert.equal(line.result.margin, undefined);
@@ -1015,11 +1016,11 @@ test('getCustomerPriceList accepts the raw ABSL payload and answers the calculat
   const [l10, l20, l30] = body.calculatedPriceList;
 
   assert.equal(l10.lineId, '10');
-  assert.equal(l10.costPlusUnitAmt, '157.07');
+  assert.equal(l10.costPlusUnitAmt, '143.74');
   assert.equal(l10.costFechedFrom, 'CCD');
   assert.equal(l10.messageCode, 'M1'); // the ABSL's own "cost from CCD" convention
   assert.match(l10.explainCostDesc, /SCM_MARKUP \+4\.80/);
-  assert.match(l10.explainCostDesc, /ANTICIPATED_COST_INCREASE \+8\.77/); // 6 % of 146.196 (cost + markup + freight + duty + tariff)
+  assert.match(l10.explainCostDesc, /ANTICIPATED_COST_INCREASE \+8\.02/); // 6 % of 133.62 (cost + markup + freight + duty)
   assert.match(l10.explainCostDesc, /config 2026\.08\.0/);
 
   assert.equal(l20.costPlusUnitAmt, '113.19');
@@ -1221,10 +1222,10 @@ test('a cost the host already holds (hostCost, the BI contract\'s "Cost Handed O
     body: JSON.stringify({ payload: { region: 'EUROPE', items: [{ partNumber: 'EU-T100', quantity: 10, additionalCost, hostCost: { value: '80.00', currency: 'EUR' } }] } }),
   })).json()).items[0];
 
-  // Flag 1: additions apply to the C4C cost: 80 + 4.7 % markup, then freight 10 % / duty 5 % / tariff 8 % of (80+3.76), + pick 20/10 = 105.02
+  // Flag 1: additions apply to the C4C cost: 80 + 4.7 % markup, then freight 10 % / duty 5 % of (80+3.84), + pick 20/10 = 105.02
   const one = await price('1');
   assert.equal(one.status, 'PRICED');
-  assert.equal(one.result.unitPrice, '111.41');
+  assert.equal(one.result.unitPrice, '104.3');
   assert.equal(one.trace.costCandidate.source.system, 'C4C'); // beat the recorded CCD cost (100) — explicit selection wins
   assert.equal(one.trace.costCandidate.selectedBy, 'USER');
   assert.equal(one.trace.costCandidate.basis, 'MANUAL');
@@ -1256,7 +1257,7 @@ test('price/cost unit: priceUnit 100 returns the amount per 100 pieces (rounded 
 // The owner's real BI/C4C line: "[AddCost 1] .0219 EUR (Unit Cost) x 1 (Qty) x 1.048 (SCM Markup) x 1.01
 // (Landed Cost Factor) + 6% (Anticipated Cost Increase) + 21 EUR (Pick Charge); cost taken from Central
 // Cost Database" -- C4C shows 2,102.46 EUR per 100 PC for it. Hand: (0.0219 + 0.0219*0.048 = 0.0229512)
-// x 1.01 (supplier X_SIL -> warehouse 1020: freight 0.6 % + duty 0.4 %, tariff 0) = 0.02318 -> x 1.06
+// x 1.01 (supplier X_SIL -> warehouse 1020: freight 0.6 % + duty 0.4 %) = 0.02318 -> x 1.06
 // = 0.0245709 -> + 21 pick / qty 1 = 21.0245709 per piece -> x 100 = 2102.457 -> 2102.46.
 test('the real BI sample line (0.0219 EUR, qty 1, price unit 100) reproduces C4C\'s 2,102.46 EUR', async () => {
   const res = await fetch(`${BASE}/rest/pricing/price`, {

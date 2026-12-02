@@ -159,7 +159,48 @@
             </VBox>
           </IconTabFilter>
 
-          <!-- Suppliers: freight / duty / tariff rates per destination warehouse -->
+          <!-- Freight & duty table: every supplier x destination warehouse on one sheet (edit, import Excel/CSV, export CSV) -->
+          <IconTabFilter text="{i18n>tabTerms}" key="terms" icon="sap-icon://shipping-status">
+            <VBox class="adminBody">
+              <MessageStrip text="{i18n>termsHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
+              <Table id="termsTable" items="{vm>/terms/rows}" growing="true" growingThreshold="100" growingScrollToLoad="false" inset="false" noDataText="{i18n>termsNone}" sticky="ColumnHeaders,HeaderToolbar">
+                <headerToolbar>
+                  <OverflowToolbar>
+                    <Title text="{i18n>termsTitle}"/>
+                    <Text text="{parts: ['i18n>termsCount', 'vm>/terms/count', 'vm>/terms/suppliers', 'vm>/terms/pending'], formatter: '.formatTermsCount'}" class="adminHint"/>
+                    <ToolbarSpacer/>
+                    <SearchField width="14rem" placeholder="{i18n>termsSearch}" liveChange=".onTermSearch" search=".onTermSearch"/>
+                    <Button text="{i18n>termsImport}" icon="sap-icon://upload" press=".onImportTerms" enabled="{session>/configEditable}"/>
+                    <Button text="{i18n>termsExport}" icon="sap-icon://download" press=".onExportTerms"/>
+                    <Button text="{i18n>termsAddRow}" icon="sap-icon://add" press=".onAddTermRow" enabled="{session>/configEditable}"/>
+                    <Button text="{i18n>termsSave}" type="Emphasized" icon="sap-icon://save" press=".onSaveTerms" enabled="{= ${session>/configEditable} &amp;&amp; !${vm>/busy} &amp;&amp; ${vm>/terms/pending} > 0 }"/>
+                  </OverflowToolbar>
+                </headerToolbar>
+                <columns>
+                  <Column width="11rem"><Text text="{i18n>supplierId}"/></Column>
+                  <Column width="7rem"><Text text="{i18n>supplierCountry}"/></Column>
+                  <Column width="9rem"><Text text="{i18n>colWarehouse}"/></Column>
+                  <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
+                  <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
+                  <Column width="3rem"><Text text=""/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem>
+                    <cells>
+                      <Input value="{vm>supplier}" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
+                      <Input value="{vm>supplierCountry}" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
+                      <Input value="{vm>warehouse}" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
+                      <Input value="{vm>freightPct}" type="Number" textAlign="End" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
+                      <Input value="{vm>dutyPct}" type="Number" textAlign="End" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
+                      <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveTermRow" enabled="{session>/configEditable}"/>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
+            </VBox>
+          </IconTabFilter>
+
+          <!-- Suppliers: freight / duty rates per destination warehouse -->
           <IconTabFilter text="{i18n>tabSuppliers}" key="suppliers" icon="sap-icon://supplier">
             <VBox class="adminBody">
               <MessageStrip text="{i18n>suppliersHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
@@ -205,7 +246,6 @@
                       <Column width="8rem"><Text text="{i18n>colWarehouse}"/></Column>
                       <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
                       <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
-                      <Column width="8rem" hAlign="End"><Text text="{i18n>tariffPct}"/></Column>
                       <Column width="3rem"><Text text=""/></Column>
                     </columns>
                     <items>
@@ -214,7 +254,6 @@
                           <Input value="{vm>code}"/>
                           <Input value="{vm>freightPct}" type="Number" textAlign="End"/>
                           <Input value="{vm>dutyPct}" type="Number" textAlign="End"/>
-                          <Input value="{vm>tariffPct}" type="Number" textAlign="End"/>
                           <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveWarehouse"/>
                         </cells>
                       </ColumnListItem>

@@ -68,6 +68,9 @@ service ConfigService {
   action saveSupplierConfig(payload: Map) returns Map;
 
   @requires: 'PricingAdmin'
+  action importSupplierTerms(payload: Map) returns Map;
+
+  @requires: 'PricingAdmin'
   action saveRegionRoute(payload: Map) returns Map;
 
   @requires: 'PricingAdmin'

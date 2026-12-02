@@ -99,28 +99,23 @@
   "elements": {
     "US-P001": {
       "freight": "0.1",
-      "duty": "0.05",
-      "tariff": "0.02"
+      "duty": "0.05"
     },
     "US-P002": {
       "freight": "0.1",
-      "duty": "0.05",
-      "tariff": "0.02"
+      "duty": "0.05"
     },
     "US-P003": {
       "freight": "0.1",
-      "duty": "0.05",
-      "tariff": "0.02"
+      "duty": "0.05"
     },
     "US-P004": {
       "freight": "0.1",
-      "duty": "0.05",
-      "tariff": "0.02"
+      "duty": "0.05"
     },
     "US-T100": {
       "freight": "0.1",
-      "duty": "0.05",
-      "tariff": "0.08"
+      "duty": "0.05"
     }
   },
   "classification": {

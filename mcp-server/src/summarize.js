@@ -72,7 +72,7 @@ function hintFor(line) {
   switch (reason) {
     case 'NO_CANDIDATES': return 'No cost was found for this part. Check the part number, region and (in live mode) that the cost source answers for it.';
     case 'STOCK_CLASS_UNRESOLVED': return 'Stock class could not be determined. Pass stockClass ("MTS" or "NonMTS") explicitly, or call get_item_attributes first.';
-    case 'RATE_MISSING': return 'A charge rate this region needs is missing (usually freight/duty/tariff for the supplier × warehouse). Pass supplier and warehouse.';
+    case 'RATE_MISSING': return 'A charge rate this region needs is missing (usually freight/duty for the supplier × warehouse). Pass supplier and warehouse.';
     case 'AMOUNT_MISSING': return 'A fixed charge amount this region needs is missing.';
     case 'QUANTITY_INVALID': return 'Quantity must be a number greater than 0.';
     case 'SELECTED_COST_NOT_FOUND': return 'The requested cost candidate does not exist for this part. Omit selectedCostId to let the region\'s cost-source order choose.';

@@ -1,7 +1,11 @@
 sap.ui.define([
   "./BaseController",
-  "sap/ui/model/json/JSONModel"
-], function (BaseController, JSONModel) {
+  "sap/ui/model/json/JSONModel",
+  "sap/ui/model/Filter",
+  "sap/ui/model/FilterOperator",
+  "../util/XlsxReader",
+  "../util/Tabular"
+], function (BaseController, JSONModel, Filter, FilterOperator, XlsxReader, Tabular) {
   "use strict";
 
   function joinSeq(arr) { return Array.isArray(arr) ? arr.join(", ") : ""; }
@@ -37,7 +41,8 @@ sap.ui.define([
         sheet: { seqDefault: "", seqMTS: "", seqNonMTS: "", buildUp: [], constraintCount: 0, version: "", validFrom: today, loaded: null },
         versions: [],
         connections: null,
-        suppliers: { list: [], doc: null, isNew: false, versionCount: 0 }
+        suppliers: { list: [], doc: null, isNew: false, versionCount: 0 },
+        terms: { rows: [], count: 0, suppliers: 0, baseline: {} }
       });
       this.getView().setModel(vm, "vm");
 
@@ -76,9 +81,10 @@ sap.ui.define([
       this._loadVersions();
       this._loadConnections();
       this._loadSuppliers();
+      this._loadTerms();
     },
 
-    // ---- Suppliers: freight / duty / tariff RATES per supplier x destination warehouse ----
+    // ---- Suppliers: freight / duty RATES per supplier x destination warehouse ----
     // Shown and typed as percentages (0.6 = 0.6 %), stored as ratios (0.006). Every save is a
     // new effective-dated version (validated server-side, provenance stamped by the server).
     _ratioToPct: function (r) {
@@ -121,7 +127,7 @@ sap.ui.define([
           currentVersion: d.version, version: today + "-r" + n, validFrom: today,
           warehouses: Object.keys(d.warehouses || {}).map(function (code) {
             var w = d.warehouses[code] || {};
-            return { code: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty), tariffPct: that._ratioToPct(w.tariff) };
+            return { code: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty) };
           })
         });
       }).catch(function (err) { that._message(String(err.message || err), "Error"); });
@@ -130,12 +136,12 @@ sap.ui.define([
       var vm = this._vm();
       var today = new Date().toISOString().slice(0, 10);
       vm.setProperty("/suppliers/isNew", true);
-      vm.setProperty("/suppliers/doc", { supplier: "", supplierCountry: "", molv: "", currentVersion: "", version: today + "-r1", validFrom: today, warehouses: [{ code: "", freightPct: "", dutyPct: "", tariffPct: "" }] });
+      vm.setProperty("/suppliers/doc", { supplier: "", supplierCountry: "", molv: "", currentVersion: "", version: today + "-r1", validFrom: today, warehouses: [{ code: "", freightPct: "", dutyPct: "" }] });
     },
     onAddWarehouse: function () {
       var vm = this._vm();
       var rows = vm.getProperty("/suppliers/doc/warehouses");
-      rows.push({ code: "", freightPct: "", dutyPct: "", tariffPct: "" });
+      rows.push({ code: "", freightPct: "", dutyPct: "" });
       vm.setProperty("/suppliers/doc/warehouses", rows);
     },
     onRemoveWarehouse: function (oEvent) {
@@ -155,7 +161,7 @@ sap.ui.define([
       d.warehouses.forEach(function (w) {
         var code = String(w.code || "").trim();
         if (!code) { return; }
-        warehouses[code] = { freight: that._pctToRatio(w.freightPct), duty: that._pctToRatio(w.dutyPct), tariff: that._pctToRatio(w.tariffPct) };
+        warehouses[code] = { freight: that._pctToRatio(w.freightPct), duty: that._pctToRatio(w.dutyPct) };
       });
       var payload = { supplier: id, version: d.version, validFrom: d.validFrom || undefined, supplierCountry: String(d.supplierCountry || "").trim() || null,
         molv: String(d.molv || "").trim() || null, warehouses: warehouses };
@@ -166,6 +172,178 @@ sap.ui.define([
           return that._loadSuppliers().then(function () { return that._openSupplier(id); });
         })
         .catch(function (err) { that._message(String(err.message || err), "Error"); })
+        .finally(function () { vm.setProperty("/busy", false); });
+    },
+
+
+    // ---- Freight & duty TABLE: every supplier x destination warehouse on one sheet ----
+    // Percentages as typed (0.6 = 0.6 %). Rows can be edited here, imported from Excel/CSV (merged into the table, nothing is
+    // saved until Save) and exported as CSV. Save sends the whole table: a supplier whose rows changed gets a new effective-dated
+    // version, an unchanged one is left alone (server: importSupplierTerms).
+    _termKey: function (r) { return String(r.supplier || "").trim() + "\u0001" + String(r.warehouse || "").trim(); },
+    _termSig: function (r) { return [r.supplierCountry, r.freightPct, r.dutyPct].map(function (v) { return String(v === undefined || v === null ? "" : v).trim(); }).join("|"); },
+
+    _loadTerms: function () {
+      var that = this;
+      var vm = this._vm();
+      return this.callRest("/rest/config/listSuppliers").then(function (res) {
+        var rows = [];
+        (res.suppliers || []).forEach(function (d) {
+          var codes = Object.keys(d.warehouses || {});
+          if (codes.length === 0) { rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: "", freightPct: "", dutyPct: "" }); }
+          codes.forEach(function (code) {
+            var w = d.warehouses[code] || {};
+            rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty) });
+          });
+        });
+        rows.sort(function (a, b) { return a.supplier.localeCompare(b.supplier) || a.warehouse.localeCompare(b.warehouse); });
+        var baseline = {};
+        rows.forEach(function (r) { baseline[that._termKey(r)] = that._termSig(r); });
+        vm.setProperty("/terms/baseline", baseline);
+        vm.setProperty("/terms/rows", rows);
+        that._countTerms();
+      }).catch(function () { /* non-admin or backend down: the tab shows its empty state */ });
+    },
+
+    _countTerms: function () {
+      var rows = this._vm().getProperty("/terms/rows") || [];
+      var base = this._vm().getProperty("/terms/baseline") || {};
+      var that = this;
+      var names = {};
+      var changed = 0;
+      rows.forEach(function (r) {
+        if (String(r.supplier || "").trim()) { names[String(r.supplier).trim()] = true; }
+        if (base[that._termKey(r)] !== that._termSig(r)) { changed++; }
+      });
+      var removed = Object.keys(base).filter(function (k) { return !rows.some(function (r) { return that._termKey(r) === k; }); }).length;
+      this._vm().setProperty("/terms/count", rows.length);
+      this._vm().setProperty("/terms/suppliers", Object.keys(names).length);
+      this._vm().setProperty("/terms/pending", changed + removed);
+    },
+
+    onTermEdited: function () { this._countTerms(); },
+
+    formatTermsCount: function (text, count, suppliers, pending) {
+      return String(text || "").replace("{0}", count || 0).replace("{1}", suppliers || 0).replace("{2}", pending || 0);
+    },
+
+    onTermSearch: function (oEvent) {
+      var q = String(oEvent.getParameter("newValue") !== undefined ? oEvent.getParameter("newValue") : oEvent.getParameter("query") || "").trim();
+      var binding = this.byId("termsTable").getBinding("items");
+      binding.filter(q ? new Filter({ filters: [
+        new Filter("supplier", FilterOperator.Contains, q), new Filter("warehouse", FilterOperator.Contains, q), new Filter("supplierCountry", FilterOperator.Contains, q)
+      ], and: false }) : []);
+    },
+
+    onAddTermRow: function () {
+      var vm = this._vm();
+      var rows = vm.getProperty("/terms/rows");
+      rows.unshift({ supplier: "", supplierCountry: "", warehouse: "", freightPct: "", dutyPct: "" });
+      vm.setProperty("/terms/rows", rows);
+      this._countTerms();
+    },
+
+    onRemoveTermRow: function (oEvent) {
+      var vm = this._vm();
+      var row = oEvent.getSource().getBindingContext("vm").getObject();
+      var rows = vm.getProperty("/terms/rows");
+      rows.splice(rows.indexOf(row), 1);
+      vm.setProperty("/terms/rows", rows);
+      this._countTerms();
+    },
+
+    onExportTerms: function () {
+      var rows = [["Supplier", "Supplier country", "Warehouse", "Freight %", "Duty %"]].concat((this._vm().getProperty("/terms/rows") || []).map(function (r) {
+        return [r.supplier, r.supplierCountry, r.warehouse, r.freightPct, r.dutyPct];
+      }));
+      var blob = new Blob(["﻿" + Tabular.toCsv(rows)], { type: "text/csv;charset=utf-8" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "freight-duty-terms-" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    },
+
+    onImportTerms: function () {
+      var that = this;
+      var input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".xlsx,.csv,.txt,.tsv";
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        if (!file) { return; }
+        var reader = new FileReader();
+        var done = function (cells) { that._mergeTermRows(cells, file.name); };
+        if (/\.xlsx$/i.test(file.name)) {
+          reader.onload = function () {
+            XlsxReader.read(reader.result).then(function (sheets) {
+              var chosen = sheets.find(function (s) {
+                var head = (s.rows.find(function (r) { return r && r.some(function (c) { return String(c || "").trim() !== ""; }); }) || []).map(Tabular.squash);
+                return head.indexOf("supplier") >= 0 && head.some(function (h) { return h.indexOf("warehouse") === 0; });
+              });
+              if (!chosen) { throw new Error(that.getView().getModel("i18n").getResourceBundle().getText("termsNoSheet")); }
+              done(chosen.rows);
+            }).catch(function (err) { that._message(String((err && err.message) || err), "Warning"); });
+          };
+          reader.readAsArrayBuffer(file);
+        } else {
+          reader.onload = function () { done(Tabular.parse(String(reader.result || ""))); };
+          reader.readAsText(file);
+        }
+      });
+      input.click();
+    },
+
+    /** Rows of cells (header first) -> merged into the table by supplier + warehouse; nothing is saved yet. */
+    _mergeTermRows: function (cells, fileName) {
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var vm = this._vm();
+      var headerAt = cells.findIndex(function (r) { return r && r.some(function (c) { return String(c || "").trim() !== ""; }); });
+      var head = (cells[headerAt] || []).map(Tabular.squash);
+      var col = function () {
+        for (var a = 0; a < arguments.length; a++) { var i = head.indexOf(arguments[a]); if (i >= 0) { return i; } }
+        return -1;
+      };
+      var cSup = col("supplier", "supplierid"), cCountry = col("suppliercountry", "country"), cWh = col("warehouse", "warehouseid", "warehousecode");
+      var cF = col("freight", "freightpct", "freightpercent"), cD = col("duty", "dutypct", "dutypercent");
+      if (cSup < 0 || cWh < 0 || cF < 0 || cD < 0) { this._message(bundle.getText("termsNoColumns"), "Warning"); return; }
+      var rows = vm.getProperty("/terms/rows") || [];
+      var byKey = {};
+      var that = this;
+      rows.forEach(function (r) { byKey[that._termKey(r)] = r; });
+      var added = 0, changed = 0, same = 0, read = 0;
+      cells.slice(headerAt + 1).forEach(function (c) {
+        var supplier = String(c[cSup] === undefined ? "" : c[cSup]).trim();
+        if (!supplier) { return; }
+        read++;
+        var incoming = { supplier: supplier, supplierCountry: cCountry >= 0 ? String(c[cCountry] === undefined ? "" : c[cCountry]).trim() : "",
+          warehouse: String(c[cWh] === undefined ? "" : c[cWh]).trim(), freightPct: String(c[cF] === undefined ? "" : c[cF]).trim(), dutyPct: String(c[cD] === undefined ? "" : c[cD]).trim() };
+        var key = that._termKey(incoming);
+        var hit = byKey[key];
+        if (!hit) { rows.push(incoming); byKey[key] = incoming; added++; return; }
+        if (!incoming.supplierCountry) { incoming.supplierCountry = hit.supplierCountry; }
+        if (that._termSig(hit) === that._termSig(incoming)) { same++; return; }
+        hit.supplierCountry = incoming.supplierCountry; hit.freightPct = incoming.freightPct; hit.dutyPct = incoming.dutyPct;
+        changed++;
+      });
+      vm.setProperty("/terms/rows", rows);
+      this._countTerms();
+      this._message(bundle.getText("termsImported", [read, fileName, added, changed, same]), read ? "Information" : "Warning");
+    },
+
+    onSaveTerms: function () {
+      var that = this;
+      var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var rows = (vm.getProperty("/terms/rows") || []).filter(function (r) { return String(r.supplier || "").trim(); });
+      if (rows.length === 0) { this._message(bundle.getText("termsNothing"), "Warning"); return; }
+      vm.setProperty("/busy", true);
+      this.callRest("/rest/config/importSupplierTerms", { body: { payload: { rows: rows } } })
+        .then(function (res) {
+          that._message(bundle.getText("termsSaved", [res.created, (res.unchanged || []).length]), "Success");
+          return Promise.all([that._loadTerms(), that._loadSuppliers()]);
+        })
+        .catch(function (err) { that._message(String((err && err.message) || err), "Error"); })
         .finally(function () { vm.setProperty("/busy", false); });
     },
 

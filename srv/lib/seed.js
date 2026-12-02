@@ -47,7 +47,7 @@ function seedRegionConfig() {
     defaultWarehouse: '1020',
     // Topic 10: the host UI's line-level "Additional Cost" selector (0-4) picks which of
     // these elements apply for that one line, independent of stock class — e.g. "2 - Markup
-    // only" means markup fires but freight/duty/tariff/pick don't, even for an otherwise
+    // only" means markup fires but freight/duty/pick don't, even for an otherwise
     // Non-MTS part. See srv/pricing-service.js:applyAdditionalCostFlags.
     additionalCostMap: {
       0: { markup: false, landedCost: false, tariff: false, pick: false }, // "0 - Nothing to add"
@@ -60,7 +60,7 @@ function seedRegionConfig() {
     // freight+duty on top of the base cost, MTS does not (moving-average cost is already
     // "clean"). SCM markup and pick apply to both classes either way. Each element also
     // respects the Additional Cost flag above when a line sets one.
-    // Owner correction (2026-08-26): freight, duty and tariff are PERCENTAGES applied on
+    // Owner correction (2026-08-26): freight and duty are PERCENTAGES applied on
     // (base cost + markup), not fixed amounts — FACTORs with basis [BASE_COST, SCM_MARKUP],
     // rates read per line from the part's data / the supplier's warehouse terms (a rate of
     // 0.10 = 10%). A skipped SCM_MARKUP (Additional Cost flag) contributes 0 to the basis,
@@ -70,13 +70,12 @@ function seedRegionConfig() {
       { id: 'SCM_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.048, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
       { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
       { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'TARIFF', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], rateRef: 'tariff', when: "item.includeTariff !== false", provenance: HUMAN_PROVENANCE },
       // Owner 2026-11-24, after the real BI sample ("[AddCost 1] .0219 EUR x 1.048 (SCM Markup)
       // x 1.01 (Landed Cost Factor) + 6% (Anticipated Cost Increase) + 21 EUR (Pick Charge)"):
       // markup 4.8 %, a 6 % "Anticipated Cost Increase" on the running total (cost + markup +
       // landed costs), and a 21 EUR pick charge per order. The anticipated increase follows the
       // markup's Additional Cost switch (flag 0 hands the cost back 1:1).
-      { id: 'ANTICIPATED_COST_INCREASE', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP', 'FREIGHT', 'DUTY', 'TARIFF'], rate: 0.06, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
+      { id: 'ANTICIPATED_COST_INCREASE', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP', 'FREIGHT', 'DUTY'], rate: 0.06, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
       { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 21, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE },
     ],
     constraints: [
@@ -220,7 +219,7 @@ function seedIndiaRegionConfig() {
 }
 
 /**
- * Americas (topic 4, new region): Non-MTS gets freight+duty+tariff on top of the base cost
+ * Americas (topic 4, new region): Non-MTS gets freight+duty on top of the base cost
  * (per-supplier percentages, via F41291 in the real system — the same shape our existing
  * supplier-config mechanism already models); MTS does not. Both classes get the LCA Handling
  * Fee (this region's name for the SCM markup) and a flat $34 Pick charge (not per-part, unlike
@@ -245,12 +244,11 @@ function seedAmericasRegionConfig() {
     // conservative higher rate, never a silent under-price, and visible in the trace.
     { id: 'LCA_HANDLING_LOCAL', type: 'FACTOR', basis: ['BASE_COST'], rate: localRate, when: "item.supplierCountry === 'US'", provenance: HUMAN_PROVENANCE },
     { id: 'LCA_HANDLING_OVERSEAS', type: 'FACTOR', basis: ['BASE_COST'], rate: overseasRate, when: "item.supplierCountry !== 'US'", provenance: HUMAN_PROVENANCE },
-    // Owner correction (2026-08-26): freight/duty/tariff are percentages on (base cost +
+    // Owner correction (2026-08-26): freight/duty are percentages on (base cost +
     // markup) — here the markup is the LCA Handling Fee, whichever tier fired (the skipped
     // tier contributes 0 to the basis, the topic-3 mechanism).
     { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'freight', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
     { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'duty', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
-    { id: 'TARIFF', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'tariff', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
     { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, provenance: HUMAN_PROVENANCE },
   ];
 
@@ -295,13 +293,13 @@ function seedAmericasRegionConfig() {
  * sequence (which only picks WHICH cost candidate to use). A line only gets these when the
  * caller names BOTH a supplier and a warehouse that supplier has terms for; with no supplier,
  * no warehouse, or a warehouse the supplier doesn't ship to, pricing uses whatever API6
- * already put in facts.elements (see api6-client/recorded/europe-default.json's tariff:"0",
+ * already put in facts.elements (see api6-client/recorded/europe-default.json,
  * moq:"1" defaults) — there's no wildcard supplier-config entry to fall back to.
  *
  * A supplier is independent of region (owner, 2026-08-26: "supplier is independent of the
  * region... they manufacture items and they send it to warehouse in US or CN or IN or EUR") —
  * one supplier document per supplier id, no region/salesOrg scoping. `supplierCountry` is a
- * single supplier-wide attribute; freight/duty/tariff are per-destination-warehouse, since
+ * single supplier-wide attribute; freight/duty are per-destination-warehouse, since
  * the same supplier ships the same goods to different warehouses at different logistics
  * costs. ACME deliberately ships to all four regions' warehouses to demonstrate that; GLOBEX
  * and INITECH each ship to a subset.
@@ -314,21 +312,21 @@ function seedSupplierConfigs() {
       supplierCountry: 'DE',
       molv: '300.00',
       warehouses: {
-        EU01: { freight: '0.18', duty: '0.095', tariff: '0.12' },
-        US01: { freight: '0.25', duty: '0.15', tariff: '0.2' },
-        CN01: { freight: '0.3', duty: '0.2', tariff: '0.28' },
-        IN01: { freight: '0.22', duty: '0.12', tariff: '0.15' },
+        EU01: { freight: '0.18', duty: '0.095' },
+        US01: { freight: '0.25', duty: '0.15' },
+        CN01: { freight: '0.3', duty: '0.2' },
+        IN01: { freight: '0.22', duty: '0.12' },
       },
     },
     {
       // The real supplier of the BI sample part (OR1600810-V9005, Siliconiton S.r.l.), shipping to
       // the SAP warehouse 1020. Freight + duty are split so together they equal the BI's single
-      // 1 % landed-cost factor (0.6 % + 0.4 %); no tariff inside the EU. Demo terms — replace
+      // 1 % landed-cost factor (0.6 % + 0.4 %). Demo terms — replace
       // with the real ones in the Suppliers config.
       supplier: 'X_SIL',
       supplierCountry: 'IT',
       warehouses: {
-        '1020': { freight: '0.006', duty: '0.004', tariff: '0' },
+        '1020': { freight: '0.006', duty: '0.004' },
       },
     },
     {
@@ -336,7 +334,7 @@ function seedSupplierConfigs() {
       supplierCountry: 'NL',
       molv: '50.00',
       warehouses: {
-        EU01: { freight: '0.08', duty: '0.04', tariff: '0.05' },
+        EU01: { freight: '0.08', duty: '0.04' },
       },
     },
     {
@@ -344,8 +342,8 @@ function seedSupplierConfigs() {
       supplierCountry: 'CN',
       molv: '50.00',
       warehouses: {
-        EU01: { freight: '0.12', duty: '0.06', tariff: '0.2' },
-        CN01: { freight: '0.05', duty: '0.02', tariff: '0.03' },
+        EU01: { freight: '0.12', duty: '0.06' },
+        CN01: { freight: '0.05', duty: '0.02' },
       },
     },
     // Exists purely so pricing can resolve item.supplierCountry from supplier master data
@@ -354,15 +352,15 @@ function seedSupplierConfigs() {
     { supplier: 'US-ACME', supplierCountry: 'US' },
     // Dummy test suppliers (2026-08-26, per owner request for more countries/factors to
     // test with): each ships from a different country with deliberately distinct
-    // freight/duty/tariff so a tester can tell suppliers apart by the price alone.
+    // freight/duty so a tester can tell suppliers apart by the price alone.
     {
       supplier: 'TOKYO',
       supplierCountry: 'JP',
       molv: '500.00',
       warehouses: {
-        EU01: { freight: '0.2', duty: '0.11', tariff: '0.15' },
-        US01: { freight: '0.16', duty: '0.08', tariff: '0.22' },
-        CN01: { freight: '0.1', duty: '0.05', tariff: '0.06' },
+        EU01: { freight: '0.2', duty: '0.11' },
+        US01: { freight: '0.16', duty: '0.08' },
+        CN01: { freight: '0.1', duty: '0.05' },
       },
     },
     {
@@ -370,8 +368,8 @@ function seedSupplierConfigs() {
       supplierCountry: 'IN',
       molv: '20.00',
       warehouses: {
-        IN01: { freight: '0.05', duty: '0.02', tariff: '0.03' },
-        EU01: { freight: '0.28', duty: '0.14', tariff: '0.18' },
+        IN01: { freight: '0.05', duty: '0.02' },
+        EU01: { freight: '0.28', duty: '0.14' },
       },
     },
     {
@@ -379,7 +377,7 @@ function seedSupplierConfigs() {
       supplierCountry: 'MX',
       molv: '40.00',
       warehouses: {
-        US01: { freight: '0.06', duty: '0.03', tariff: '0.04' },
+        US01: { freight: '0.06', duty: '0.03' },
       },
     },
   ];

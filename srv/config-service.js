@@ -1,5 +1,6 @@
 const { DEFAULT_REQUEST_MAPPING } = require('@tss-pricing/api6-client');
-const { suggestConfigChange, applySuggestion, rejectSuggestion, ConfigValidationError } = require('@tss-pricing/config-model');
+const { suggestConfigChange, applySuggestion, rejectSuggestion, ConfigValidationError, validateSupplierConfig } = require('@tss-pricing/config-model');
+const Decimal = require('decimal.js');
 const { store } = require('./lib/store');
 const { api6 } = require('./lib/api6');
 const environment = require('./lib/environment');
@@ -52,7 +53,7 @@ function trySave(req, saveFn) {
   }
 }
 
-const WRITE_ACTIONS = ['saveRegionConfig', 'saveSupplierConfig', 'saveRegionRoute', 'savePartyConfig', 'saveConnections', 'suggestChange', 'approveSuggestion', 'rejectSuggestion'];
+const WRITE_ACTIONS = ['saveRegionConfig', 'saveSupplierConfig', 'importSupplierTerms', 'saveRegionRoute', 'savePartyConfig', 'saveConnections', 'suggestChange', 'approveSuggestion', 'rejectSuggestion'];
 
 module.exports = (srv) => {
   // Config is code in this environment: the pricing rules change through the repo and a deploy, never
@@ -227,6 +228,83 @@ module.exports = (srv) => {
       return req.reject(400, 'payload.supplier and payload.version are required.');
     }
     return trySave(req, () => store.saveSupplierConfig(withHumanProvenance(doc, req)));
+  });
+
+
+  /**
+   * The freight & duty TABLE for all suppliers: one row per supplier x destination warehouse, percentages as typed in the
+   * sheet (0.6 = 0.6 %). Rows are grouped by supplier; a supplier whose terms (or country) change gets a NEW effective-dated
+   * version (never an in-place edit), a supplier whose terms are identical is left alone. Everything is validated first —
+   * one bad row writes nothing. A supplier's warehouse map is replaced by the rows given for it (the table is its full
+   * state); a supplier given only a country (no warehouse) keeps its existing warehouses. MOLV is never touched here.
+   */
+  srv.on('importSupplierTerms', (req) => {
+    const { rows, validFrom } = req.data.payload || {};
+    if (!Array.isArray(rows) || rows.length === 0) return req.reject(400, 'payload.rows must be a non-empty array.');
+    if (rows.length > 5000) return req.reject(413, 'At most 5000 rows per import.');
+    const today = todayIso();
+    const from = validFrom || today;
+
+    const problems = [];
+    const bySupplier = new Map();
+    const pctToRatio = (raw, label, line) => {
+      const t = String(raw === undefined || raw === null ? '' : raw).trim().replace(',', '.');
+      if (t === '') return null;
+      if (!/^\d+(\.\d+)?$/.test(t) || new Decimal(t).gte(100)) { problems.push(`row ${line}: ${label} "${raw}" must be a percentage from 0 up to 100`); return undefined; }
+      return new Decimal(t).div(100).toFixed();
+    };
+    rows.forEach((r, i) => {
+      const line = i + 1;
+      const supplier = String((r && r.supplier) === undefined || (r && r.supplier) === null ? '' : r.supplier).trim();
+      if (!supplier) { problems.push(`row ${line}: supplier is empty`); return; }
+      const entry = bySupplier.get(supplier) || { country: undefined, warehouses: new Map() };
+      bySupplier.set(supplier, entry);
+      const country = String(r.supplierCountry === undefined || r.supplierCountry === null ? '' : r.supplierCountry).trim();
+      if (country) entry.country = country;
+      const wh = String(r.warehouse === undefined || r.warehouse === null ? '' : r.warehouse).trim();
+      if (!wh) return;
+      if (entry.warehouses.has(wh)) { problems.push(`row ${line}: ${supplier} / ${wh} appears twice`); return; }
+      const freight = pctToRatio(r.freightPct, 'freight %', line);
+      const duty = pctToRatio(r.dutyPct, 'duty %', line);
+      entry.warehouses.set(wh, { freight, duty });
+    });
+    if (problems.length) return req.reject(422, `Nothing was saved: ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}.`);
+
+    const same = (a, b) => {
+      const n = (v) => (v === null || v === undefined || v === '' ? null : new Decimal(String(v)).toFixed());
+      return n(a) === n(b);
+    };
+    const docs = [];
+    const unchanged = [];
+    for (const [supplier, entry] of bySupplier) {
+      const current = store.getEffectiveSupplierConfig(supplier, today);
+      const replaces = entry.warehouses.size > 0;
+      const warehouses = replaces ? Object.fromEntries(entry.warehouses) : ((current && current.warehouses) || {});
+      const country = entry.country !== undefined ? entry.country : ((current && current.supplierCountry) || null);
+      if (current) {
+        const cw = current.warehouses || {};
+        const codes = new Set([...Object.keys(cw), ...Object.keys(warehouses)]);
+        const termsSame = [...codes].every((c) => cw[c] && warehouses[c] && same(cw[c].freight, warehouses[c].freight) && same(cw[c].duty, warehouses[c].duty));
+        if (termsSame && (current.supplierCountry || null) === country) { unchanged.push(supplier); continue; }
+      }
+      const n = store.listSupplierConfigVersions(supplier).length + 1;
+      const doc = withHumanProvenance({
+        supplier, version: `${today}-r${n}`, validFrom: from, supplierCountry: country,
+        ...(current && current.molv !== undefined ? { molv: current.molv } : {}), warehouses,
+      }, req);
+      try { validateSupplierConfig(doc); } catch (err) {
+        if (err instanceof ConfigValidationError) return req.reject(422, `Nothing was saved: ${supplier}: ${err.message}${err.details ? ' — ' + JSON.stringify(err.details) : ''}`);
+        throw err;
+      }
+      docs.push(doc);
+    }
+    const saved = [];
+    for (const doc of docs) {
+      const r = trySave(req, () => store.saveSupplierConfig(doc));
+      if (r && r.error) return r; // req.reject already answered
+      saved.push({ supplier: doc.supplier, version: doc.version });
+    }
+    return { status: 'OK', saved, unchanged, created: saved.length, rows: rows.length };
   });
 
   srv.on('saveRegionRoute', (req) => {

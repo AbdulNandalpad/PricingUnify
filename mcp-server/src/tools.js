@@ -33,9 +33,9 @@ const componentShape = z.object({
 const itemShape = z.object({
   partNumber: z.string().min(1).describe('Product / part number, e.g. "EU-T100".'),
   quantity: z.number().positive().describe('Ordered quantity in the part\'s own unit (pieces).'),
-  supplier: z.string().optional().describe('Supplier ID (GlobalSupplierCode, e.g. "X_SIL"). With a warehouse it selects that supplier\'s freight/duty/tariff terms.'),
+  supplier: z.string().optional().describe('Supplier ID (GlobalSupplierCode, e.g. "X_SIL"). With a warehouse it selects that supplier\'s freight/duty terms.'),
   supplierCountry: z.string().optional().describe('Supplier country code. Resolved from the supplier master when omitted.'),
-  warehouse: z.string().optional().describe('Destination warehouse code (e.g. "1020"). Needed together with supplier for freight/duty/tariff.'),
+  warehouse: z.string().optional().describe('Destination warehouse code (e.g. "1020"). Needed together with supplier for freight/duty.'),
   ood: z.string().optional().describe('Origin of Data code of the line (SAP, SMA, CN, IN).'),
   stockClass: STOCK_CLASS.optional().describe('Override the stock class. Normally resolved automatically — leave unset unless you know it.'),
   additionalCost: z.union([z.string(), z.number()]).optional().describe('C4C "Additional Cost" flag (0 nothing to add, 1 landed cost & markup, 4 …no tariff). C4C default is 1.'),
@@ -98,7 +98,7 @@ function buildTools({ getClient }, { enableAdmin = false } = {}) {
     {
       name: 'price_items',
       title: 'Price items (landed cost / selling price)',
-      description: 'Calculate the landed cost — and, when a margin or price is given, the selling price — for one or more parts with the TSS pricing engine. Applies the region\'s configured build-up (markup, freight, duty, tariff, pick, …) on the part\'s cost. Each line is PRICED or MISSING with a typed reason; nothing is guessed. Amounts are per `priceUnit` pieces.',
+      description: 'Calculate the landed cost — and, when a margin or price is given, the selling price — for one or more parts with the TSS pricing engine. Applies the region\'s configured build-up (markup, freight, duty, pick, …) on the part\'s cost. Each line is PRICED or MISSING with a typed reason; nothing is guessed. Amounts are per `priceUnit` pieces.',
       inputSchema: { ...scopeShape, items: z.array(itemShape).min(1).max(200).describe('Lines to price (max 200).') },
       annotations: READ_ONLY,
       handler: async (args) => {
@@ -183,7 +183,7 @@ function buildTools({ getClient }, { enableAdmin = false } = {}) {
       {
         name: 'list_suppliers',
         title: 'List suppliers and their landed-cost terms',
-        description: 'READ-ONLY. Suppliers with country, MOLV and per-warehouse freight / duty / tariff rates (as ratios: 0.18 = 18 %). Requires PricingAdmin.',
+        description: 'READ-ONLY. Suppliers with country, MOLV and per-warehouse freight / duty rates (as ratios: 0.18 = 18 %). Requires PricingAdmin.',
         inputSchema: {},
         annotations: READ_ONLY,
         handler: async () => ok(await getClient().get('/rest/config/listSuppliers()')),

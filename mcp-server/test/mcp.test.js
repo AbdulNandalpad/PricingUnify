@@ -65,7 +65,7 @@ test('price_items prices EU-T100 through the real API with the pinned value and 
   const s = r.structuredContent;
   assert.equal(s.priced, 1);
   assert.equal(s.dataSource, 'DEMO_DATA');
-  assert.equal(s.lines[0].landedCost, '138.74'); // same value pinned in srv/test/api.test.js
+  assert.equal(s.lines[0].landedCost, '129.85'); // same value pinned in srv/test/api.test.js
   assert.equal(s.lines[0].stockClass, 'NonMTS');
   assert.equal(s.lines[0].costSource.system, 'CCD');
 });
@@ -74,8 +74,8 @@ test('price_items with marginPct returns a selling price; supplier+warehouse ter
   const mcp = await connect('alice');
   const r = await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01', marginPct: 20 }] } });
   const l = r.structuredContent.lines[0];
-  assert.equal(l.landedCost, '157.07');
-  assert.equal(l.sellingPrice, '196.34');
+  assert.equal(l.landedCost, '143.74');
+  assert.equal(l.sellingPrice, '179.68');
   assert.equal(l.priceBy, 'MARGIN');
 });
 
@@ -93,7 +93,7 @@ test('OPPORTUNITY is cost-only through MCP too: no sellingPrice even when a marg
   const r = await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', hostObjectType: 'OPPORTUNITY', items: [{ partNumber: 'EU-T100', quantity: 10, marginPct: 30 }] } });
   const l = r.structuredContent.lines[0];
   assert.equal(r.structuredContent.costOnly, true);
-  assert.equal(l.landedCost, '138.74');
+  assert.equal(l.landedCost, '129.85');
   assert.equal(l.sellingPrice, undefined);
 });
 
@@ -104,7 +104,7 @@ test('explain_price returns a readable calculation naming the cost source and st
   assert.match(text, /Cost used: 100/);
   assert.match(text, /SCM_MARKUP/);
   assert.match(text, /PICK_CHARGE/);
-  assert.match(text, /landed cost 138.74 EUR/);
+  assert.match(text, /landed cost 129.85 EUR/);
 });
 
 test('input validation happens before the API is called (negative quantity, unknown field, bad region)', async () => {
@@ -196,7 +196,7 @@ test('HTTP transport: forwards the caller\'s own Authorization; refuses callers 
     const bob = await asUser('bob');
     assert.equal((await bob.callTool({ name: 'whoami', arguments: {} })).structuredContent.roles.PricingAdmin, true);
     const priced = await alice.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ partNumber: 'EU-T100', quantity: 10 }] } });
-    assert.equal(priced.structuredContent.lines[0].landedCost, '138.74');
+    assert.equal(priced.structuredContent.lines[0].landedCost, '129.85');
   } finally { http.close(); }
 });
 

@@ -14,7 +14,7 @@ function supplierConfig(overrides = {}) {
     supplierCountry: 'DE',
     molv: '50.00',
     warehouses: {
-      EU01: { freight: '5.00', duty: '2.00', tariff: '0' },
+      EU01: { freight: '5.00', duty: '2.00' },
     },
     provenance: HUMAN_PROVENANCE,
     ...overrides,
@@ -36,8 +36,8 @@ test('a supplier is global — no region/salesOrg scoping — and can declare ch
   const store = new ConfigStore();
   store.saveSupplierConfig(supplierConfig({
     warehouses: {
-      EU01: { freight: '18.00', duty: '9.50', tariff: '12.00' },
-      US01: { freight: '25.00', duty: '15.00', tariff: '20.00' },
+      EU01: { freight: '18.00', duty: '9.50' },
+      US01: { freight: '25.00', duty: '15.00' },
     },
   }));
 
