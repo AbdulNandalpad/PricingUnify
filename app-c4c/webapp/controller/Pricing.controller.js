@@ -221,7 +221,8 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, currency: "", // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
+        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
+         // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
         easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
         expectedAnnualQty: "", dimensionUom: "", length: "", insideDia: "", outsideDia: "", thickness: "", width: "",
@@ -945,6 +946,27 @@ sap.ui.define([
       dialog.open();
     },
 
+    /** C4C's own rule (retrivePriceBI, 2026-12): the Additional Cost option is added only when the line is NEW, the option was CHANGED
+     *  (flag A / 5, or changed here), or the cost is empty (a quantity change clears it). Otherwise the stored or typed cost is handed
+     *  back 1:1 — the flag still shows what was chosen, it is a record, not an instruction. A cost typed TOGETHER with an option
+     *  change is the base cost and the option goes on top of it.
+     *  handBack = the cost is final (nothing added again); dropStored = the stored cost is stale and a fresh one is fetched. */
+    _storedDecision: function (row) {
+      var st = row.stored;
+      var flagNow = String(row.additionalCost || "").trim();
+      if (!st) { return { handBack: false, dropStored: false }; }
+      var letters = st.flags || "";
+      var optionChanged = /[AR]/.test(letters) || flagNow !== st.flag;
+      var qtyChanged = /Q/.test(letters) || Number(row.quantity) !== st.qty;
+      var isNew = /N/.test(letters);
+      if (row.costManual) {
+        // typed cost: alone = handed back 1:1; together with a changed option = base cost + option on top
+        return { handBack: !(optionChanged || isNew), dropStored: false };
+      }
+      if (qtyChanged || optionChanged || isNew) { return { handBack: false, dropStored: true }; }
+      return { handBack: true, dropStored: false };
+    },
+
     /** One grid row as a pricing item (what the engine receives for an ordinary line). */
     _rowToItem: function (row) {
       var item = { partNumber: (row.partNumber || "").trim(), quantity: Number(row.quantity) || 1, pricingType: row.pricingType || "COST_PLUS" };
@@ -954,8 +976,12 @@ sap.ui.define([
       //   typed Cost   -> replaces the fetched cost (explicit manual cost; the build-up still applies per Additional Cost)
       if (row.priceBy === "PRICE" && String(row.price || "").trim() !== "") { item.manualPrice = Number(row.price); }
       else if (row.priceBy === "MARGIN" && String(row.marginPct || "").trim() !== "") { item.margin = { marginPct: Number(row.marginPct) }; }
+      var decision = this._storedDecision(row);
+      var costOf = function (value) { return { value: String(parseFloat((Number(value) / (Number(row.priceUnit) || 1)).toPrecision(12))), currency: row.currency }; };
       if (row.costManual && String(row.cost || "").trim() !== "" && row.currency) {
-        item.hostCost = { value: String(parseFloat((Number(row.cost) / (Number(row.priceUnit) || 1)).toPrecision(12))), currency: row.currency };
+        item.hostCost = costOf(row.cost); // a typed cost
+      } else if (decision.handBack && row.stored && row.currency) {
+        item.hostCost = costOf(row.stored.landed); // the stored cost already contains the add-ons of the flag: handed back as it is
       }
       if ((row.itemType || "").trim()) { item.itemType = row.itemType.trim(); }
       if (row.stockClassSel) { item.stockClass = row.stockClassSel; }
@@ -964,7 +990,7 @@ sap.ui.define([
       if ((row.productCategory || "").trim()) { item.productCategory = row.productCategory.trim(); }
       if ((row.ood || "").trim()) { item.ood = row.ood.trim(); }
       if ((row.warehouse || "").trim()) { item.warehouse = row.warehouse.trim(); }
-      if ((row.additionalCost || "").trim() !== "") { item.additionalCost = String(row.additionalCost).trim(); }
+      if ((row.additionalCost || "").trim() !== "") { item.additionalCost = decision.handBack ? "0" : String(row.additionalCost).trim(); } // the line KEEPS its flag; "0" only goes out when nothing is to be added again
       return item;
     },
 
@@ -1249,6 +1275,18 @@ sap.ui.define([
       vm.setProperty("/items", rows);
     },
 
+    /** A line that was written with its calculation is, in C4C's terms, priced and clean: the stored cost contains the add-ons of the
+     *  flag. The flag stays (only the one-time actions 5 / 13 / 14 are written as 0, like C4C) and the line now behaves like one that
+     *  was loaded from C4C: unchanged = the stored cost is handed back, a changed quantity / option = a fresh cost. */
+    _afterWritten: function (row) {
+      if (!this._isPricedCurrent(row)) { return; }
+      if (/^(5|13|14)$/.test(String(row.additionalCost || "").trim())) { row.additionalCost = "0"; }
+      if (row.landedCost && row.currency) {
+        row.stored = { landed: String(row.landedCost), currency: row.currency, flag: String(row.additionalCost || "").trim(), qty: Number(row.quantity), clean: true, flags: "" };
+        row.costManual = false;
+      }
+    },
+
     /** What write-back needs of a calculation trace — not the API6 request/answer copies (costRouting) or the constraint list, which made
      *  a 50-line request larger than the server's body limit ("request entity too large"). */
     _slimTrace: function (trace) {
@@ -1392,7 +1430,10 @@ sap.ui.define([
         }).then(function (res) {
           if (!res || (res.status && res.status !== "OK")) { that._adoptC4cItemNumbers(res && res.items); return res || { status: "C4C_ERROR", message: "No answer." }; }
           that._adoptC4cItemNumbers(res.items);
-          chunks[i].forEach(function (row) { row.writtenSig = that._writeSig(row); });
+          chunks[i].forEach(function (row) {
+            that._afterWritten(row);
+            row.writtenSig = that._writeSig(row);
+          });
           tally.done += chunks[i].length;
           tally.written += res.written || 0;
           tally.created += res.created || 0;
@@ -1517,22 +1558,27 @@ sap.ui.define([
               row.productCategory = (it.productCategory || "").trim();
               row.priceBreak = !!it.priceBreak;
               row.alternativeToLine = (it.alternativeToLine || "").trim();
-              // What an earlier calculation left on the C4C item: shown again (cost already landed, price, margin). The stored
-              // cost is the landed cost, so it goes in as the line's explicit cost — Calculate hands it back as it is (Additional
-              // Cost 0 = nothing added a second time) and prices the margin on it; clear the Cost cell to fetch a fresh cost.
+              // What an earlier calculation left on the C4C item: shown again (cost already landed, price, margin). The Additional Cost
+              // the user chose STAYS as it is in C4C (the flag is the record of how the cost was built, never reset to 0); whether the
+              // stored cost already contains its add-ons is C4C's own price state (ZIsPriceFetch_KUT / ZPriceFlags_KUT, see
+              // _storedDecision): an unchanged line hands the stored cost back 1:1, a changed one is recalculated from a fresh cost.
               if (it.saved) {
                 var sv = it.saved;
                 var unit = Number(sv.priceUnit) > 0 ? Number(sv.priceUnit) : 100;
                 row.priceUnit = String(unit);
                 row.currency = (sv.costCurrency || sv.priceCurrency || "").trim();
-                if (sv.landedCost) { row.cost = String(Number(sv.landedCost)); row.landedCost = String(Number(sv.landedCost)); row.costManual = true; }
+                if (sv.landedCost) {
+                  row.cost = String(Number(sv.landedCost)); row.landedCost = String(Number(sv.landedCost));
+                  var ps = it.priceState || null;
+                  row.stored = { landed: row.cost, currency: row.currency, flag: String(row.additionalCost || "").trim(), qty: Number(row.quantity),
+                    clean: ps ? !!ps.clean : true, flags: ps ? String(ps.flags || "") : "" };
+                }
                 if (sv.price) {
                   row.price = String(Number(sv.price));
                   var savedLv = Number(sv.price) / unit * Number(row.quantity);
                   if (Number.isFinite(savedLv) && savedLv > 0) { row.lineValue = savedLv.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
                 }
                 if (sv.marginPct !== "" && Number.isFinite(Number(sv.marginPct))) { row.marginPct = String(Number(sv.marginPct)); row.priceBy = "MARGIN"; }
-                row.additionalCost = "0"; // the stored cost already contains the add-ons
                 row.statusNote = "Saved in C4C";
               }
               return row;

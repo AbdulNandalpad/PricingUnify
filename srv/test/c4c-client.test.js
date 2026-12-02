@@ -62,7 +62,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
 
   const res = await client.writeBack({
     objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
-    items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', cost: '100.00', landedCost: '130.78', price: '150.00', marginPct: '12.8', pricingType: 'COST_PLUS' }],
+    items: [{ partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', cost: '100.00', landedCost: '130.78', price: '150.00', marginPct: '12.8', pricingType: 'COST_PLUS', additionalCost: '1' }],
   });
   assert.equal(res.status, 'OK');
   assert.equal(res.written, 1);
@@ -80,7 +80,7 @@ test('QUOTE write-back: ETag-guarded item PATCHes with the mapped fields, then t
     ZItemMargincontent: '9.61', ZItemMargincurrencyCode: 'EUR',          // line value 75.00 - cost total 65.39
     ZItemMarginPercent: '12.813',                                        // 9.61 / 75.00, 3 decimals like C4C's 68.995
     ZMarginBI_KUT: '12.8',                                               // percent, as C4C stores it
-    ZAddCost_KUT: '0',                                                   // the stored cost already contains the add-ons (C4C resets the flag after a fetch)
+    ZAddCost_KUT: '1',                                                   // the flag STAYS as the user chose it (a record of how the cost was built)
   }); // (the write user skips C4C's own derivation, so the totals are written; NetAmount is the pricing engine's)
   // the old placeholder names are gone: C4C answered "Property 'Cost_SDK' not found"
   assert.equal(itemPatch.body.Cost_SDK, undefined);
@@ -216,7 +216,7 @@ test('write-back: a line with nothing mapped is refused before any PATCH; no qua
   const noQty = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '2.5', currency: 'USD' }] });
   assert.equal(noQty.status, 'OK');
   const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
-  assert.deepEqual(patch.body, { CostAmountContent_KUT: '2.5', CostAmountcurrencyCode_KUT: 'USD', ZAddCost_KUT: '0' });
+  assert.deepEqual(patch.body, { CostAmountContent_KUT: '2.5', CostAmountcurrencyCode_KUT: 'USD' }); // no flag on the line -> none written
 });
 
 // --- READ side: fetchObjectItems (fill the pricing grid from a C4C object) ---
@@ -261,6 +261,7 @@ test('fetchObjectItems returns the header context and every grid column the Prod
     itemId: '10', partNumber: 'EU-T100', description: 'Seal kit', quantity: '10.00000000000000', uom: 'EA',
     customerPartNumber: 'CUST-4711', ood: 'SAP', warehouse: 'EU01', picks: '2', leadTime: '6',
     additionalCost: '1', supplier: '', // no supplier field on the quote item (confirmed on the real tenant)
+    priceState: null, // the tenant's item feed carries no price-state fields here
     productCategory: 'OR', priceBreak: false, alternativeToLine: '',
   });
   assert.equal(res.items[1].partNumber, 'P-10023'); // sparse rows come back with empty strings, never undefined keys
@@ -1195,4 +1196,70 @@ test('upload-template columns (iFlow Mapc4c names): sent on create, units + flag
   const oppPost = c4c3.calls.find((c) => c.method === 'POST');
   if (oppPost) assert.equal(oppPost.body.Text1_KUT, undefined);
   assert.ok(opp);
+});
+
+// --- Additional Cost flag stays; C4C's price state (priced and clean) is read and written (owner 2026-12-02) ---
+
+function jsonFeed(rows) { return jsonRes({ d: { results: rows } }); }
+
+test('fetchObjectItems reads C4C price state: the clean marker and the change letters (baseline text ignored)', async () => {
+  const fetchImpl = async (url) => {
+    if (url.includes('SalesQuoteCollection?')) return jsonFeed([{ ObjectID: 'H1', CurrencyCode: 'EUR' }]);
+    return jsonFeed([
+      { ObjectID: 'I1', ItemID: '10', ProductInternalID: 'A', ZAddCost_KUT: '1', ZIsPriceFetch_KUT: true, ZPriceFlags_KUT: '' },
+      { ObjectID: 'I2', ItemID: '20', ProductInternalID: 'B', ZAddCost_KUT: '4', ZIsPriceFetch_KUT: false, ZPriceFlags_KUT: 'QA~45.00^25.00^' },
+    ]);
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+  const res = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: 'Q-1', withCustomer: false });
+  assert.deepEqual(res.items[0].priceState, { clean: true, flags: '' });
+  assert.equal(res.items[0].additionalCost, '1'); // the flag is read as it is
+  assert.deepEqual(res.items[1].priceState, { clean: false, flags: 'QA' });
+});
+
+test('write-back keeps the Additional Cost the user chose; only the one-time actions 5 / 13 / 14 are written as 0', async () => {
+  for (const [sent, written] of [['1', '1'], ['0', '0'], ['4', '4'], ['5', '0'], ['13', '0'], ['14', '0']]) {
+    const c4c = fakeC4c();
+    const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
+    const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', landedCost: '2.5', currency: 'EUR', additionalCost: sent }] });
+    assert.equal(res.status, 'OK');
+    const patch = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection'));
+    assert.equal(patch.body.ZAddCost_KUT, written, `flag ${sent}`);
+  }
+});
+
+test('write-back marks a calculated line priced and clean in C4C terms — only for properties the item really has', async () => {
+  const withState = [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', ZIsPriceFetch_KUT: false, ZPriceFlags_KUT: 'Q', ZPCalled_KUT: false, ZLastPrice_KUTContent_KUT: '0', ZLastPrice_KUTCurrencyCode_KUT: 'EUR', __metadata: { etag: 'W/"1"' } }];
+  const line = { partNumber: 'EU-T100', quantity: 50, priceUnit: 100, currency: 'EUR', landedCost: '130.78', price: '150.00', additionalCost: '1', trace: { steps: [] }, result: { unitPrice: '130.78' } };
+
+  const ok = fakeC4c({ items: withState });
+  const res = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: ok.fetchImpl }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [line] });
+  assert.equal(res.status, 'OK');
+  assert.equal(res.warning, undefined);
+  const body = ok.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  assert.equal(body.ZIsPriceFetch_KUT, true);          // priced and clean
+  assert.equal(body.ZPriceFlags_KUT, '');              // the change letters are cleared
+  assert.equal(body.ZPCalled_KUT, true);
+  assert.equal(body.ZLastPrice_KUTContent_KUT, '150.00'); // C4C compares the line's price with it to spot a TYPED price
+  assert.equal(body.ZLastPrice_KUTCurrencyCode_KUT, 'EUR');
+
+  // a tenant whose item does not show these properties: they are NOT sent (C4C would refuse the whole write), and it is said
+  const bareItems = [{ ObjectID: 'ITM-9', ItemID: '10', ProductInternalID: 'EU-T100', __metadata: { etag: 'W/"1"' } }];
+  const bare = fakeC4c({ items: bareItems });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: bare.fetchImpl, fieldMap: { priceClean: 'ZIsPriceFetch_WRONG', priceFlags: 'ZPriceFlags_WRONG', priceCalled: 'ZPCalled_WRONG', lastPrice: 'ZLastPrice_WRONG', lastPriceCurrency: '' } });
+  const res2 = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [line] });
+  assert.equal(res2.status, 'OK');
+  const body2 = bare.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  assert.equal(body2.ZIsPriceFetch_WRONG, undefined);
+  assert.match(res2.warning, /price state/);
+  assert.match(res2.warning, /ZIsPriceFetch_WRONG/);
+});
+
+test('a line that was NOT calculated leaves C4C\'s price state alone', async () => {
+  const items = [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', ZIsPriceFetch_KUT: true, ZPriceFlags_KUT: '', __metadata: { etag: 'W/"1"' } }];
+  const c4c = fakeC4c({ items });
+  await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', quantity: 5, additionalCost: '1' }] });
+  const body = c4c.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  assert.equal(body.ZIsPriceFetch_KUT, undefined);
+  assert.equal(body.ZPriceFlags_KUT, undefined);
 });

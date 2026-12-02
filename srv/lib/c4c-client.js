@@ -77,6 +77,14 @@ async function mapLimit(items, limit, fn) {
 // Answers that mean "this tenant does not offer $batch" (nothing was processed): then, and only then, write one call per item.
 const BATCH_UNSUPPORTED = new Set([404, 405, 415, 501]);
 
+// Property names C4C really sends on a quote/opportunity item (learned from every item feed read in this process). The price-state
+// markers are written only when their name is in here: a wrong spelling is skipped with a warning instead of making C4C refuse the
+// whole write ("Property 'X' not found").
+const KNOWN_ITEM_PROPS = new Set();
+function learnItemProps(row) { if (row && typeof row === 'object') for (const k of Object.keys(row)) KNOWN_ITEM_PROPS.add(k); }
+// The one-time Additional Cost actions (Recalculation / recalculate with or without tariff): C4C resets them to 0 after use.
+const ONE_SHOT_ADD_COST = new Set(['5', '13', '14']);
+
 /** Build an OData v2 $batch body: ONE changeset holding every operation (atomic — all of it or none of it). */
 function multipartBatch(ops) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -148,11 +156,22 @@ const DEFAULT_FIELD_MAP = {
   lineMargin: 'ZItemMargincontent', // QUOTE only
   lineMarginCurrency: 'ZItemMargincurrencyCode',
   lineMarginPct: 'ZItemMarginPercent',
-  // After a calculation the cost stored on the item already CONTAINS the add-ons (landed cost), so C4C's own flow resets
-  // Additional Cost to 0 after a fetch; the same is written here so a later C4C "Fetch Price" does not add them a second time.
-  // Blank = leave the flag alone. Names the property; the value written is additionalCostResetValue.
+  // ADDITIONAL COST stays on the line exactly as the user set it (owner 2026-12-02; C4C's current retrivePriceBI does the same: "the
+  // selection stays on the line so the rep can see what was chosen"). Only the one-time actions 5 / 13 / 14 are written as 0, like C4C.
+  // Blank = the flag is not written at all.
   additionalCostReset: 'ZAddCost_KUT',
   additionalCostResetValue: '0',
+  // PRICE STATE — C4C's own bookkeeping that tells a later C4C "Fetch Price" (and our next load) that the stored cost is already
+  // priced: ZIsPriceFetch_KUT true = priced and clean, ZPriceFlags_KUT = letters of what changed since (N Q C P M A R; cleared
+  // here), ZPCalled_KUT = priced once, ZLastPrice_KUT = the price just written (retrivePriceBI compares the line's price with it to
+  // spot a TYPED price: without it the next C4C fetch would see our MainPrice as typed and raise the price+margin conflict).
+  // The write user skips Item.AfterModify, so nothing else sets these. Each is written ONLY when the property really exists on the
+  // item (seen in the item feed) — a wrong spelling is skipped with a warning, never sent to make C4C refuse the whole write.
+  priceClean: 'ZIsPriceFetch_KUT',
+  priceFlags: 'ZPriceFlags_KUT',
+  priceCalled: 'ZPCalled_KUT',
+  lastPrice: 'ZLastPrice_KUTContent_KUT', // TO CONFIRM (Amount type: <name>Content_KUT / <name>CurrencyCode_KUT, like ZRecommendPrice_KUT)
+  lastPriceCurrency: 'ZLastPrice_KUTCurrencyCode_KUT',
   cost: '', // the fetched base cost has no C4C home
   // The Excel upload template's remaining item columns (TSS's own Excel->C4C iFlow "Quote_Item_creation_4", mapping Mapc4c.mmap):
   // key = the line field the app carries, value = the C4C item property (QUOTE only; an OPPORTUNITY item has none of these).
@@ -236,13 +255,14 @@ const DEFAULT_FIELD_MAP = {
     },
     read: {
       itemId: 'ID', description: 'PROD_DESC_KUT', quantityUnit: 'QuantityUnitCode', customerPartNumber: 'ZProductBuyerID_SDK',
-      originOfData: '', warehouse: '', additionalCost: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
+      originOfData: '', warehouse: '', additionalCost: '', priceClean: '', priceFlags: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
       supplier: 'Fcast_Suppliercontent_SDK', priceBreak: '', alternativeToLine: '',
       savedCost: 'CostAmountContent_KUT', savedCostCurrency: 'CostAmountcurrencyCode_KUT', savedPrice: '', savedPriceCurrency: '',
       savedPriceUnit: 'ZCostUnit_KUTContent_KUT', savedMargin: '',
     },
     lineCost: 'ItemCostcontent', lineCostCurrency: 'ItemCostcurrencyCode',
     additionalCostReset: '',
+    priceClean: '', priceFlags: '', priceCalled: '', lastPrice: '', lastPriceCurrency: '',
     costDesc: '', priceDesc: '', marginDesc: '', sourceDesc: '',
     costUnit: 'ZCostUnit_KUTContent_KUT', costUnitCode: 'ZCostUnit_KUTUnitCode_KUT',
   },
@@ -269,6 +289,8 @@ const DEFAULT_FIELD_MAP = {
     numberOfPicks: 'ZNumberOfPicks',
     leadTime: 'ZLeadTime',
     additionalCost: 'ZAddCost_KUT',
+    priceClean: 'ZIsPriceFetch_KUT', // C4C's priced-and-clean marker (true) and the letters of what changed since — read back on load
+    priceFlags: 'ZPriceFlags_KUT',
     supplier: '', // no supplier field on the quote item — it resolves via OOD/supplier master later
     productCategory: 'ProductCategoryID',
     // Customer master (CorporateAccount, same service as the quote) — the quote header's
@@ -514,6 +536,18 @@ function createC4cClient({
         };
       };
 
+      // C4C's priced-and-clean marker and the letters of what changed since the last fetch (N Q C P M A R). null = the tenant does
+      // not send them (names not on the item): the screen then falls back to "the stored cost is final".
+      const priceStateOf = (row) => {
+        learnItemProps(row);
+        if (!r.priceClean && !r.priceFlags) return null;
+        const cleanRaw = r.priceClean ? row[r.priceClean] : undefined;
+        const flagsRaw = r.priceFlags ? row[r.priceFlags] : undefined;
+        if (cleanRaw === undefined && flagsRaw === undefined) return null;
+        const letters = (String(flagsRaw === undefined || flagsRaw === null ? '' : flagsRaw).match(/[NQCPMAR]/g) || []).join('');
+        return { clean: cleanRaw === true || cleanRaw === 'true' || cleanRaw === 'X', flags: letters };
+      };
+
       // Customer master for the BI contract's customer block. A failed/empty account lookup
       // never fails the item fetch — the customer comes back with a `note` instead.
       let customer = null;
@@ -631,6 +665,7 @@ function createC4cClient({
           picks: val(row, r.numberOfPicks),
           leadTime: val(row, r.leadTime),
           additionalCost: val(row, r.additionalCost),
+          priceState: priceStateOf(row),
           supplier: val(row, r.supplier),
           productCategory: val(row, r.productCategory),
           priceBreak: row[r.priceBreak] === true || row[r.priceBreak] === 'true' || row[r.priceBreak] === 'X',
@@ -757,10 +792,12 @@ function createC4cClient({
         if (!itemsRes.ok) { return { status: 'C4C_ERROR', message: `C4C item lookup failed (HTTP ${itemsRes.status}).` }; }
         const itemsBody = await itemsRes.json();
         c4cItems = (itemsBody.d && itemsBody.d.results) || [];
+        c4cItems.forEach(learnItemProps);
       }
       const norm = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '');
 
       const specErrors = [];
+      const markerMissing = new Set(); // price-state property names the item feed does not show
       // Builds the PATCH body for one line from the (configurable) field map.
       function buildBody(line) {
         const body = {};
@@ -770,7 +807,25 @@ function createC4cClient({
 
         put(fields.cost, line.cost);
         put(fields.pricingType, line.pricingType);
-        if (fields.additionalCostReset) put(fields.additionalCostReset, fields.additionalCostResetValue);
+        // The Additional Cost the user chose stays on the line; only the one-time actions (5 / 13 / 14) go out as 0, like C4C.
+        if (fields.additionalCostReset && has(line.additionalCost)) {
+          const flag = String(line.additionalCost).trim();
+          put(fields.additionalCostReset, ONE_SHOT_ADD_COST.has(flag) ? fields.additionalCostResetValue : flag);
+        }
+        // Price state: this line was just priced here, so it is "priced and clean" in C4C's own terms (see the field map).
+        if (kind === 'QUOTE' && line.trace && line.result) {
+          const known = (name) => (name && KNOWN_ITEM_PROPS.has(name) ? name : '');
+          const wanted = [fields.priceClean, fields.priceFlags, fields.priceCalled, has(line.price) ? fields.lastPrice : ''].filter(Boolean);
+          const missing = wanted.filter((n) => !known(n));
+          if (missing.length) markerMissing.add(missing.join(', '));
+          if (known(fields.priceClean)) body[fields.priceClean] = true;
+          if (known(fields.priceFlags)) body[fields.priceFlags] = '';
+          if (known(fields.priceCalled)) body[fields.priceCalled] = true;
+          if (has(line.price) && known(fields.lastPrice)) {
+            body[fields.lastPrice] = String(line.price);
+            if (known(fields.lastPriceCurrency) && cur) body[fields.lastPriceCurrency] = cur;
+          }
+        }
         // Line totals (C4C derives them itself on a normal edit; the write user skips that logic, so they are written):
         // cost total = landed x qty / unit. Only when quantity and unit are valid numbers — never a guess.
         let costTotal = null;
@@ -1042,7 +1097,10 @@ function createC4cClient({
       const numberNote = renumbered.length > 0
         ? `C4C numbered some new items differently than sent (${renumbered.join(', ')}): check the price-break / alternative links.`
         : '';
-      const finalWarning = [warning, slowNote.trim(), numberNote].filter(Boolean).join(' ');
+      const markerNote = markerMissing.size > 0
+        ? `The price state (priced and clean) could not be written for some lines because C4C's item does not show the field(s) ${[...markerMissing].join(' | ')} — set the real names on the Connections field map (or write once more after the quote has items); a later Fetch Price in C4C may treat those lines as changed.`
+        : '';
+      const finalWarning = [warning, slowNote.trim(), numberNote, markerNote].filter(Boolean).join(' ');
       return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
