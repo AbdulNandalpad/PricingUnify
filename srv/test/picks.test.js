@@ -61,3 +61,12 @@ test('Americas: the 34 USD pick is per pick too', async () => {
   const two = await price('AMERICAS', { partNumber: 'US-T100', quantity: 10, picks: 2 });
   assert.equal((Number(two.result.unitPrice) - Number(one.result.unitPrice)).toFixed(2), '3.40'); // one more pick = 34 / 10
 });
+
+test('Americas has the same MOLV rule as Europe (owner 2026-12-02): the supplier\'s minimum order line value raises the unit price; MOQ stays blank', async () => {
+  const l = await price('AMERICAS', { partNumber: 'US-T100', quantity: 1, supplier: 'ACME', warehouse: 'EU01', picks: 1 });
+  assert.equal(l.status, 'PRICED');
+  assert.equal(l.trace.constraintPasses[0].id, 'MOLV');
+  assert.equal(l.result.unitPrice, '300'); // ACME's molv 300 at quantity 1
+  const none = await price('AMERICAS', { partNumber: 'US-T100', quantity: 1, picks: 1 }); // no supplier: no minimum on file
+  assert.deepEqual(none.trace.constraintPasses, []);
+});
