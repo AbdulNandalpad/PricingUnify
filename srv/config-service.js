@@ -1,6 +1,7 @@
 const { DEFAULT_REQUEST_MAPPING } = require('@tss-pricing/api6-client');
 const { suggestConfigChange, applySuggestion, rejectSuggestion, ConfigValidationError, validateSupplierConfig } = require('@tss-pricing/config-model');
 const Decimal = require('decimal.js');
+const { shortSupplierId } = require('./lib/supplier-id');
 const { store } = require('./lib/store');
 const { api6 } = require('./lib/api6');
 const environment = require('./lib/environment');
@@ -260,18 +261,26 @@ module.exports = (srv) => {
     };
     rows.forEach((r, i) => {
       const line = i + 1;
-      const supplier = String((r && r.supplier) === undefined || (r && r.supplier) === null ? '' : r.supplier).trim();
-      if (!supplier) { problems.push(`row ${line}: supplier is empty`); return; }
+      const rawSupplier = String((r && r.supplier) === undefined || (r && r.supplier) === null ? '' : r.supplier).trim();
+      if (!rawSupplier) { problems.push(`row ${line}: supplier is empty`); return; }
+      const supplier = shortSupplierId(rawSupplier);   // C4C only holds the first 5 characters (A_CDH_CX -> A_CDH)
       const entry = bySupplier.get(supplier) || { country: undefined, warehouses: new Map() };
       bySupplier.set(supplier, entry);
       const country = String(r.supplierCountry === undefined || r.supplierCountry === null ? '' : r.supplierCountry).trim();
       if (country) entry.country = country;
       const wh = String(r.warehouse === undefined || r.warehouse === null ? '' : r.warehouse).trim();
       if (!wh) return;
-      if (entry.warehouses.has(wh)) { problems.push(`row ${line}: ${supplier} / ${wh} appears twice`); return; }
       const freight = pctToRatio(r.freightPct, 'freight %', line);
       const duty = pctToRatio(r.dutyPct, 'duty %', line);
-      entry.warehouses.set(wh, { freight, duty });
+      const prior = entry.warehouses.get(wh);
+      if (prior) {
+        // Two long ids that shorten to the same C4C supplier are one row when their terms agree; if they differ, say so.
+        const eq = (a, b) => (a === null || a === undefined ? null : new Decimal(String(a)).toFixed()) === (b === null || b === undefined ? null : new Decimal(String(b)).toFixed());
+        if (prior.rawSupplier !== rawSupplier && eq(prior.freight, freight) && eq(prior.duty, duty)) return;
+        const why = prior.rawSupplier !== rawSupplier ? `${prior.rawSupplier} and ${rawSupplier} both become ${supplier} (C4C holds 5 characters) with different terms` : `${supplier} / ${wh} appears twice`;
+        problems.push(`row ${line}: ${why}`); return;
+      }
+      entry.warehouses.set(wh, { freight, duty, rawSupplier });
     });
     if (problems.length) return req.reject(422, `Nothing was saved: ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}.`);
 
@@ -284,7 +293,7 @@ module.exports = (srv) => {
     for (const [supplier, entry] of bySupplier) {
       const current = store.getEffectiveSupplierConfig(supplier, today);
       const replaces = entry.warehouses.size > 0;
-      const warehouses = replaces ? Object.fromEntries(entry.warehouses) : ((current && current.warehouses) || {});
+      const warehouses = replaces ? Object.fromEntries([...entry.warehouses].map(([w, t]) => [w, { freight: t.freight, duty: t.duty }])) : ((current && current.warehouses) || {});
       const country = entry.country !== undefined ? entry.country : ((current && current.supplierCountry) || null);
       if (current) {
         const cw = current.warehouses || {};

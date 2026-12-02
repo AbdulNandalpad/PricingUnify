@@ -1,44 +1,6 @@
 [
  {
-  "supplier": "A_CDH_CX",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0107",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "A_CDH_LG",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0107",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "A_CDH_SL",
+  "supplier": "A_CDH",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",
@@ -190,159 +152,7 @@
   }
  },
  {
-  "supplier": "E_MLT_AC",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_BR",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_CC",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_EN",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_FI",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_FK",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_OR",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_PM",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0074",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_MLT_SM",
+  "supplier": "E_MLT",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",
@@ -476,25 +286,6 @@
  },
  {
   "supplier": "E_TWC",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0083",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "E_TWC_IS",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",
@@ -703,63 +494,6 @@
   }
  },
  {
-  "supplier": "P_HLG_AE",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0067",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "P_HLG_AU",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0067",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "P_HLG_IN",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0067",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
   "supplier": "P_LIV",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
@@ -818,25 +552,6 @@
  },
  {
   "supplier": "P_SHA",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0287",
-    "duty": "0.06"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "P_SHA_PU",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",
@@ -1653,7 +1368,7 @@
   }
  },
  {
-  "supplier": "X_FRB_DM",
+  "supplier": "X_FRB",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",
@@ -2414,25 +2129,6 @@
  },
  {
   "supplier": "X_ORG",
-  "version": "2026-12-02-sap-placeholder",
-  "status": "ACTIVE",
-  "validFrom": "2026-12-02",
-  "validTo": null,
-  "originOfData": "SAP",
-  "warehouses": {
-   "1020": {
-    "freight": "0.0154",
-    "duty": "0"
-   }
-  },
-  "provenance": {
-   "source": "IMPORTED",
-   "authoredBy": "LandedCost_freight.xlsx (placeholder)",
-   "authoredAt": "2026-12-02T09:07:33Z"
-  }
- },
- {
-  "supplier": "X_ORG_CN",
   "version": "2026-12-02-sap-placeholder",
   "status": "ACTIVE",
   "validFrom": "2026-12-02",

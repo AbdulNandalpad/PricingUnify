@@ -5,6 +5,7 @@ const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouse
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
 const { applyFxRates } = require('./lib/fx');
+const { resolveSupplierId } = require('./lib/supplier-id');
 const { factsKeyOf, materializeLineFacts } = require('./lib/line-facts');
 const { isKitHeader, numberKitComponents, rollUp } = require('./lib/kit');
 const { price, resolveAccessSequence, roundTotal } = require('@tss-pricing/engine-core');
@@ -85,6 +86,8 @@ function isNonEmpty(v) {
 function applySupplierOverrides(facts, items, priceDate) {
   for (const item of items) {
     if (!item.supplier) continue;
+    // C4C holds only the first 5 characters of a supplier code (A_CDH_CX -> A_CDH): terms and rules use the short id.
+    item.supplier = resolveSupplierId(item.supplier, (id) => !!store.getEffectiveSupplierConfig(id, priceDate));
     const supplierConfig = store.getEffectiveSupplierConfig(item.supplier, priceDate);
     if (!supplierConfig) continue;
 
