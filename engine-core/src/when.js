@@ -15,6 +15,14 @@ function parseLiteral(raw) {
   return Number.isNaN(n) ? raw : n;
 }
 
+/** Equality that does not trip over how an id was typed: 88058 (a number in config) equals "88058" (a string from C4C). Only
+ *  number-vs-string is relaxed; everything else (booleans, null, undefined) stays strict. */
+function same(left, right) {
+  if (left === right) return true;
+  const mixed = (typeof left === 'number' && typeof right === 'string') || (typeof left === 'string' && typeof right === 'number');
+  return mixed && String(left).trim() === String(right).trim();
+}
+
 /** Deliberately not `eval`/`Function` — config is data, and this keeps it that way.
  *  Supports "path.to.field OP literal" only; anything richer is a Phase-2+ config-model concern.
  *  An array of expressions is AND-ed together (all must be true) — real regional logic often
@@ -25,7 +33,7 @@ function evaluateWhen(expr, scope) {
   const inM = String(expr).match(/^\s*([\w.]+)\s+in\s+(.+?)\s*$/);
   if (inM) {
     const left = readPath(scope, inM[1]);
-    return inM[2].split(',').map((v) => parseLiteral(v.trim())).some((v) => v === left);
+    return inM[2].split(',').map((v) => parseLiteral(v.trim())).some((v) => same(left, v));
   }
   const m = String(expr).match(/^\s*([\w.]+)\s*(===|==|!==|!=|>=|<=|>|<)\s*(.+?)\s*$/);
   if (!m) throw new Error(`Unsupported "when" expression: "${expr}"`);
@@ -33,8 +41,8 @@ function evaluateWhen(expr, scope) {
   const left = readPath(scope, path);
   const right = parseLiteral(rawValue);
   switch (op) {
-    case '===': case '==': return left === right;
-    case '!==': case '!=': return left !== right;
+    case '===': case '==': return same(left, right);
+    case '!==': case '!=': return !same(left, right);
     case '>': return left > right;
     case '<': return left < right;
     case '>=': return left >= right;

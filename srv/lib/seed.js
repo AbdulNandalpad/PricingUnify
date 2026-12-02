@@ -9,6 +9,22 @@ const HUMAN_PROVENANCE = { source: 'HUMAN', authoredBy: 'seed@tss.example', auth
  * whole stack prices the same known numbers end to end. Real region configs land via a
  * real config-authoring flow once finance-verified rates exist.
  */
+/**
+ * The line-level "Additional Cost" selector, as one shared table for every region (2026-12-02): flag 0 = hand the cost back
+ * 1:1 (nothing is added), 1 = markup + landed cost + pick. This is what makes pricing REPEATABLE: C4C resets the flag to 0
+ * after a fetch because the stored cost already contains the add-ons, so a line re-opened from C4C (flag 0, stored landed
+ * cost as its cost) must come back unchanged — which needs every region to honour the flag, not only EUROPE. `tariff` is
+ * kept in the table only because C4C's option 4 is still named "...No tariff"; there is no tariff step any more, so options
+ * 1 and 4 price alike, as do 2 and 3.
+ */
+const ADDITIONAL_COST_MAP = {
+  0: { markup: false, landedCost: false, tariff: false, pick: false }, // "0 - Nothing to add"
+  1: { markup: true, landedCost: true, tariff: true, pick: true }, // "1 - Landed cost & Markup"
+  2: { markup: true, landedCost: false, tariff: false, pick: false }, // "2 - Markup only"
+  3: { markup: true, landedCost: false, tariff: true, pick: false }, // "3 - No Landed cost and Pick"
+  4: { markup: true, landedCost: true, tariff: false, pick: true }, // "4 - Landed cost & Markup, No tariff"
+};
+
 function seed() {
   seedRegionConfig();
   seedChinaRegionConfig();
@@ -49,13 +65,7 @@ function seedRegionConfig() {
     // these elements apply for that one line, independent of stock class — e.g. "2 - Markup
     // only" means markup fires but freight/duty/pick don't, even for an otherwise
     // Non-MTS part. See srv/pricing-service.js:applyAdditionalCostFlags.
-    additionalCostMap: {
-      0: { markup: false, landedCost: false, tariff: false, pick: false }, // "0 - Nothing to add"
-      1: { markup: true, landedCost: true, tariff: true, pick: true }, // "1 - Landed cost & Markup"
-      2: { markup: true, landedCost: false, tariff: false, pick: false }, // "2 - Markup only"
-      3: { markup: true, landedCost: false, tariff: true, pick: false }, // "3 - No Landed cost and Pick" -- tariff isn't named, so it stays included, same "unless explicitly excluded" rule as Pick in options 1/4
-      4: { markup: true, landedCost: true, tariff: false, pick: true }, // "4 - Landed cost & Markup, No tariff"
-    },
+    additionalCostMap: ADDITIONAL_COST_MAP,
     // Topic 4 (Appendix A): Europe's real formula splits by stock class — Non-MTS gets
     // freight+duty on top of the base cost, MTS does not (moving-average cost is already
     // "clean"). SCM markup and pick apply to both classes either way. Each element also
@@ -134,6 +144,7 @@ function seedChinaRegionConfig() {
       { id: 'RES_SAP_EUROPE_FALLBACK', originOfData: 'SAP', fallback: ['RES_JDE_CHINA'], costBasis: 'SUPPLIER_CATALOG', provenance: HUMAN_PROVENANCE },
     ],
     stockClassMap: { MTS: 'MTS', 'MTS-Z': 'MTS', 'MTS-2C': 'MTS', OMT: 'NonMTS', SMT: 'NonMTS', CMT: 'NonMTS', MTO: 'NonMTS', MTC: 'NonMTS' },
+    additionalCostMap: ADDITIONAL_COST_MAP,
     // Predefined margin, from retrivePriceBI's "Default Margin for China and India" (C4C sales unit
     // TSSCHINA): customer business segment AUT -> 35 %, IND -> 65 %. `item.segment` is the
     // customer's business segment (payload.customer.segmentCode) — not read from C4C yet.
@@ -143,12 +154,12 @@ function seedChinaRegionConfig() {
     ],
     buildUp: [
       { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
-      { id: 'ROUTE_JDE_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.032, when: "item.ood === 'CN'", provenance: HUMAN_PROVENANCE },
-      { id: 'FREIGHT_DUTY_US', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.32, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry === 'US'"], provenance: HUMAN_PROVENANCE },
-      { id: 'FREIGHT_DUTY_NONUS', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.21, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry !== 'US'"], provenance: HUMAN_PROVENANCE },
-      { id: 'DIRECT_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier !== '88058'"], provenance: HUMAN_PROVENANCE },
-      { id: 'LCE_MARKUP_BASE', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier === '88058'"], provenance: HUMAN_PROVENANCE },
-      { id: 'LCE_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS', 'LCE_MARKUP_BASE'], rate: 0.06, when: ["item.ood !== 'CN'", "item.supplier === '88058'"], provenance: HUMAN_PROVENANCE },
+      { id: 'ROUTE_JDE_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.032, when: ["item.ood === 'CN'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'FREIGHT_DUTY_US', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.32, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry === 'US'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'FREIGHT_DUTY_NONUS', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.21, composite: true, allocatable: false, when: ["item.ood !== 'CN'", "item.supplierCountry !== 'US'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'DIRECT_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier !== '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'LCE_MARKUP_BASE', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS'], rate: 0.032, when: ["item.ood !== 'CN'", "item.supplier === '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'LCE_MARKUP', type: 'FACTOR', basis: ['BASE_COST', 'FREIGHT_DUTY_US', 'FREIGHT_DUTY_NONUS', 'LCE_MARKUP_BASE'], rate: 0.06, when: ["item.ood !== 'CN'", "item.supplier === '88058'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
     ],
     // Topic 5: the newest China sheet (with a stakeholder correction comment) says MOLV
     // adjusts QUANTITY, not price -- "Quantity = MOLV/Unit sell price". Older China/Americas
@@ -205,12 +216,13 @@ function seedIndiaRegionConfig() {
       { id: 'IN_FIXED_80', when: "item.productCategory === 'YB'", marginPct: 80, provenance: HUMAN_PROVENANCE },
       { id: 'IN_DEFAULT_58', marginPct: 58, provenance: HUMAN_PROVENANCE },
     ],
+    additionalCostMap: ADDITIONAL_COST_MAP,
     buildUp: [
       { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
       // Owner decision (2026-08-26, mockup review): "overseas" means the supplier's actual
       // country, not the item's ood. Unresolved supplierCountry -> overseas branch (+40%),
       // the conservative higher rate — never a silent under-price.
-      { id: 'OVERSEAS_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.40, when: "item.supplierCountry !== 'IN'", provenance: HUMAN_PROVENANCE },
+      { id: 'OVERSEAS_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.40, when: ["item.supplierCountry !== 'IN'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
     ],
     constraints: [],
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
@@ -242,14 +254,14 @@ function seedAmericasRegionConfig() {
     // SUPPLIER's actual country, not the item's ood — the two can genuinely diverge. An
     // unresolved supplierCountry falls into the overseas branch (undefined !== 'US'): the
     // conservative higher rate, never a silent under-price, and visible in the trace.
-    { id: 'LCA_HANDLING_LOCAL', type: 'FACTOR', basis: ['BASE_COST'], rate: localRate, when: "item.supplierCountry === 'US'", provenance: HUMAN_PROVENANCE },
-    { id: 'LCA_HANDLING_OVERSEAS', type: 'FACTOR', basis: ['BASE_COST'], rate: overseasRate, when: "item.supplierCountry !== 'US'", provenance: HUMAN_PROVENANCE },
+    { id: 'LCA_HANDLING_LOCAL', type: 'FACTOR', basis: ['BASE_COST'], rate: localRate, when: ["item.supplierCountry === 'US'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'LCA_HANDLING_OVERSEAS', type: 'FACTOR', basis: ['BASE_COST'], rate: overseasRate, when: ["item.supplierCountry !== 'US'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
     // Owner correction (2026-08-26): freight/duty are percentages on (base cost +
     // markup) — here the markup is the LCA Handling Fee, whichever tier fired (the skipped
     // tier contributes 0 to the basis, the topic-3 mechanism).
-    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'freight', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
-    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'duty', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
-    { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, provenance: HUMAN_PROVENANCE },
+    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE },
   ];
 
   store.saveVersion({
@@ -264,6 +276,7 @@ function seedAmericasRegionConfig() {
     // Default warehouse when the part has no PREFERRED warehouse in its Origin-of-Data record (owner rule 2026-11-25).
     defaultWarehouse: 'LG01',
     stockClassMap,
+    additionalCostMap: ADDITIONAL_COST_MAP,
     buildUp: buildUpFor(0.062, 0.10),
     constraints: [],
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
@@ -281,6 +294,7 @@ function seedAmericasRegionConfig() {
     // Default warehouse when the part has no PREFERRED warehouse in its Origin-of-Data record (owner rule 2026-11-25).
     defaultWarehouse: 'LG01',
     stockClassMap,
+    additionalCostMap: ADDITIONAL_COST_MAP,
     buildUp: buildUpFor(0.067, 0.105),
     constraints: [],
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },

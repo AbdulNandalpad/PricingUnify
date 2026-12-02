@@ -212,11 +212,13 @@ function priceItem(item, request, facts, config) {
 
   const constraintPasses = [];
   let quantity = item.quantity;
+  let floorBound = false; // a price-mode MOLV floor raised the price: the rounding below must not undercut the minimum
   for (const c of config.constraints || []) {
     const res = applyConstraint(c, running, { facts: itemFacts, quantity });
     if (res.applied) {
       constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note });
       running = res.total;
+      if (res.note && res.note.kind === 'FLOOR' && res.note.mode === 'PRICE') floorBound = true;
       // A FLOOR constraint in QUANTITY mode adjusts the order quantity instead of the unit
       // price (config-driven — see elements.js). Later constraints in this same pass (e.g. a
       // MOQ check) see the adjusted quantity, same as they'd see an adjusted price.
@@ -229,7 +231,10 @@ function priceItem(item, request, facts, config) {
   // declared rounding, so cents-level parts keep their precision (0.0364 per piece -> 3.64 per
   // 100 instead of rounding to 0.04 per piece first). Unset = 1 = unchanged behaviour.
   const priceUnit = new Decimal(item.priceUnit === undefined || item.priceUnit === null ? 1 : item.priceUnit);
-  running = roundTotal(running.times(priceUnit), config.rounding);
+  // A floor-raised price is rounded UP: min / quantity rounded to nearest can land below the minimum (100 / 3 = 33.33 -> 99.99),
+  // and a minimum order line value that the price then undercuts by a cent is not a minimum.
+  const roundingForPrice = floorBound && config.rounding && config.rounding.decimalPlaces !== undefined ? { ...config.rounding, mode: 'CEIL' } : config.rounding;
+  running = roundTotal(running.times(priceUnit), roundingForPrice);
 
   // Selling price on top of the landed cost (same per-price-unit basis as `unitPrice`):
   //   MARGIN: price = landed / (1 - margin%)   (margin is a share of the SELLING price)

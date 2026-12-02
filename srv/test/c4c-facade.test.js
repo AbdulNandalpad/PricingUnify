@@ -37,12 +37,12 @@ test('an older caller that only sends supplierExternalID keeps working (it becom
   assert.equal(t.payload.items[0].supplierExternalId, 'ACME');
 });
 
-test('useCostPlusFlag is the Additional Cost flag — mapped only for regions that declare an additionalCostMap', () => {
+test('useCostPlusFlag is the Additional Cost flag — forwarded for every region (all declare an additionalCostMap since 2026-12-02)', () => {
   const eu = translateCustomerPriceListRequest(body(), { store, priceDate: '2026-11-24' });
   assert.equal(eu.payload.items[0].additionalCost, '1');
   const us = translateCustomerPriceListRequest(body({ originOfData: 'SMA' }), { store, priceDate: '2026-11-24' });
   assert.equal(us.region, 'AMERICAS');
-  assert.equal(us.payload.items[0].additionalCost, undefined); // AMERICAS has no map -> flag is not forwarded
+  assert.equal(us.payload.items[0].additionalCost, '1'); // AMERICAS honours the flag too, so a line handed back with flag 0 stays unchanged
 });
 
 test('a non-zero c4cUnitCostAmt becomes hostCost (needs its currency); a zero or currency-less cost adds nothing', () => {

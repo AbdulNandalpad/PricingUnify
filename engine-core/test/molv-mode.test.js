@@ -75,3 +75,31 @@ test('PRICE mode (the default, unset) keeps adjusting price, not quantity -- exi
   assert.equal(line.result.quantity, 1); // untouched
   assert.equal(line.trace.constraintPasses[0].mode, 'PRICE');
 });
+
+// The minimum order line value must hold AFTER rounding: 100 / 3 = 33.333.. rounded to nearest gives 33.33, and 3 x 33.33 = 99.99 < 100.
+const CONFIG_PRICE_MODE = { ...CONFIG_QTY_MODE, constraints: [{ id: 'MOLV', type: 'CONSTRAINT', kind: 'FLOOR', minRef: 'molv' }] };
+function pricePriceMode(quantity, molv, cost = '10.00', priceUnit) {
+  const request = { context: { purpose: PURPOSE.INDICATIVE }, items: [{ partNumber: 'P-1', quantity, ...(priceUnit ? { priceUnit } : {}) }] };
+  const facts = {
+    costs: { 'P-1': { default: 'C', candidates: [{ value: cost, currency: 'CNY', confidence: CONFIDENCE.EXACT, source: { key: 'C' } }] } },
+    elements: { 'P-1': { molv } },
+  };
+  return price({ request, facts, config: CONFIG_PRICE_MODE }).items[0];
+}
+
+test('PRICE mode: a floor-raised unit price is rounded UP so quantity x price never ends below the minimum', () => {
+  const line = pricePriceMode(3, '100.00');
+  assert.equal(line.result.unitPrice, '33.34'); // not 33.33
+  assert.ok(Number(line.result.unitPrice) * 3 >= 100);
+});
+
+test('PRICE mode: the round-up only happens when the floor actually binds; an unbound line rounds as declared', () => {
+  const line = pricePriceMode(3, '10.00', '33.333'); // 3 x 33.333 = 99.999 >= 10: no floor
+  assert.equal(line.result.unitPrice, '33.33');
+  assert.equal(line.trace.constraintPasses.length, 0);
+});
+
+test('PRICE mode with a price unit: the raised per-piece price x unit is still rounded up', () => {
+  const line = pricePriceMode(3, '100.00', '10.00', 100); // 100 / 3 = 33.3333 per piece -> 3333.33.. per 100
+  assert.equal(line.result.unitPrice, '3333.34');
+});
