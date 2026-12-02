@@ -10,3 +10,6 @@ gen/
 *.log
 .DS_Store
 docs/*.pptx
+PricingUnify/
+db.sqlite
+*.sqlite
