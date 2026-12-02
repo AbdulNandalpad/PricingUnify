@@ -120,3 +120,16 @@ test('India: no MOLV for supplier S_BNG (TSS Bengaluru) — the same MTS line is
   assert.equal(bng.result.quantity, 1); // no MOLV for Bengaluru
   assert.deepEqual(bng.trace.constraintPasses, []);
 });
+
+test('India cost source order (owner 2026-12-02): MTS = C4C > FS (Fourth Shift) > SAP ERP > CCP > supplier price list; Non-MTS = C4C > FS > CCD > CCP > supplier price list', async () => {
+  const call = async (item) => {
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', ...item }] } }) });
+    return (await r.json()).items[0];
+  };
+  const mts = await call({});
+  assert.equal(mts.trace.costCandidate.source.system, 'FS'); // India's own ERP wins when it has a cost
+  assert.equal(mts.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:FS');
+  assert.deepEqual(mts.trace.costRouting.sequence, ['C4C', 'FS', 'ERP', 'CCP']); // the price list is looked up separately, not walked
+  const nonMts = await call({ stockClass: 'NonMTS' });
+  assert.deepEqual(nonMts.trace.costRouting.sequence, ['C4C', 'FS', 'CCD', 'CCP']);
+});

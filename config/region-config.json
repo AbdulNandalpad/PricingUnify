@@ -2874,5 +2874,251 @@
       "authoredBy": "BI338_XL_PM_MOLV_IN.xlsm (owner)",
       "authoredAt": "2026-12-02T09:35:19Z"
     }
+  },
+  {
+    "region": "INDIA",
+    "salesOrg": "*",
+    "version": "2026.12.2",
+    "status": "ACTIVE",
+    "supersedes": "2026.12.1",
+    "validFrom": "2026-12-02",
+    "validTo": null,
+    "resolution": [
+      {
+        "id": "RES_LOCAL",
+        "originOfData": "IN",
+        "costBasis": "STANDARD",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "stockClassMap": {
+      "MTS": "MTS",
+      "MTS-Z": "MTS",
+      "MTS-2C": "MTS",
+      "OMT": "NonMTS",
+      "SMT": "NonMTS",
+      "CMT": "NonMTS",
+      "MTO": "NonMTS",
+      "MTC": "NonMTS"
+    },
+    "defaultWarehouse": "LCI",
+    "marginRules": [
+      {
+        "id": "IN_TSSB_90",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in PG,PH,PS,PT,RG,RS,RT,TG,TJ,PR,RR"
+        ],
+        "marginPct": 90,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_80",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in YV,YU,WA,WD,WK,WM,WN,WS,WX,WW,PD,AP,AD,AR,AW,RH,PQ,RQ,RD,WE,TV,TP,DV,TB,RV,TE,PE,RE,TT,RN,PV,PU,RU"
+        ],
+        "marginPct": 80,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_65",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in BA,BB,BC,BD,BG,BH,BM,BP,BU,BV,BX,GC,GL,GN,GP,GR,GT,PK"
+        ],
+        "marginPct": 65,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_60",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory === 'T'"
+        ],
+        "marginPct": 60,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_60",
+        "when": "item.productCategory in OA,OB,OC,OD,OE,OF,OG,OH,OI,OJ,OK,OL,OM,ON,OP,OQ,OR,OS,OT,OU,OV,OW,OX,OY,OZ",
+        "marginPct": 60,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_55",
+        "when": "item.productCategory in DC,DD,DF,DK,DP,DU,GB,MR,MX,PF,RF,TC,TM,XK,YC,YE,YF,YK,YR,YW",
+        "marginPct": 55,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_80",
+        "when": "item.productCategory === 'YB'",
+        "marginPct": 80,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_DEFAULT_58",
+        "marginPct": 58,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "OVERSEAS_MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": "item.includeMarkup !== false",
+        "rules": [
+          {
+            "id": "IN_OVERSEAS",
+            "label": "Supplier outside India (or country unknown): +40 %",
+            "when": "item.supplierCountry !== 'IN'",
+            "rate": 0.4
+          }
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "constraints": [
+      {
+        "id": "MOLV_MTS",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "mode": "QUANTITY",
+        "on": "SELL_PRICE",
+        "when": [
+          "item.stockClass === 'MTS'",
+          "item.supplier !== 'S_BNG'"
+        ],
+        "rules": [
+          {
+            "id": "IN_CUST_MTS",
+            "label": "Customer MOLV for MTS articles (rule 58): 2000 INR — not for supplier S_BNG (TSS Bengaluru)",
+            "min": 2000,
+            "currency": "INR"
+          }
+        ],
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "BI338_XL_PM_MOLV_IN.xlsm (owner)",
+          "authoredAt": "2026-12-02T09:35:19Z"
+        }
+      }
+    ],
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "BI338_XL_PM_MOLV_IN.xlsm (owner)",
+      "authoredAt": "2026-12-02T09:35:19Z"
+    },
+    "costAccessSequence": {
+      "MTS": [
+        "C4C",
+        "FS",
+        "ERP",
+        "CCP",
+        "PRICE_LIST"
+      ],
+      "NonMTS": [
+        "C4C",
+        "FS",
+        "CCD",
+        "CCP",
+        "PRICE_LIST"
+      ]
+    }
   }
 ]
