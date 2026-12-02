@@ -162,6 +162,73 @@
                 </VBox>
               </Panel>
 
+              <Panel class="adminCard" width="auto">
+                <headerToolbar><OverflowToolbar><Title text="{i18n>stockRulesTitle}" level="H5"/></OverflowToolbar></headerToolbar>
+                <Text text="{i18n>stockRulesHint}" class="adminHint sapUiSmallMargin"/>
+                <VBox class="sapUiSmallMargin">
+                  <OverflowToolbar>
+                    <ObjectIdentifier title="{i18n>stockRulesTable}"/>
+                    <ToolbarSpacer/>
+                    <Button icon="sap-icon://add" text="{i18n>addRule}" type="Transparent" press=".onAddStockRule"/>
+                  </OverflowToolbar>
+                  <Table items="{vm>/sheet/stockRules}" inset="false" class="adminTable">
+                    <columns>
+                      <Column width="10rem"><Text text="{i18n>stockRuleOod}"/></Column>
+                      <Column width="12rem"><Text text="{i18n>stockRuleStrategy}"/></Column>
+                      <Column width="12rem"><Text text="{i18n>stockRuleResult}"/></Column>
+                      <Column width="4rem"><Text text=""/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Input value="{vm>ood}" placeholder="SAP"/>
+                          <Input value="{vm>strategyCode}" placeholder="Z4"/>
+                          <Select selectedKey="{vm>stockClass}" width="100%">
+                            <core:Item key="MTS" text="MTS"/>
+                            <core:Item key="NonMTS" text="Non-MTS"/>
+                          </Select>
+                          <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveStockRule"/>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                  <HBox alignItems="Center" class="sapUiSmallMarginTop">
+                    <Label text="{i18n>stockRuleDefault}" class="sapUiSmallMarginEnd"/>
+                    <Select selectedKey="{vm>/sheet/stockRuleDefault}" width="12rem">
+                      <core:Item key="MTS" text="MTS"/>
+                      <core:Item key="NonMTS" text="Non-MTS"/>
+                    </Select>
+                  </HBox>
+                </VBox>
+                <VBox class="sapUiSmallMargin">
+                  <OverflowToolbar>
+                    <ObjectIdentifier title="{i18n>stockMapTable}"/>
+                    <ToolbarSpacer/>
+                    <Button icon="sap-icon://add" text="{i18n>addRule}" type="Transparent" press=".onAddStockMap"/>
+                  </OverflowToolbar>
+                  <Text text="{i18n>stockMapHint}" class="adminHint"/>
+                  <Table items="{vm>/sheet/stockMap}" inset="false" class="adminTable">
+                    <columns>
+                      <Column width="12rem"><Text text="{i18n>stockMapRaw}"/></Column>
+                      <Column width="12rem"><Text text="{i18n>stockRuleResult}"/></Column>
+                      <Column width="4rem"><Text text=""/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Input value="{vm>raw}"/>
+                          <Select selectedKey="{vm>stockClass}" width="100%">
+                            <core:Item key="MTS" text="MTS"/>
+                            <core:Item key="NonMTS" text="Non-MTS"/>
+                          </Select>
+                          <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveStockMap"/>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                </VBox>
+              </Panel>
+
               <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/floorRules}.length > 0 }">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>floorRulesTitle}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>floorRulesHint}" class="adminHint sapUiSmallMargin"/>

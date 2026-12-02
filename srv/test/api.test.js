@@ -62,7 +62,7 @@ test('an authenticated pricing request prices against the seeded EUROPE config',
   // split; that number included freight+duty, which Europe's real MTS formula never applies.)
   assert.equal(line.result.unitPrice, '113.19');
   assert.equal(line.trace.stockClass, 'MTS'); // P-10023's recorded raw code "MTS" resolves via EUROPE's stockClassMap
-  assert.equal(body.config.version, '2026.08.0');
+  assert.equal(body.config.version, '2026.12.0');
   assert.equal(body.requestedBy, 'alice');
 });
 
@@ -520,7 +520,7 @@ test('getEffectiveConfig is readable by a PricingAdmin (and by no one else -- se
   assert.equal(res.status, 200);
   const config = await res.json();
   assert.equal(config.region, 'EUROPE');
-  assert.equal(config.version, '2026.08.0');
+  assert.equal(config.version, '2026.12.0');
 });
 
 test('a PricingViewer cannot request an AI config suggestion (403)', async () => {
@@ -893,27 +893,37 @@ test('an OPPORTUNITY is cost only: the result carries landedCost and never a pri
   assert.equal(line.result.margin, undefined);
 });
 
-test('the configured cost access sequence drives per-source WSO2 endpoint calls, and the walk is visible in the trace', async () => {
-  const res = await fetch(`${BASE}/rest/pricing/price`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
-    body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [
-      { partNumber: 'P-50099', quantity: 5 },
-    ] } }),
-  });
-  const [line] = (await res.json()).items;
-  assert.equal(line.status, 'PRICED');
-  // P-50099 has no C4C or ERP cost on file -- the walk must show both endpoints tried and
-  // empty before CCD answered, and must stop there (CCP never called).
-  assert.deepEqual(line.trace.costRouting, {
-    sequence: ['C4C', 'ERP', 'CCD', 'CCP'],
+test('the configured cost access sequence (per stock class) drives per-source WSO2 endpoint calls, and the walk is visible in the trace', async () => {
+  const run = async (partNumber) => {
+    const res = await fetch(`${BASE}/rest/pricing/price`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+      body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [{ partNumber, quantity: 5 }] } }),
+    });
+    return (await res.json()).items[0];
+  };
+  // Europe (owner 2026-12-02): MTS = C4C > ERP > CCP > supplier price list; Non-MTS = C4C > CCD > CCP > supplier price list.
+  // P-50099 is MTS and has no C4C or ERP cost on file: both endpoints tried and empty before CCP answered; the walk stops there.
+  const mts = await run('P-50099');
+  assert.equal(mts.status, 'PRICED');
+  assert.equal(mts.trace.stockClass, 'MTS');
+  assert.deepEqual(mts.trace.costRouting, {
+    sequence: ['C4C', 'ERP', 'CCP'], // the supplier price list is looked up separately, only when nothing before it had a cost
     calls: [
       { system: 'C4C', endpoint: '/costs/c4c', found: 0 },
       { system: 'ERP', endpoint: '/costs/erp', found: 0 },
-      { system: 'CCD', endpoint: '/costs/ccd', found: 1 },
+      { system: 'CCP', endpoint: '/costs/ccp', found: 1 },
     ],
   });
-  assert.equal(line.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:CCD');
+  assert.equal(mts.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:CCP');
+  // EU-T100 is Non-MTS: C4C first, then CCD (the supplier price info records), and ERP is not in its order at all.
+  const non = await run('EU-T100');
+  assert.equal(non.trace.stockClass, 'NonMTS');
+  assert.deepEqual(non.trace.costRouting.calls, [
+    { system: 'C4C', endpoint: '/costs/c4c', found: 0 },
+    { system: 'CCD', endpoint: '/costs/ccd', found: 1 },
+  ]);
+  assert.equal(non.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:CCD');
 });
 
 // --- Phase 2 role model (owner spec 2026-11-24): PricingViewer = pricing only, PricingAdmin = + config ---
@@ -1060,7 +1070,7 @@ test('getCustomerPriceList accepts the raw ABSL payload and answers the calculat
   assert.equal(l10.messageCode, 'M1'); // the ABSL's own "cost from CCD" convention
   assert.match(l10.explainCostDesc, /SCM_MARKUP \+4\.80/);
   assert.match(l10.explainCostDesc, /ANTICIPATED_COST_INCREASE \+8\.02/); // 6 % of 133.62 (cost + markup + freight + duty)
-  assert.match(l10.explainCostDesc, /config 2026\.08\.0/);
+  assert.match(l10.explainCostDesc, /config 2026\.12\.0/);
 
   assert.equal(l20.costPlusUnitAmt, '113.19');
   assert.equal(l20.c4cPriceMultipliedAmt, '155.00'); // never destroys an existing C4C price
@@ -1134,7 +1144,7 @@ test('saveConnections versions the endpoints, and the very next pricing call rou
   const priced = await fetch(`${BASE}/rest/pricing/price`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
-    body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [{ partNumber: 'P-50099', quantity: 5 }] } }),
+    body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [{ partNumber: 'EU-T100', quantity: 5 }] } }), // a Non-MTS part: its order names CCD
   });
   const [line] = (await priced.json()).items;
   const ccdCall = line.trace.costRouting.calls.find((c) => c.system === 'CCD');
@@ -1413,4 +1423,28 @@ test('timing: the C4C actions report how long they took; price reports it only w
   assert.equal(typeof asked.timing.ms, 'number');
   assert.ok(asked.timing.calls.every((c) => c.label && typeof c.ms === 'number' && c.calls >= 1));
   assert.ok(!JSON.stringify(asked.timing).includes('EU-T100'), 'labels and milliseconds only — never part numbers or payloads');
+});
+
+test('the supplier price list is the LAST source of Europe\'s cost order: used only when no earlier source has a cost, and the trace says so', async () => {
+  const price = async (item) => {
+    const res = await fetch(`${BASE}/rest/pricing/price`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
+      body: JSON.stringify({ payload: { region: 'EUROPE', salesOrg: '*', items: [item] } }),
+    });
+    return (await res.json()).items[0];
+  };
+  // EU-PL01 has no cost from C4C / CCD / CCP, but a price list entry for supplier ACME (50.00 EUR).
+  const line = await price({ partNumber: 'EU-PL01', quantity: 10, supplier: 'ACME', warehouse: 'EU01', ood: 'SAP' });
+  assert.equal(line.status, 'PRICED');
+  assert.equal(line.trace.costCandidate.source.system, 'PRICE_LIST');
+  assert.equal(line.trace.costCandidate.selectedBy, 'ACCESS_SEQUENCE:PRICE_LIST');
+  assert.equal(line.trace.costCandidate.value, '50.00');
+  // No supplier and no product category = no price list key: the line stays without a cost, typed, nothing invented.
+  const none = await price({ partNumber: 'EU-PL01', quantity: 10 });
+  assert.equal(none.status, 'MISSING');
+  assert.equal(none.missing.reason, 'NO_CANDIDATES');
+  // A part that HAS a cost from an earlier source never looks at the price list (EU-T100 has CCD cost 100.00; ACME has a list price of 90.00 for it).
+  const earlier = await price({ partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01', ood: 'SAP' });
+  assert.equal(earlier.trace.costCandidate.source.system, 'CCD');
 });

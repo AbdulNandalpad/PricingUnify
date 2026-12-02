@@ -341,6 +341,11 @@
       "pickCharge": "20.00",
       "molv": "50.00",
       "moq": "1"
+    },
+    "EU-PL01": {
+      "freight": "0",
+      "duty": "0",
+      "pickCharge": "21.00"
     }
   },
   "classification": {
@@ -378,6 +383,9 @@
       "stockClassRaw": "MTO"
     },
     "EU-T100": {
+      "stockClassRaw": "OMT"
+    },
+    "EU-PL01": {
       "stockClassRaw": "OMT"
     }
   },
@@ -443,6 +451,15 @@
           {
             "minQty": 50,
             "value": "85.00",
+            "currency": "EUR",
+            "validFrom": "2026-01-01",
+            "validTo": null
+          }
+        ],
+        "EU-PL01": [
+          {
+            "minQty": 1,
+            "value": "50.00",
             "currency": "EUR",
             "validFrom": "2026-01-01",
             "validTo": null

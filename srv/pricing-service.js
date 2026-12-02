@@ -375,6 +375,39 @@ async function applyPriceListCosts(facts, items, { region, salesOrg, priceDate }
   }
 }
 
+const PRICE_LIST_SYSTEM = 'PRICE_LIST';
+
+/**
+ * The supplier price list as the LAST source of a region's cost source order (owner 2026-12-02, Europe: C4C > ERP/CCD > CCP > supplier
+ * price list). Only lines priced as cost-plus whose order names PRICE_LIST, that have no cost from any earlier source and no explicit
+ * cost choice, look it up (supplier first, else product category — the same lookup as the PRICE_LIST pricing type). The entry is added as
+ * an ordinary candidate with source system PRICE_LIST; the engine's own order walk then picks it (selectedBy ACCESS_SEQUENCE:PRICE_LIST),
+ * so a fallback is never silent. Not found = the line stays without a cost (typed MISSING), nothing is invented.
+ */
+async function applyPriceListFallback(facts, items, config, { region, salesOrg, priceDate }) {
+  for (const item of items) {
+    if (item.pricingType === 'PRICE_LIST' || item.selectedCostId || item.stockClassError || item.pricingTypeError || item.priceListError) continue;
+    const sequence = resolveAccessSequence(config.costAccessSequence, item.stockClass);
+    if (!Array.isArray(sequence) || !sequence.includes(PRICE_LIST_SYSTEM)) continue;
+    const key = factsKeyOf(item);
+    const existing = facts.costs[key];
+    if (existing && Array.isArray(existing.candidates) && existing.candidates.length > 0) continue; // an earlier source had a cost
+    if (!item.supplier && !item.productCategory) continue;
+    const { entry, matchedBy } = await api6.fetchPriceListCost({
+      region, salesOrg, partNumber: item.partNumber, supplier: item.supplier, productCategory: item.productCategory, quantity: item.quantity, priceDate,
+    });
+    if (!entry) continue;
+    facts.costs[key] = {
+      default: null,
+      candidates: [{
+        value: entry.value, currency: entry.currency, basis: 'SUPPLIER_CATALOG',
+        source: { system: PRICE_LIST_SYSTEM, table: 'WSO2', field: matchedBy, key: `PRICE_LIST_${item.partNumber}_${entry.minQty}` },
+        validFrom: entry.validFrom || null, retrievedAt: entry.retrievedAt || null, confidence: 'EXACT',
+      }],
+    };
+  }
+}
+
 /**
  * Per-source cost routing (owner decision 2026-11-24): where a region configures a cost access
  * sequence, the sequence doesn't just pick among already-fetched candidates — it drives WHICH
@@ -400,18 +433,22 @@ async function applySequenceRouting(facts, items, config, { region, salesOrg }) 
     const sequence = resolveAccessSequence(config.costAccessSequence, item.stockClass);
     if (!sequence) continue;
 
-    const walkKey = `${item.partNumber}|${sequence.join(',')}|${item.quantity}`;
+    // PRICE_LIST (the supplier price list) is a source in the order, but not a gateway cost endpoint: it is looked up
+    // separately by applyPriceListFallback, and only when the sources before it had no cost.
+    const walkSequence = sequence.filter((s) => s !== PRICE_LIST_SYSTEM);
+    if (walkSequence.length === 0) continue;
+    const walkKey = `${item.partNumber}|${walkSequence.join(',')}|${item.quantity}`;
     if (!walks.has(walkKey)) {
       walks.set(walkKey, await api6.fetchCostsBySequence({
         region,
         salesOrg,
         partNumber: item.partNumber,
         quantity: item.quantity,
-        sequence,
+        sequence: walkSequence,
       }));
     }
     const { candidates, routing } = walks.get(walkKey);
-    routingByItem.set(item, [{ sequence, calls: routing }]);
+    routingByItem.set(item, [{ sequence: walkSequence, calls: routing }]);
 
     // The engine's own resolveCandidate() walks the same sequence over whatever candidates it
     // gets, so when the pricing-facts payload already carries this line's candidates the walk
@@ -560,6 +597,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
       }
     }
     const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(passFacts, passItems, config, { region, salesOrg });
+    await applyPriceListFallback(passFacts, passItems, config, { region, salesOrg, priceDate }); // last source of the order: the supplier price list
 
     await applyFxRates(passFacts, config, { api6Mode: api6.mode }); // online exchange rates for regions that price in their own currency (China)
 

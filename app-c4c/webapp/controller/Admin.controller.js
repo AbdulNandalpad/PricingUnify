@@ -38,7 +38,7 @@ sap.ui.define([
       var vm = new JSONModel({
         busy: false, message: "", messageType: "Information",
         selectedRegion: "EUROPE",
-        sheet: { seqDefault: "", seqMTS: "", seqNonMTS: "", buildUp: [], constraintCount: 0, version: "", validFrom: today, loaded: null },
+        sheet: { seqDefault: "", seqMTS: "", seqNonMTS: "", stockRules: [], stockRuleDefault: "NonMTS", stockMap: [], buildUp: [], constraintCount: 0, version: "", validFrom: today, loaded: null },
         versions: [],
         connections: null,
         suppliers: { list: [], doc: null, isNew: false, versionCount: 0 },
@@ -487,6 +487,10 @@ sap.ui.define([
             floorRules: (config.constraints || []).filter(function (k) { return k.kind === "FLOOR"; }).map(function (k) {
               return { id: k.id, whenText: whenToText(k.when), mode: k.mode === "QUANTITY" ? "QUANTITY" : "PRICE", on: k.on === "SELL_PRICE" ? "SELL_PRICE" : "COST", reprice: !!k.repriceAtNewQuantity };
             }),
+            // STOCK TYPE: how a part becomes MTS / Non-MTS. Rules (origin of data + strategy group) first, then the raw ERP code map.
+            stockRules: ((config.stockClassRules && config.stockClassRules.rules) || []).map(function (r) { return { ood: r.ood, strategyCode: r.strategyCode, stockClass: r.stockClass }; }),
+            stockRuleDefault: (config.stockClassRules && config.stockClassRules.default) || "NonMTS",
+            stockMap: Object.keys(config.stockClassMap || {}).map(function (raw) { return { raw: raw, stockClass: config.stockClassMap[raw] }; }),
             constraintCount: (config.constraints || []).length,
             version: today + "-r1",
             validFrom: today
@@ -511,6 +515,29 @@ sap.ui.define([
           }));
         })
         .catch(function () { that._vm().setProperty("/versions", []); });
+    },
+
+    onAddStockRule: function () {
+      var rows = this._vm().getProperty("/sheet/stockRules");
+      rows.push({ ood: "", strategyCode: "", stockClass: "MTS" });
+      this._vm().setProperty("/sheet/stockRules", rows);
+    },
+    onRemoveStockRule: function (oEvent) {
+      var index = Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop());
+      var rows = this._vm().getProperty("/sheet/stockRules");
+      rows.splice(index, 1);
+      this._vm().setProperty("/sheet/stockRules", rows);
+    },
+    onAddStockMap: function () {
+      var rows = this._vm().getProperty("/sheet/stockMap");
+      rows.push({ raw: "", stockClass: "NonMTS" });
+      this._vm().setProperty("/sheet/stockMap", rows);
+    },
+    onRemoveStockMap: function (oEvent) {
+      var index = Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop());
+      var rows = this._vm().getProperty("/sheet/stockMap");
+      rows.splice(index, 1);
+      this._vm().setProperty("/sheet/stockMap", rows);
     },
 
     onAddStep: function () {
@@ -633,6 +660,13 @@ sap.ui.define([
         return out;
       });
       if (costAccessSequence) { doc.costAccessSequence = costAccessSequence; } else { delete doc.costAccessSequence; }
+      // stock type rules + raw-code map (both optional: no rows = the field is left out)
+      var stockRules = (sheet.stockRules || []).filter(function (r) { return (r.ood || "").trim() && (r.strategyCode || "").trim(); })
+        .map(function (r) { return { ood: r.ood.trim(), strategyCode: r.strategyCode.trim(), stockClass: r.stockClass === "MTS" ? "MTS" : "NonMTS" }; });
+      if (stockRules.length) { doc.stockClassRules = { rules: stockRules, default: sheet.stockRuleDefault === "MTS" ? "MTS" : "NonMTS" }; } else { delete doc.stockClassRules; }
+      var stockMap = {};
+      (sheet.stockMap || []).forEach(function (r) { if ((r.raw || "").trim()) { stockMap[r.raw.trim()] = r.stockClass === "MTS" ? "MTS" : "NonMTS"; } });
+      if (Object.keys(stockMap).length) { doc.stockClassMap = stockMap; } else { delete doc.stockClassMap; }
       delete doc.provenance; // server stamps HUMAN/<user> itself — never trusted from the payload
 
       vm.setProperty("/busy", true);
