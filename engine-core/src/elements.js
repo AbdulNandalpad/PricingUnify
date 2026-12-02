@@ -97,19 +97,24 @@ function applyConstraint(el, running, ctx) {
   if (el.kind === 'FLOOR') {
     const { value: min } = resolveParam(el, 'min', 'minRef', ctx.facts);
     if (min === null) return { total: running, applied: false };
-    const lineTotal = running.times(ctx.quantity);
+    // `on: 'SELL_PRICE'` checks the minimum against the SELLING price x quantity instead of the landed cost (China MTS). It can only
+    // bring the quantity up (QUANTITY mode) and needs a selling price (margin or typed price); without one it is reported, not applied.
+    const onSell = el.on === 'SELL_PRICE';
+    if (onSell && !ctx.sellPerPiece) return { total: running, applied: false, skipped: 'NO_SELLING_PRICE' };
+    const unit = onSell ? ctx.sellPerPiece : running;
+    const lineTotal = unit.times(ctx.quantity);
     if (lineTotal.gte(min)) return { total: running, applied: false };
     // `mode` is config-driven, not universal — real MOLV behavior genuinely differs across
     // TSS regions/sheets: some correct the unit price at the existing quantity, others correct
     // the order quantity at the existing unit price. Default (unset) keeps the original
     // price-adjust behavior for backward compatibility.
     if (el.mode === 'QUANTITY') {
-      const newQuantity = min.div(running).ceil();
+      const newQuantity = min.div(unit).ceil();
       return {
         total: running,
         applied: true,
         quantity: newQuantity,
-        note: { kind: 'FLOOR', mode: 'QUANTITY', min: min.toString(), from: lineTotal.toString(), quantityFrom: String(ctx.quantity), quantityTo: newQuantity.toString() },
+        note: { kind: 'FLOOR', mode: 'QUANTITY', on: onSell ? 'SELL_PRICE' : 'COST', min: min.toString(), from: lineTotal.toString(), quantityFrom: String(ctx.quantity), quantityTo: newQuantity.toString() },
       };
     }
     const adjusted = min.div(ctx.quantity);

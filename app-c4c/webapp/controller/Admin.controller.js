@@ -470,7 +470,7 @@ sap.ui.define([
               return {
                 stepId: el.id,
                 rules: el.rules.map(function (r) {
-                  return { id: r.id || "", label: r.label || "", whenText: whenToText(r.when), ratePct: that._ratioToPct(r.rate) };
+                  return { id: r.id || "", label: r.label || "", whenText: whenToText(r.when), ratePct: that._ratioToPct(r.rate), rateRef: r.rateRef || "" };
                 })
               };
             }),
@@ -524,7 +524,7 @@ sap.ui.define([
     onAddRule: function (oEvent) {
       var path = oEvent.getSource().getBindingContext("vm").getPath();
       var rules = this._vm().getProperty(path + "/rules");
-      rules.push({ id: "", label: "", whenText: "", ratePct: "" });
+      rules.push({ id: "", label: "", whenText: "", ratePct: "", rateRef: "" });
       this._vm().setProperty(path + "/rules", rules);
     },
     onRemoveRule: function (oEvent) {
@@ -583,7 +583,8 @@ sap.ui.define([
           var table = (sheet.ruleTables || []).filter(function (t) { return t.stepId === row.id; })[0];
           if (table) {
             el.rules = table.rules.map(function (r) {
-              var rule = { rate: that._pctToRatio(r.ratePct) };
+              var rule = {};
+              if ((r.rateRef || "").trim()) { rule.rateRef = r.rateRef.trim(); } else { rule.rate = that._pctToRatio(r.ratePct); }
               if ((r.id || "").trim()) { rule.id = r.id.trim(); }
               if ((r.label || "").trim()) { rule.label = r.label.trim(); }
               var w = textToWhen(r.whenText);

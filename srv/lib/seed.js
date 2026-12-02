@@ -78,15 +78,20 @@ function seedRegionConfig() {
     // so the percentages then apply on the base cost alone.
     buildUp: [
       { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
-      { id: 'SCM_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.048, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
-      { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-      { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+      // Every rate is a row of a RULES TABLE (first matching row wins; none = step not applied) — see engine-core `rules`.
+      { id: 'SCM_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], when: "item.includeMarkup !== false",
+        rules: [{ id: 'SCM_ALL', label: 'SCM markup 4.8 % on every line', rate: 0.048 }], provenance: HUMAN_PROVENANCE },
+      { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], when: "item.includeLandedCost !== false",
+        rules: [{ id: 'FREIGHT_NONMTS', label: 'Non-MTS: freight % from the supplier terms (supplier x warehouse)', when: "item.stockClass === 'NonMTS'", rateRef: 'freight' }], provenance: HUMAN_PROVENANCE },
+      { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP'], when: "item.includeLandedCost !== false",
+        rules: [{ id: 'DUTY_NONMTS', label: 'Non-MTS: duty % from the supplier terms (supplier x warehouse)', when: "item.stockClass === 'NonMTS'", rateRef: 'duty' }], provenance: HUMAN_PROVENANCE },
       // Owner 2026-11-24, after the real BI sample ("[AddCost 1] .0219 EUR x 1.048 (SCM Markup)
       // x 1.01 (Landed Cost Factor) + 6% (Anticipated Cost Increase) + 21 EUR (Pick Charge)"):
       // markup 4.8 %, a 6 % "Anticipated Cost Increase" on the running total (cost + markup +
       // landed costs), and a 21 EUR pick charge per order. The anticipated increase follows the
       // markup's Additional Cost switch (flag 0 hands the cost back 1:1).
-      { id: 'ANTICIPATED_COST_INCREASE', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP', 'FREIGHT', 'DUTY'], rate: 0.06, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
+      { id: 'ANTICIPATED_COST_INCREASE', type: 'FACTOR', basis: ['BASE_COST', 'SCM_MARKUP', 'FREIGHT', 'DUTY'], when: "item.includeMarkup !== false",
+        rules: [{ id: 'ACI_ALL', label: 'Anticipated cost increase 6 %', rate: 0.06 }], provenance: HUMAN_PROVENANCE },
       { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 21, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE },
     ],
     constraints: [
@@ -188,8 +193,12 @@ function seedChinaRegionConfig() {
     // universal, so only China opts into QUANTITY mode here (Europe/Americas keep the default
     // PRICE-adjust FLOOR behavior via their supplier-config-driven MOLV).
     constraints: [
-      { id: 'MOLV', type: 'CONSTRAINT', kind: 'FLOOR', minRef: 'molv', mode: 'QUANTITY', provenance: HUMAN_PROVENANCE },
+      // Owner's China scenarios, section 5: MTS checks the MOLV on the SELL price, Non-MTS on the COST. Both raise the quantity.
+      { id: 'MOLV_MTS', type: 'CONSTRAINT', kind: 'FLOOR', minRef: 'molv', mode: 'QUANTITY', on: 'SELL_PRICE', when: "item.stockClass === 'MTS'", provenance: HUMAN_PROVENANCE },
+      { id: 'MOLV_NONMTS', type: 'CONSTRAINT', kind: 'FLOOR', minRef: 'molv', mode: 'QUANTITY', on: 'COST', when: "item.stockClass === 'NonMTS'", provenance: HUMAN_PROVENANCE },
     ],
+    // Prices in CNY: a cost in another currency (the SAP route) is converted at the online daily rate (srv/lib/fx.js).
+    fx: { targetCurrency: 'CNY', rateType: 'ONLINE_DAILY', position: 'FINAL' },
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
     provenance: HUMAN_PROVENANCE,
   });
@@ -243,7 +252,8 @@ function seedIndiaRegionConfig() {
       // Owner decision (2026-08-26, mockup review): "overseas" means the supplier's actual
       // country, not the item's ood. Unresolved supplierCountry -> overseas branch (+40%),
       // the conservative higher rate — never a silent under-price.
-      { id: 'OVERSEAS_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], rate: 0.40, when: ["item.supplierCountry !== 'IN'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
+      { id: 'OVERSEAS_MARKUP', type: 'FACTOR', basis: ['BASE_COST'], when: 'item.includeMarkup !== false',
+        rules: [{ id: 'IN_OVERSEAS', label: 'Supplier outside India (or country unknown): +40 %', when: "item.supplierCountry !== 'IN'", rate: 0.40 }], provenance: HUMAN_PROVENANCE },
     ],
     constraints: [],
     rounding: { mode: 'HALF_UP', decimalPlaces: 2 },
@@ -275,13 +285,16 @@ function seedAmericasRegionConfig() {
     // SUPPLIER's actual country, not the item's ood — the two can genuinely diverge. An
     // unresolved supplierCountry falls into the overseas branch (undefined !== 'US'): the
     // conservative higher rate, never a silent under-price, and visible in the trace.
-    { id: 'LCA_HANDLING_LOCAL', type: 'FACTOR', basis: ['BASE_COST'], rate: localRate, when: ["item.supplierCountry === 'US'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
-    { id: 'LCA_HANDLING_OVERSEAS', type: 'FACTOR', basis: ['BASE_COST'], rate: overseasRate, when: ["item.supplierCountry !== 'US'", "item.includeMarkup !== false"], provenance: HUMAN_PROVENANCE },
-    // Owner correction (2026-08-26): freight/duty are percentages on (base cost +
-    // markup) — here the markup is the LCA Handling Fee, whichever tier fired (the skipped
-    // tier contributes 0 to the basis, the topic-3 mechanism).
-    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING_LOCAL', 'LCA_HANDLING_OVERSEAS'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'LCA_HANDLING', type: 'FACTOR', basis: ['BASE_COST'], when: 'item.includeMarkup !== false',
+      rules: [
+        { id: 'LCA_LOCAL', label: 'US supplier: LCA handling fee (local)', when: "item.supplierCountry === 'US'", rate: localRate },
+        { id: 'LCA_OVERSEAS', label: 'Any other supplier country: LCA handling fee (overseas)', rate: overseasRate },
+      ], provenance: HUMAN_PROVENANCE },
+    // Owner correction (2026-08-26): freight/duty are percentages on (base cost + markup) — the markup is the LCA handling fee.
+    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], when: 'item.includeLandedCost !== false',
+      rules: [{ id: 'FREIGHT_NONMTS', label: 'Non-MTS: freight % from the supplier terms', when: "item.stockClass === 'NonMTS'", rateRef: 'freight' }], provenance: HUMAN_PROVENANCE },
+    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], when: 'item.includeLandedCost !== false',
+      rules: [{ id: 'DUTY_NONMTS', label: 'Non-MTS: duty % from the supplier terms', when: "item.stockClass === 'NonMTS'", rateRef: 'duty' }], provenance: HUMAN_PROVENANCE },
     { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE },
   ];
 
@@ -289,9 +302,12 @@ function seedAmericasRegionConfig() {
   // (the gateway's own rule for the real Americas line, "Non Local", also used 6.7 %). The supplier's country no longer matters here.
   const buildUpSingleRate = (rate) => [
     { id: 'BASE_COST', type: 'BASE', provenance: HUMAN_PROVENANCE },
-    { id: 'LCA_HANDLING', type: 'FACTOR', basis: ['BASE_COST'], rate, when: "item.includeMarkup !== false", provenance: HUMAN_PROVENANCE },
-    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], rateRef: 'freight', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
-    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], rateRef: 'duty', when: ["item.stockClass === 'NonMTS'", "item.includeLandedCost !== false"], provenance: HUMAN_PROVENANCE },
+    { id: 'LCA_HANDLING', type: 'FACTOR', basis: ['BASE_COST'], when: 'item.includeMarkup !== false',
+      rules: [{ id: 'LCA_ALL', label: 'LCA handling fee on every line', rate }], provenance: HUMAN_PROVENANCE },
+    { id: 'FREIGHT', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], when: 'item.includeLandedCost !== false',
+      rules: [{ id: 'FREIGHT_NONMTS', label: 'Non-MTS: freight % from the supplier terms', when: "item.stockClass === 'NonMTS'", rateRef: 'freight' }], provenance: HUMAN_PROVENANCE },
+    { id: 'DUTY', type: 'FACTOR', basis: ['BASE_COST', 'LCA_HANDLING'], when: 'item.includeLandedCost !== false',
+      rules: [{ id: 'DUTY_NONMTS', label: 'Non-MTS: duty % from the supplier terms', when: "item.stockClass === 'NonMTS'", rateRef: 'duty' }], provenance: HUMAN_PROVENANCE },
     { id: 'PICK_CHARGE', type: 'PER_LINE', amount: 34, when: "item.includePick !== false", provenance: HUMAN_PROVENANCE }, // owner: keep the 34 USD pick
   ];
 

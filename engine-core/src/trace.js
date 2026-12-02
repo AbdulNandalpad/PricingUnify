@@ -28,7 +28,7 @@ function costCandidateEntry(cost, selectedBy) {
   };
 }
 
-function build({ region, configVersion, costCandidate, selectedBy, steps, constraintPasses, stockClass }) {
+function build({ region, configVersion, costCandidate, selectedBy, steps, constraintPasses, constraintSkipped, stockClass }) {
   return {
     region,
     configVersion,
@@ -36,6 +36,8 @@ function build({ region, configVersion, costCandidate, selectedBy, steps, constr
     stockClass: stockClass || null,
     steps,
     constraintPasses: constraintPasses || [],
+    // Order rules that could not be checked (e.g. a MOLV on the sell price when no selling price is known) — never silent.
+    constraintSkipped: constraintSkipped || [],
   };
 }
 

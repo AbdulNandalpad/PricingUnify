@@ -189,10 +189,51 @@
           "confidence": "EXACT"
         }
       ]
+    },
+    "CN-P007": {
+      "default": "JDE_CHINA_7",
+      "candidates": [
+        {
+          "value": "100.00",
+          "currency": "CNY",
+          "basis": "MOVING_AVG",
+          "source": {
+            "system": "JDE_CHINA",
+            "table": "F4105",
+            "field": "UNIT_COST",
+            "key": "JDE_CHINA_7"
+          },
+          "validFrom": "2026-08-01",
+          "retrievedAt": "2026-08-20T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
+    },
+    "CN-P008": {
+      "default": "SAP_8",
+      "candidates": [
+        {
+          "value": "100.00",
+          "currency": "EUR",
+          "basis": "MOVING_AVG",
+          "source": {
+            "system": "SAP",
+            "table": "MBEW",
+            "field": "VERPR",
+            "key": "SAP_8"
+          },
+          "validFrom": "2026-08-01",
+          "retrievedAt": "2026-08-20T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
     }
   },
   "elements": {
     "CN-P006": {
+      "molv": "500.00"
+    },
+    "CN-P007": {
       "molv": "500.00"
     }
   },
@@ -226,7 +267,24 @@
     },
     "CN-T100": {
       "stockClassRaw": "MTS"
+    },
+    "CN-P007": {
+      "stockClassRaw": "MTO"
+    },
+    "CN-P008": {
+      "stockClassRaw": "MTS"
     }
   },
-  "fx": {}
+  "fx": {
+    "EUR/CNY": {
+      "rate": "7.8",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "USD/CNY": {
+      "rate": "7.2",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    }
+  }
 }

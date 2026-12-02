@@ -4,6 +4,7 @@ const { resolveProductStockClass } = require('./lib/product-stock-class');
 const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
+const { applyFxRates } = require('./lib/fx');
 const { factsKeyOf, materializeLineFacts } = require('./lib/line-facts');
 const { isKitHeader, numberKitComponents, rollUp } = require('./lib/kit');
 const { price, resolveAccessSequence, roundTotal } = require('@tss-pricing/engine-core');
@@ -542,6 +543,8 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     }
   }
   const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(facts, flatItems, config, { region, salesOrg });
+
+  await applyFxRates(facts, config, { api6Mode: api6.mode }); // online exchange rates for regions that price in their own currency (China)
 
   const flatResult = flatItems.length ? price({ request: { ...request, items: flatItems }, facts, config }) : { items: [] };
   flatResult.items.forEach((line, i) => {

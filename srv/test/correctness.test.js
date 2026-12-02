@@ -101,10 +101,10 @@ test('M1: the pinned demo kit is unchanged (186.66 CNY)', async () => {
   assert.ok(k.trace.configVersion);
 });
 
-test('M1: a component whose order rule RAISED its quantity does not inflate the kit (needs 1, not the raised 5)', async () => {
-  const k = await kit([{ partNumber: 'CN-P006', quantity: 1, ood: 'CN' }]);
-  assert.equal(k.trace.components[0].result.quantity, 5); // the component line itself was raised by its MOLV rule…
-  assert.equal(k.result.unitPrice, '103.7');              // …but the kit contains ONE of it at 103.7
+test('M1: a component whose order rule RAISED its quantity does not inflate the kit (needs 1, not the raised 4)', async () => {
+  const k = await kit([{ partNumber: 'CN-P007', quantity: 1, ood: 'CN' }]);
+  assert.equal(k.trace.components[0].result.quantity, 4); // the component line itself was raised by its MOLV rule…
+  assert.equal(k.result.unitPrice, '125.48');             // …but the kit contains ONE of it at 125.48
 });
 
 test('M1: a component priced per 100 pieces contributes its per-PIECE price x quantity', async () => {

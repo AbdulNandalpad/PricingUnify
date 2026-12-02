@@ -227,17 +227,39 @@ test('the supplier "88058" (LCE) is not a real supplier-config entry -- China ro
   assert.equal(line.trace.constraintPasses.length, 0); // no supplier-config seeded for CHINA, so no unexpected adders/constraints sneak in
 });
 
-test('China MOLV (topic 5): below-MOLV orders bump the QUANTITY, not the price -- the corrected mechanism from the newest reference sheet', async () => {
-  const below = await priceChina({ partNumber: 'CN-P006', quantity: 1, ood: 'CN' });
+test('China MOLV, MTS (scenarios doc section 5): checked on the SELL price -- below it the QUANTITY goes up, the price stays', async () => {
+  const below = await priceChina({ partNumber: 'CN-P006', quantity: 1, ood: 'CN', margin: { marginPct: 0 } });
   assert.equal(below.status, 'PRICED');
   assert.equal(below.result.unitPrice, '103.7'); // unchanged -- MOLV never touches price in QUANTITY mode
   assert.equal(below.result.quantity, 5); // ceil(500 / 103.7)
-  assert.equal(below.trace.constraintPasses[0].mode, 'QUANTITY');
+  assert.equal(below.trace.constraintPasses[0].id, 'MOLV_MTS');
+  assert.equal(below.trace.constraintPasses[0].on, 'SELL_PRICE');
 
-  const atMolv = await priceChina({ partNumber: 'CN-P006', quantity: 5, ood: 'CN' });
-  assert.equal(atMolv.status, 'PRICED');
+  const atMolv = await priceChina({ partNumber: 'CN-P006', quantity: 5, ood: 'CN', margin: { marginPct: 0 } });
   assert.equal(atMolv.result.quantity, 5); // already at/above MOLV -- no adjustment needed
   assert.equal(atMolv.trace.constraintPasses.length, 0);
+});
+
+test('China MOLV, MTS: with a 20 % margin the SELL price (129.63) is what is checked: ceil(500 / 129.625) = 4', async () => {
+  const line = await priceChina({ partNumber: 'CN-P006', quantity: 1, ood: 'CN', margin: { marginPct: 20 } });
+  assert.equal(line.result.quantity, 4);
+  assert.equal(line.result.sellingPrice, '129.63');
+});
+
+test('China MOLV, MTS with NO selling price yet: the rule cannot be checked -- it is reported in the trace, not silently skipped', async () => {
+  const line = await priceChina({ partNumber: 'CN-P006', quantity: 1, ood: 'CN' });
+  assert.equal(line.status, 'PRICED');
+  assert.equal(line.result.quantity, 1);
+  assert.deepEqual(line.trace.constraintSkipped, [{ id: 'MOLV_MTS', reason: 'NO_SELLING_PRICE' }]);
+});
+
+test('China MOLV, Non-MTS (scenarios doc section 5): checked on the COST -- landed 125.477 x 3 < 500, so the quantity goes to 4', async () => {
+  const line = await priceChina({ partNumber: 'CN-P007', quantity: 1, ood: 'CN' });
+  assert.equal(line.status, 'PRICED');
+  assert.equal(line.result.unitPrice, '125.48'); // 100 x 1.21 x 1.037
+  assert.equal(line.result.quantity, 4);
+  assert.equal(line.trace.constraintPasses[0].id, 'MOLV_NONMTS');
+  assert.equal(line.trace.constraintPasses[0].on, 'COST');
 });
 
 test('topic 8: a kit header prices as the sum of its components, each through its own full build-up', async () => {

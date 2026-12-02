@@ -30,9 +30,10 @@
       "description": "RULES TABLE for a FACTOR: rows evaluated top to bottom, the FIRST row whose `when` holds supplies the rate; no row holding = the step does not apply. Replaces a single `rate`/`rateRef` when the factor depends on conditions (e.g. China freight & duty by supplier country and route).",
       "items": {
         "type": "object",
-        "required": ["rate"],
+        "oneOf": [{ "required": ["rate"] }, { "required": ["rateRef"] }],
         "properties": {
           "id": { "type": "string" },
+          "rateRef": { "type": "string", "description": "Instead of a literal rate: the name of the part/supplier fact that holds the rate (e.g. freight, duty from the supplier terms)." },
           "label": { "type": "string" },
           "when": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }] },
           "rate": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }] }

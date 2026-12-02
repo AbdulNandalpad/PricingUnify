@@ -197,7 +197,7 @@ function priceItem(item, request, facts, config) {
         steps.push(trace.step(el.id, el.type, { delta: new Decimal(0), runningTotal: running, note: { skipped: true, noRuleMatched: true } }));
         continue;
       }
-      stepEl = { ...el, rate: hitRule.rate };
+      stepEl = { ...el, rate: hitRule.rate, rateRef: hitRule.rateRef };
     }
 
     let result;
@@ -224,11 +224,45 @@ function priceItem(item, request, facts, config) {
     steps.push(trace.step(el.id, el.type, { delta: result.delta, runningTotal: running, note: result.note }));
   }
 
+  // Currency conversion (region-config.fx.targetCurrency): the build-up runs in the cost's own currency; when that differs from
+  // the region's currency the running total is multiplied by the exchange rate (facts.fx["FROM/TO"], rate + date + source from
+  // the caller) BEFORE the order rules, so a MOLV is compared in the region's currency. No rate = typed MISSING, never a guess.
+  let outCurrency = chosen.currency;
+  const fxTarget = config.fx && config.fx.targetCurrency;
+  if (fxTarget && chosen.currency && chosen.currency !== fxTarget) {
+    const pair = `${chosen.currency}/${fxTarget}`;
+    const entry = facts.fx && facts.fx[pair];
+    const rawRate = entry && typeof entry === 'object' ? entry.rate : entry;
+    let rate = null;
+    try { if (rawRate !== undefined && rawRate !== null && rawRate !== '') { rate = new Decimal(String(rawRate)); if (!(rate.isFinite() && rate.gt(0))) rate = null; } } catch (e) { rate = null; }
+    if (!rate) {
+      const missing = { element: 'FX_CONVERSION', reason: 'FX_RATE_MISSING', pair, ...(entry && entry.error ? { detail: entry.error } : {}) };
+      steps.push(trace.step('FX_CONVERSION', 'FX', { missing }));
+      return { partNumber: item.partNumber, status: 'MISSING', missing: { ...missing, elementId: 'FX_CONVERSION' },
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, stockClass: item.stockClass }) };
+    }
+    const converted = running.times(rate);
+    steps.push(trace.step('FX_CONVERSION', 'FX', { delta: converted.minus(running), runningTotal: converted,
+      note: { from: chosen.currency, to: fxTarget, rate: rate.toString(), asOf: (entry && entry.asOf) || null, source: (entry && entry.source) || null } }));
+    running = converted;
+    outCurrency = fxTarget;
+  }
+
   const constraintPasses = [];
+  const constraintSkipped = [];
   let quantity = item.quantity;
   let floorBound = false; // a price-mode MOLV floor raised the price: the rounding below must not undercut the minimum
+  // Per-piece SELLING price (margin or typed price), for order rules that are checked on the sell price. null = no selling price known.
+  let sellPerPiece = null;
+  try {
+    const unit = new Decimal(item.priceUnit === undefined || item.priceUnit === null ? 1 : item.priceUnit);
+    if (hasManualPrice) sellPerPiece = new Decimal(item.manualPrice).div(unit);
+    else if (hasMargin) sellPerPiece = running.div(new Decimal(1).minus(new Decimal(item.margin.marginPct).div(100)));
+  } catch (e) { sellPerPiece = null; }
   for (const c of config.constraints || []) {
-    const res = applyConstraint(c, running, { facts: itemFacts, quantity });
+    if (c.when && !evaluateWhen(c.when, scope)) continue; // e.g. a MOLV rule that only applies to MTS lines
+    const res = applyConstraint(c, running, { facts: itemFacts, quantity, sellPerPiece });
+    if (res.skipped) { constraintSkipped.push({ id: c.id, reason: res.skipped }); continue; }
     if (res.applied) {
       constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note });
       running = res.total;
@@ -265,9 +299,9 @@ function priceItem(item, request, facts, config) {
   return {
     partNumber: item.partNumber,
     status: 'PRICED',
-    result: { unitPrice: running.toString(), currency: chosen.currency, quantity, ...(priceUnit.eq(1) ? {} : { priceUnit: priceUnit.toString() }),
+    result: { unitPrice: running.toString(), currency: outCurrency, quantity, ...(priceUnit.eq(1) ? {} : { priceUnit: priceUnit.toString() }),
       ...(selling ? { sellingPrice: selling.sellingPrice.toString(), marginPct: selling.marginPct.toString(), priceBy: selling.priceBy, ...(selling.marginRule !== undefined ? { marginRule: selling.marginRule } : {}) } : {}) },
-    trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, stockClass: item.stockClass }),
+    trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass }),
   };
 }
 

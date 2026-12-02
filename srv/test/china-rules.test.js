@@ -66,3 +66,12 @@ test('Additional Cost 0 hands the cost back 1:1 (no rule row applies)', async ()
   const line = await price({ partNumber: 'CN-T100', ood: 'SAP', supplierCountry: 'US', additionalCost: '0' });
   assert.equal(line.result.unitPrice, '100');
 });
+
+test('SAP route with a EUR cost: the whole chain, then the exchange rate (demo rate 7.8): 100 x 1.21 x 1.037 x 1.06 x 7.8 = 1037.44 CNY', async () => {
+  const line = await price({ partNumber: 'CN-P008', ood: 'SAP', supplierCountry: 'IT' });
+  assert.equal(line.status, 'PRICED', JSON.stringify(line.missing));
+  assert.equal(line.result.currency, 'CNY');
+  assert.equal(line.result.unitPrice, '1037.44');
+  const fx = line.trace.steps.find((s) => s.id === 'FX_CONVERSION');
+  assert.equal(fx.note.rate, '7.8');
+});

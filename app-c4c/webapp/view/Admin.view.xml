@@ -138,6 +138,7 @@
                         <Column minWidth="14rem"><Text text="{i18n>ruleLabel}"/></Column>
                         <Column minWidth="16rem"><Text text="{i18n>ruleWhen}"/></Column>
                         <Column width="6rem" hAlign="End"><Text text="{i18n>ruleRatePct}"/></Column>
+                        <Column width="8rem"><Text text="{i18n>ruleRateRef}"/></Column>
                         <Column width="8rem"><Text text=""/></Column>
                       </columns>
                       <items>
@@ -147,6 +148,7 @@
                             <Input value="{vm>label}"/>
                             <Input value="{vm>whenText}" placeholder="{i18n>ruleWhenAny}"/>
                             <Input value="{vm>ratePct}" textAlign="End"/>
+                            <Input value="{vm>rateRef}" placeholder="{i18n>ruleRateRefHint}"/>
                             <HBox>
                               <Button icon="sap-icon://navigation-up-arrow" type="Transparent" tooltip="{i18n>ruleUp}" press=".onMoveRuleUp"/>
                               <Button icon="sap-icon://navigation-down-arrow" type="Transparent" tooltip="{i18n>ruleDown}" press=".onMoveRuleDown"/>

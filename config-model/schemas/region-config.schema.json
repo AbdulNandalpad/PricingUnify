@@ -112,6 +112,7 @@
       "type": "object",
       "description": "Explicit currency-conversion step: rate type, date, and position in the build-up sequence — never implicit in an adapter (requirements §5.3).",
       "properties": {
+        "targetCurrency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "The region's price currency. A line whose cost is in another currency is converted at the exchange rate supplied with the request (facts.fx[\"FROM/TO\"]) right after the build-up and before the order rules; no rate = MISSING(FX_RATE_MISSING)." },
         "rateType": { "type": "string" },
         "position": { "enum": ["BEFORE_FACTORS", "AFTER_FACTORS", "FINAL"] }
       },

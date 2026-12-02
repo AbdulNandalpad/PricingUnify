@@ -34,6 +34,9 @@ Owner decision 2026-12-01: first make the app work well (performance), then logi
 
 - [ ] PROD write-back user: the technical user C4C's AfterModify scripts skip (`_C4C_DEV_ODA` in QUA) — confirm the PROD user name and set `C4C_WRITE_USERNAME_PROD` / `C4C_WRITE_PASSWORD_PROD`; check what that user's writes still skip in PROD scripts (price flags, derived totals, operational cost component).
 
+- [ ] **Exchange rates (China)**: rates come from an ONLINE service (default Frankfurter / ECB daily reference rates, no key) — a runtime dependency on the public internet. Before PROD: confirm outbound access from Cloud Foundry, decide whether TSS wants its own rate source (treasury feed / API6) and which rate TSS finance uses (ECB daily reference, month-end, budget rate); settings `FX_MODE` (default follows the API6 mode), `FX_BASE_URL`, `FX_CACHE_SECONDS` (3600), `FX_TIMEOUT_MS` (5000). A failed lookup = the line is MISSING (FX_RATE_MISSING), never a guessed rate.
+- [ ] Rate lookups use the LATEST published rate, not the rate of the price date.
+
 ## 5. Performance and operations
 - [ ] Measure a 100-line quote against the REAL gateway and C4C (our side was ~25 ms for 100 lines; lookups were chunked/parallelised 2026-12-01).
 - [ ] Outbound timeouts and retry policy for API6 and C4C calls; behaviour when one is slow or down.
