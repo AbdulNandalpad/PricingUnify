@@ -227,6 +227,11 @@ module.exports = (srv) => {
     if (!doc.supplier || !doc.version) {
       return req.reject(400, 'payload.supplier and payload.version are required.');
     }
+    // The origin scope is not an editable field on the screen: a new version keeps the one the supplier already has.
+    if (doc.originOfData === undefined) {
+      const cur = store.getEffectiveSupplierConfig(doc.supplier, todayIso());
+      if (cur && cur.originOfData) doc.originOfData = cur.originOfData;
+    }
     return trySave(req, () => store.saveSupplierConfig(withHumanProvenance(doc, req)));
   });
 
@@ -290,7 +295,8 @@ module.exports = (srv) => {
       const n = store.listSupplierConfigVersions(supplier).length + 1;
       const doc = withHumanProvenance({
         supplier, version: `${today}-r${n}`, validFrom: from, supplierCountry: country,
-        ...(current && current.molv !== undefined ? { molv: current.molv } : {}), warehouses,
+        ...(current && current.molv !== undefined ? { molv: current.molv } : {}),
+        ...(current && current.originOfData ? { originOfData: current.originOfData } : {}), warehouses,
       }, req);
       try { validateSupplierConfig(doc); } catch (err) {
         if (err instanceof ConfigValidationError) return req.reject(422, `Nothing was saved: ${supplier}: ${err.message}${err.details ? ' — ' + JSON.stringify(err.details) : ''}`);

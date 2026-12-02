@@ -114,3 +114,19 @@ test('empty input and oversized input are refused; a tariff column is no longer 
   const withTariff = await post('saveSupplierConfig', 'bob', { payload: { supplier: 'T', version: 't1', warehouses: { W: { freight: '0.1', duty: '0.1', tariff: '0.1' } } } });
   assert.equal(withTariff.status, 422);
 });
+
+test('SAP-scoped supplier terms (originOfData) apply to SAP-origin lines only; other origins keep their own logic; a new version keeps the scope', async () => {
+  const doc = { supplier: 'SAPONLY', version: 'v1', validFrom: '2026-01-01', originOfData: 'SAP', warehouses: { '1020': { freight: '0.02', duty: '0.01' } } };
+  assert.equal((await post('saveSupplierConfig', 'bob', { payload: doc })).status, 200);
+  const line = (ood) => priced({ partNumber: 'EU-T100', quantity: 10, supplier: 'SAPONLY', warehouse: '1020', stockClass: 'NonMTS', ood });
+  const sap = await line('SAP');
+  const other = await line('SMA');
+  assert.equal(sap.status, 'PRICED');
+  const step = (l, id) => l.trace.steps.find((x) => x.id === id);
+  assert.equal(Number(step(sap, 'FREIGHT').note.rate), 0.02);          // the table's rate
+  assert.equal(Number(step(other, 'FREIGHT').note.rate), 0.1);        // the part's own fact — the table is not applied
+  // saving again without the field (as the screen does) keeps the scope
+  assert.equal((await post('saveSupplierConfig', 'bob', { payload: { supplier: 'SAPONLY', version: 'v2', validFrom: '2026-02-01', warehouses: doc.warehouses } })).status, 200);
+  const cur = await (await get('getEffectiveSupplierConfig?supplier=SAPONLY')).json();
+  assert.equal(cur.originOfData, 'SAP');
+});

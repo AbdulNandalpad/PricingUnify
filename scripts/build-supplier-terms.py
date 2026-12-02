@@ -21,8 +21,9 @@ for ood, sup, bu, fr, du, *_ in rows:
     seen.add(sup)
     docs.append({
         'supplier': sup, 'version': VERSION, 'status': 'ACTIVE', 'validFrom': VALID_FROM, 'validTo': None,
+        'originOfData': (ood or 'SAP').strip(),
         'warehouses': {w: {'freight': dec(fr), 'duty': dec(du)} for w in WAREHOUSES},
-        'provenance': {'source': 'IMPORTED', 'authoredBy': 'LandedCost_freight.xlsx (placeholder)', 'authoredAt': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')},
+        'provenance': {'source': 'IMPORTED', 'authoredBy': 'LandedCost_freight.xlsx (placeholder)', 'authoredAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},
     })
 json.dump(docs, open('config/supplier-config.json', 'w'), indent=1)
 print(len(docs), 'suppliers written')

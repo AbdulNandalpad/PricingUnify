@@ -107,7 +107,9 @@ function applySupplierOverrides(facts, items, priceDate) {
     // line only gets them when it names BOTH a supplier and a warehouse that supplier ships
     // to; no warehouse (or a warehouse this supplier has no entry for) falls back to
     // whatever API6/generic facts already have, same as a supplier with no override at all.
-    const warehouseTerms = item.warehouse && supplierConfig.warehouses?.[item.warehouse];
+    // originOfData scope (owner 2026-12-02: the SAP freight/duty table is for SAP-sourced parts only; other origins have their own logic).
+    const termsInScope = !supplierConfig.originOfData || item.ood === supplierConfig.originOfData;
+    const warehouseTerms = termsInScope && item.warehouse && supplierConfig.warehouses?.[item.warehouse];
     if (warehouseTerms) {
       for (const field of SUPPLIER_WAREHOUSE_ADDER_FIELDS) {
         if (warehouseTerms[field] !== undefined && warehouseTerms[field] !== null) overrides[field] = warehouseTerms[field];
