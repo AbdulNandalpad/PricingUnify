@@ -43,7 +43,7 @@ sap.ui.define([
         busy: false,
         hasResults: false,
         showAdvanced: false, detailIndex: 0, narrow: false, wide: false, xwide: false,
-        itemCount: 0, search: "", shownCount: 0, writableCount: 0,
+        itemCount: 0, kitCount: 0, search: "", shownCount: 0, writableCount: 0,
         // C4C's own item (processing) types — the code is what the gateway receives, the label is what the user reads.
         itemTypes: [
           { key: "AGN", text: "AGN - Product" }, { key: "ZCOM", text: "ZCOM - Kit Components" }, { key: "ZKIT", text: "ZKIT - Kit" },
@@ -267,6 +267,7 @@ sap.ui.define([
       if (table) { table.clearSelection(); }
       this._vm().setProperty("/selectedCount", 0);
       this._vm().setProperty("/itemCount", items.length);
+      this._vm().setProperty("/kitCount", items.filter(function (r) { return r.itemType === "ZKIT"; }).length);
       var that = this;
       this._vm().setProperty("/writableCount", items.filter(function (r) { return r.line && r.line.status === "PRICED" && !r.stale && !that._isKitRow(r); }).length);
       return items;
@@ -543,6 +544,21 @@ sap.ui.define([
         if (kept.length !== items.length) { this._vm().setProperty("/items", this._renumber(kept)); }
       }
       this.onRowEdited(oEvent);
+    },
+
+    /** Toolbar "Get Kit": fetch the components of the ticked kit headers (or of every kit header when none is ticked),
+     *  one after the other — each fetch renumbers the lines. */
+    onGetKits: function () {
+      var that = this;
+      var all = this._vm().getProperty("/items").filter(function (r) { return r.itemType === "ZKIT" && (r.partNumber || "").trim(); });
+      var table = this.byId("itemTable");
+      var ticked = ((table && table.getSelectedIndices()) || []).map(function (i) {
+        var ctx = table.getContextByIndex(i); var row = ctx && ctx.getObject();
+        return row && row.parentItemNo ? all.find(function (h) { return h.itemNo === row.parentItemNo; }) : row;
+      }).filter(function (r) { return r && r.itemType === "ZKIT"; });
+      var kits = ticked.length ? ticked : all;
+      if (!kits.length) { this._message(this.getView().getModel("i18n").getResourceBundle().getText("getKitNone"), "Warning"); return; }
+      kits.reduce(function (p, k) { return p.then(function () { return that._explodeKit(k); }); }, Promise.resolve());
     },
 
     onRefetchKit: function (oEvent) {

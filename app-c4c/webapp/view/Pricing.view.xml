@@ -131,6 +131,10 @@
               visible="{= ${session>/embedded} &amp;&amp; !!${session>/objectId} }" enabled="{= !${vm>/busy} }" press=".onReloadObject">
               <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>
             </Button>
+            <Button id="getKitBtn" icon="sap-icon://download" text="{i18n>getKit}" tooltip="{i18n>getKitTip}" type="Transparent" press=".onGetKits"
+              visible="{= ${vm>/kitCount} > 0 }" enabled="{= !${vm>/busy} }">
+              <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
+            </Button>
             <Button id="importBtn" icon="sap-icon://excel-attachment" text="{i18n>importItems}" press=".onOpenImport" type="Transparent" enabled="{= !${vm>/busy} }">
               <layoutData><OverflowToolbarLayoutData priority="Low"/></layoutData>
             </Button>
@@ -161,13 +165,15 @@
               <t:RowSettings highlight="{= ${vm>itemType} === 'ZKIT' ? 'Information' : 'None' }"/>
             </t:rowSettingsTemplate>
             <t:columns>
-              <t:Column width="4.8rem">
+              <t:Column width="7.4rem">
                 <Label text="{i18n>colDetails}"/>
                 <t:template>
                   <HBox>
                     <Button icon="sap-icon://hint" tooltip="{= (${vm>itemType} !== 'ZKIT' &amp;&amp; (!${vm>supplier} || !${vm>ood} || !${vm>warehouse} || !${vm>stockClassSel})) ? ${i18n>detailsMissingTip} : ${i18n>detailsTip} }"
                       type="{= (${vm>itemType} !== 'ZKIT' &amp;&amp; (!${vm>supplier} || !${vm>ood} || !${vm>warehouse} || !${vm>stockClassSel})) ? 'Attention' : 'Transparent' }"
                       press=".onOpenLineDetails"/>
+                    <Button icon="sap-icon://download" type="Emphasized" tooltip="{i18n>getKitTip}" press=".onRefetchKit"
+                      visible="{= ${vm>itemType} === 'ZKIT' }" enabled="{= !${vm>/busy} }"/>
                     <Button icon="sap-icon://overflow" type="Transparent" tooltip="{i18n>rowMenuTip}" press=".onOpenRowMenu" enabled="{= !${vm>/busy} }"/>
                   </HBox>
                 </t:template>
