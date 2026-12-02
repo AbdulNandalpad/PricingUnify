@@ -261,10 +261,32 @@ function priceItem(item, request, facts, config) {
   } catch (e) { sellPerPiece = null; }
   for (const c of config.constraints || []) {
     if (c.when && !evaluateWhen(c.when, scope)) continue; // e.g. a MOLV rule that only applies to MTS lines
-    const res = applyConstraint(c, running, { facts: itemFacts, quantity, sellPerPiece });
+    // A constraint may carry a RULES TABLE of minimum values (MOLV by supplier / category ...): the first row whose conditions
+    // hold gives the minimum and its currency; a currency other than the price currency is converted at facts.fx (no rate = the
+    // rule is reported as not checked, never guessed). No row holding = the constraint's own min / minRef (supplier terms) applies.
+    let cEff = c;
+    let ruleInfo = null;
+    if (Array.isArray(c.rules)) {
+      const hit = c.rules.find((r) => !r.when || evaluateWhen(r.when, scope));
+      if (hit) {
+        let min = new Decimal(String(hit.min));
+        let rate = null;
+        if (hit.currency && hit.currency !== outCurrency) {
+          const pair = `${hit.currency}/${outCurrency}`;
+          const entry = facts.fx && facts.fx[pair];
+          const raw = entry && typeof entry === 'object' ? entry.rate : entry;
+          try { if (raw !== undefined && raw !== null && raw !== '') { rate = new Decimal(String(raw)); if (!(rate.isFinite() && rate.gt(0))) rate = null; } } catch (e) { rate = null; }
+          if (!rate) { constraintSkipped.push({ id: c.id, reason: 'FX_RATE_MISSING', pair, rule: hit.id || null }); continue; }
+          min = min.times(rate);
+        }
+        cEff = { ...c, min: min.toString(), minRef: undefined };
+        ruleInfo = { rule: hit.id || null, ...(hit.currency ? { ruleMin: String(hit.min), ruleCurrency: hit.currency } : {}), ...(rate ? { rate: rate.toString() } : {}) };
+      }
+    }
+    const res = applyConstraint(cEff, running, { facts: itemFacts, quantity, sellPerPiece });
     if (res.skipped) { constraintSkipped.push({ id: c.id, reason: res.skipped }); continue; }
     if (res.applied) {
-      constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note });
+      constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note, ...(ruleInfo || {}) });
       running = res.total;
       if (res.note && res.note.kind === 'FLOOR' && res.note.mode === 'PRICE') floorBound = true;
       // A FLOOR constraint in QUANTITY mode adjusts the order quantity instead of the unit

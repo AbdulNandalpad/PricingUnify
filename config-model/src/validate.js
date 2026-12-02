@@ -84,6 +84,15 @@ function checkBusinessRules(config) {
   for (const c of config.constraints || []) {
     if (c.on === 'SELL_PRICE' && !(c.kind === 'FLOOR' && c.mode === 'QUANTITY')) errors.push(`constraint "${c.id}": "on SELL_PRICE" needs kind FLOOR in QUANTITY mode.`);
   }
+  // Order-rule tables (MOLV rows): FLOOR only, every row evaluable with a numeric minimum.
+  for (const c of config.constraints || []) {
+    if (c.rules === undefined) continue;
+    if (c.kind !== 'FLOOR') { errors.push(`constraint "${c.id}": a rules table is only for FLOOR rules.`); continue; }
+    c.rules.forEach((r, i) => {
+      if (r.when !== undefined) { const bad = checkWhen(r.when); if (bad) errors.push(`rules table of constraint "${c.id}", row ${i + 1}: ${bad}.`); }
+      if (!(Number.isFinite(Number(r.min)) && Number(r.min) >= 0)) errors.push(`rules table of constraint "${c.id}", row ${i + 1}: min ${JSON.stringify(r.min)} must be a number of 0 or more.`);
+    });
+  }
   // Rules table rows: every condition must be evaluable and every rate numeric.
   for (const el of config.buildUp || []) {
     if (el.rules === undefined) continue;

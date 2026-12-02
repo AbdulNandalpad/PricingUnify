@@ -285,6 +285,11 @@
       "rate": "7.2",
       "asOf": "2026-12-01",
       "source": "RECORDED (demo)"
+    },
+    "GBP/CNY": {
+      "rate": "9.2",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
     }
   }
 }

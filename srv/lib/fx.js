@@ -72,6 +72,7 @@ async function applyFxRates(facts, config, { api6Mode, fetchImpl } = {}) {
   for (const cost of Object.values(facts.costs || {})) {
     for (const c of (cost && cost.candidates) || []) if (c && c.currency && c.currency !== target) pairs.add(`${c.currency}/${target}`);
   }
+  for (const c of (config.constraints || [])) for (const r of (c.rules || [])) if (r.currency && r.currency !== target) pairs.add(`${r.currency}/${target}`);
   if (!pairs.size) return;
   facts.fx = { ...(facts.fx || {}), ...(await fetchRates([...pairs], { fetchImpl })) };
 }

@@ -75,3 +75,36 @@ test('SAP route with a EUR cost: the whole chain, then the exchange rate (demo r
   const fx = line.trace.steps.find((s) => s.id === 'FX_CONVERSION');
   assert.equal(fx.note.rate, '7.8');
 });
+
+// ---- MOLV values from the owner's BI338_XL_PM_MOLV_IN.xlsm (PCN = China purchasing, MTO/MTC = Non-MTS) ----
+// CN-P007 is a Non-MTS part at 100.00 CNY: landed 125.477 per piece (x1.21 x1.037); demo rates EUR 7.8, USD 7.2, GBP 9.2.
+const molvQty = async (extra) => (await price({ partNumber: 'CN-P007', ood: 'CN', ...extra })).result.quantity;
+
+test('China MOLV table: S_MRC 250 USD -> 1800 CNY: ceil(1800 / 125.477) = 15', async () => { assert.equal(await molvQty({ supplier: 'S_MRC' }), 15); });
+test('China MOLV table: S_SHA 797.3 CNY (price currency, no conversion): ceil(797.3 / 125.477) = 7', async () => { assert.equal(await molvQty({ supplier: 'S_SHA' }), 7); });
+test('China MOLV table: P_RTH 115 GBP -> 1058 CNY: ceil(1058 / 125.477) = 9', async () => { assert.equal(await molvQty({ supplier: 'P_RTH' }), 9); });
+test('China MOLV table: E_MLT only has a row for item category TW (400 EUR -> 3120 CNY -> 25); other categories fall back to the supplier terms (500 -> 4)', async () => {
+  assert.equal(await molvQty({ supplier: 'E_MLT', productCategory: 'TW' }), 25);
+  assert.equal(await molvQty({ supplier: 'E_MLT', productCategory: 'XX' }), 4);
+  assert.equal((await price({ partNumber: 'CN-P007', ood: 'CN', supplier: 'E_MLT', productCategory: 'TW' })).trace.constraintPasses[0].rule, 'PCN_41');
+});
+test('China MOLV table: a supplier without a row keeps the supplier-terms MOLV (500 -> 4); the MTS customer rule is untouched', async () => {
+  assert.equal(await molvQty({ supplier: 'NOT_IN_TABLE' }), 4);
+  const mts = await price({ partNumber: 'CN-P006', ood: 'CN', supplier: 'S_MRC', margin: { marginPct: 0 } }); // MTS: checked on the SELL price with the part's molv 500, not the purchase table
+  assert.equal(mts.result.quantity, 5);
+});
+
+test('India: customer MOLV for MTS articles = 2000 INR on the SELL price (rule 58): 100 INR sell -> quantity 20; the predefined 58 % margin sells at 238.10 -> 9', async () => {
+  const call = async (item) => {
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', ...item }] } }) });
+    return (await r.json()).items[0];
+  };
+  const withMargin = await call({ margin: { marginPct: 0 } });
+  assert.equal(withMargin.result.quantity, 20);
+  assert.equal(withMargin.trace.constraintPasses[0].rule, 'IN_CUST_MTS');
+  // no margin typed: India's predefined default margin (58 %) supplies the sell price: 100 / 0.42 = 238.10 -> ceil(2000 / 238.095) = 9
+  const predefined = await call({});
+  assert.equal(predefined.result.quantity, 9);
+  assert.equal(predefined.result.priceBy, 'DEFAULT_RULE');
+  assert.deepEqual(predefined.trace.constraintSkipped, []);
+});

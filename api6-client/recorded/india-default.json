@@ -59,5 +59,16 @@
     }
   },
   "elements": {},
-  "fx": {}
+  "fx": {},
+  "classification": {
+    "IN-P001": {
+      "stockClassRaw": "MTS"
+    },
+    "IN-P002": {
+      "stockClassRaw": "MTS"
+    },
+    "IN-T100": {
+      "stockClassRaw": "MTS"
+    }
+  }
 }

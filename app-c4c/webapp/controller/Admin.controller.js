@@ -474,6 +474,15 @@ sap.ui.define([
                 })
               };
             }),
+            // ORDER RULES (MOLV) with a rules table: minimum order line value per supplier / category, in its own currency.
+            molvTables: (config.constraints || []).filter(function (k) { return Array.isArray(k.rules); }).map(function (k) {
+              return {
+                stepId: k.id,
+                rules: k.rules.map(function (r) {
+                  return { id: r.id || "", label: r.label || "", whenText: whenToText(r.when), min: r.min === undefined ? "" : String(r.min), currency: r.currency || "" };
+                })
+              };
+            }),
             constraintCount: (config.constraints || []).length,
             version: today + "-r1",
             validFrom: today
@@ -524,7 +533,7 @@ sap.ui.define([
     onAddRule: function (oEvent) {
       var path = oEvent.getSource().getBindingContext("vm").getPath();
       var rules = this._vm().getProperty(path + "/rules");
-      rules.push({ id: "", label: "", whenText: "", ratePct: "", rateRef: "" });
+      rules.push({ id: "", label: "", whenText: "", ratePct: "", rateRef: "", min: "", currency: "" });
       this._vm().setProperty(path + "/rules", rules);
     },
     onRemoveRule: function (oEvent) {
@@ -595,6 +604,22 @@ sap.ui.define([
           }
           return el;
         })
+      });
+      // order rules: carried forward, with their MOLV rows as edited here
+      doc.constraints = (loaded.constraints || []).map(function (k) {
+        var table = (sheet.molvTables || []).filter(function (t) { return t.stepId === k.id; })[0];
+        if (!table) { return k; }
+        var out = Object.assign({}, k);
+        out.rules = table.rules.map(function (r) {
+          var rule = { min: String(r.min === undefined || r.min === null ? "" : r.min).trim().replace(",", ".") };
+          if ((r.id || "").trim()) { rule.id = r.id.trim(); }
+          if ((r.label || "").trim()) { rule.label = r.label.trim(); }
+          var w = textToWhen(r.whenText);
+          if (w !== undefined) { rule.when = w; }
+          if ((r.currency || "").trim()) { rule.currency = r.currency.trim().toUpperCase(); }
+          return rule;
+        });
+        return out;
       });
       if (costAccessSequence) { doc.costAccessSequence = costAccessSequence; } else { delete doc.costAccessSequence; }
       delete doc.provenance; // server stamps HUMAN/<user> itself — never trusted from the payload
