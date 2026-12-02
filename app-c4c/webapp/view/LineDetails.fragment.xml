@@ -44,8 +44,6 @@
             <CheckBox selected="{vm>priceBreak}" select=".onRowEdited" enabled="{= !${vm>parentItemNo} }"/>
             <Label text="{i18n>colCategory}"/>
             <Input value="{vm>productCategory}" change=".onRowEdited"/>
-            <Label text="{i18n>colRfq}" tooltip="{i18n>colRfqTip}"/>
-            <CheckBox selected="{vm>rfq}" select=".onRfqToggled" tooltip="{i18n>colRfqTip}"/>
             <Label text="{i18n>colSpu}" tooltip="{i18n>colSpuTip}" visible="{= !!${vm>spu} || !!${vm>spuLarge} }"/>
             <ObjectStatus text="{= ${vm>spu} ? ${vm>spu} + ' ' + ${vm>spuUom} + (${vm>spuLarge} ? ' (large ' + ${vm>spuLarge} + ')' : '') : 'large ' + ${vm>spuLarge} + ' ' + ${vm>spuUom} }"
               state="{= ${vm>spuWarn} ? 'Warning' : 'None' }" visible="{= !!${vm>spu} || !!${vm>spuLarge} }" tooltip="{vm>spuWarn}"/>
