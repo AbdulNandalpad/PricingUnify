@@ -984,6 +984,9 @@ sap.ui.define([
         item.hostCost = costOf(row.stored.landed); // the stored cost already contains the add-ons of the flag: handed back as it is
       }
       if ((row.itemType || "").trim()) { item.itemType = row.itemType.trim(); }
+      // The pick charge is per pick: a blank field is 0 picks (C4C's own rule), never a silent 1.
+      var picksTyped = String(row.picks === undefined || row.picks === null ? "" : row.picks).trim();
+      item.picks = picksTyped === "" ? 0 : Number(picksTyped);
       if (row.stockClassSel) { item.stockClass = row.stockClassSel; }
       if ((row.supplier || "").trim()) { item.supplier = row.supplier.trim(); }
       if ((row.supplierExternalId || "").trim()) { item.supplierExternalId = row.supplierExternalId.trim(); }

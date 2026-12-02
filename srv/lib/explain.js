@@ -52,7 +52,7 @@ function costText({ trace, result, quantity, priceUnit, additionalCost }) {
       // per piece x quantity = the per-order amount that was spread
       const order = qty !== null ? Number(s.delta) * qty : null;
       parts.push(order !== null && Number.isFinite(order)
-        ? `+ ${fmt(order)} ${cur} per order ÷ ${fmt(qty)} pcs (${s.id})`
+        ? `+ ${fmt(order)} ${cur} per order${n.times !== undefined ? ` (× ${n.times} ${n.timesItemField})` : ''} ÷ ${fmt(qty)} pcs (${s.id})`
         : `+ ${s.id} spread per piece`);
     } else {
       parts.push(`+ ${fmt(s.delta)} ${cur} (${s.id})`);

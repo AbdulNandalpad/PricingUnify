@@ -140,7 +140,7 @@ sap.ui.define([
           var pq = Number(s.note.perQuantity);
           var perOrder = (Number.isFinite(perPiece) && Number.isFinite(pq)) ? (perPiece * pq).toFixed(2) : "";
           note = perOrder
-            ? perOrder + " per order ÷ " + pq + " pcs = " + perPiece.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")
+            ? perOrder + " per order" + (s.note.times !== undefined ? " (" + s.note.times + " " + s.note.timesItemField + ")" : "") + " ÷ " + pq + " pcs = " + perPiece.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")
               + " per piece" + (unit !== 1 ? " × " + unit + " = " + show(s.delta) + " per " + unit + " pc" : "")
               + " (charged once per order)"
             : "per order, ÷ quantity " + s.note.perQuantity;

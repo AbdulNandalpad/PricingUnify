@@ -169,7 +169,7 @@ function priceItem(item, request, facts, config) {
     return { partNumber: item.partNumber, status: 'MISSING', missing: { reason: e.reason, detail: e.detail },
       trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps: [], stockClass: item.stockClass }) };
   }
-  const ctx = { baseCost, quantity: item.quantity, facts: itemFacts, stepValues: {} };
+  const ctx = { baseCost, quantity: item.quantity, facts: itemFacts, stepValues: {}, item };
 
   let running = new Decimal(0);
   const steps = [];

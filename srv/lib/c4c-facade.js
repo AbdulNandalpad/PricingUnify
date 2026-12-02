@@ -46,6 +46,8 @@ function translateCustomerPriceListRequest(c4cPayload, { store, priceDate }) {
     const asNumber = rawQty === undefined || rawQty === null || String(rawQty).trim() === '' ? NaN : Number(rawQty);
     const item = { partNumber, quantity: Number.isFinite(asNumber) ? asNumber : rawQty, pricingType: 'COST_PLUS' };
     if (isGiven(it.warehouseCode)) item.warehouse = String(it.warehouseCode).trim();
+    // The number of picks: the pick charge is per pick (21 EUR x picks). Blank in C4C = 0 picks, as C4C's own script does.
+    if (it.c4cPickCount !== undefined) item.picks = isGiven(it.c4cPickCount) ? Number(it.c4cPickCount) : 0;
     // C4C sends BOTH supplier identifiers: supplierMainGroupCode = the supplier ID (the custom
     // OriginOfData Supplier node's GlobalSupplierCode, e.g. X_SIL) and supplierExternalID =
     // its C4C external account ID. `supplier` is the ID (same as the UI's Supplier ID column);

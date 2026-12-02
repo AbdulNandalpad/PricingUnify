@@ -103,6 +103,12 @@ function checkBusinessRules(config) {
       if (r.rate !== undefined && !Number.isFinite(Number(r.rate))) errors.push(`rules table of "${el.id}", row ${i + 1}: rate ${JSON.stringify(r.rate)} is not a number.`);
     });
   }
+  // `timesItemField` / `timesDefault` multiply a per-order charge (the pick) by an item field — PER_LINE only.
+  for (const el of config.buildUp || []) {
+    if (el.timesItemField === undefined && el.timesDefault === undefined) continue;
+    if (el.type !== 'PER_LINE') errors.push(`build-up element "${el.id}": timesItemField / timesDefault are only for PER_LINE steps.`);
+    else if (el.timesDefault !== undefined && el.timesItemField === undefined) errors.push(`build-up element "${el.id}": timesDefault needs timesItemField.`);
+  }
   // A predefined margin is a share of the SELLING price: 0 <= m < 100 (the kernel refuses anything else).
   for (const rule of config.marginRules || []) {
     const m = Number(rule.marginPct);
