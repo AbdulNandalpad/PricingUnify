@@ -76,3 +76,13 @@ test('a cost already in the region currency is not converted; a missing/failed r
   assert.equal(failed.missing.reason, 'FX_RATE_MISSING');
   assert.match(failed.missing.detail, /not reachable/);
 });
+
+test('a region that does not convert (India) still gets the rate for a MOLV minimum in another currency: INR minimum -> the cost currency', async () => {
+  const config = { constraints: [{ id: 'MOLV_MTS', kind: 'FLOOR', rules: [{ id: 'IN_CUST_MTS', min: 2000, currency: 'INR' }] }] };
+  const facts = { costs: { A: { candidates: [{ currency: 'EUR' }, { currency: 'INR' }] } } };
+  const calls = [];
+  await applyFxRates(facts, config, { api6Mode: 'live', fetchImpl: fakeFetch(calls, { date: 'd', rates: { EUR: 0.0105 } }) });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /base=INR&symbols=EUR$/); // INR itself needs no rate
+  assert.equal(facts.fx['INR/EUR'].rate, '0.0105');
+});

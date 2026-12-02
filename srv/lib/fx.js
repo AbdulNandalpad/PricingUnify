@@ -69,7 +69,11 @@ async function applyFxRates(facts, config, { api6Mode, fetchImpl, items } = {}) 
   const targets = new Set();
   if (fixedTarget) targets.add(fixedTarget);
   if (fx.targetItemField) for (const it of items || []) { const t = it && it[fx.targetItemField] ? String(it[fx.targetItemField]).trim().toUpperCase() : ''; if (/^[A-Z]{3}$/.test(t)) targets.add(t); }
-  if (!targets.size) return;
+  // A region that does NOT convert (India: "use the currency extracted from SAP, don't convert to INR") still has MOLV minimums in a
+  // fixed currency (2000 INR): the line stays in its cost currency, so the MINIMUM is converted into that currency instead.
+  const ruleCurrencies = new Set();
+  for (const c of (config && config.constraints) || []) for (const r of (c.rules || [])) if (r.currency) ruleCurrencies.add(r.currency);
+  if (!targets.size && !ruleCurrencies.size) return;
   const cfg = settings();
   const live = cfg.explicitMode ? cfg.live : api6Mode === 'live';
   if (!live) return; // recorded mode: the recorded facts carry their own demo rates
@@ -79,6 +83,9 @@ async function applyFxRates(facts, config, { api6Mode, fetchImpl, items } = {}) 
     for (const c of (cost && cost.candidates) || []) for (const t of targets) add(c && c.currency, t);
   }
   for (const c of (config.constraints || [])) for (const r of (c.rules || [])) for (const t of targets) add(r.currency, t);
+  if (!targets.size) {
+    for (const cost of Object.values(facts.costs || {})) for (const c of (cost && cost.candidates) || []) for (const rc of ruleCurrencies) add(rc, c && c.currency);
+  }
   // a charge with its own currency (the 21 EUR pick) is converted to the price currency too
   for (const el of (config.buildUp || [])) if (el.currency) for (const t of targets) add(el.currency, t);
   if (!pairs.size) return;

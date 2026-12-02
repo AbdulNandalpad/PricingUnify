@@ -108,3 +108,15 @@ test('India: customer MOLV for MTS articles = 2000 INR on the SELL price (rule 5
   assert.equal(predefined.result.priceBy, 'DEFAULT_RULE');
   assert.deepEqual(predefined.trace.constraintSkipped, []);
 });
+
+test('India: no MOLV for supplier S_BNG (TSS Bengaluru) — the same MTS line is raised to 20 for any other supplier, left alone for S_BNG (owner 2026-12-02)', async () => {
+  const call = async (item) => {
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', margin: { marginPct: 0 }, ...item }] } }) });
+    return (await r.json()).items[0];
+  };
+  assert.equal((await call({ supplier: 'OTHER' })).result.quantity, 20);
+  const bng = await call({ supplier: 'S_BNG' });
+  assert.equal(bng.status, 'PRICED');
+  assert.equal(bng.result.quantity, 1); // no MOLV for Bengaluru
+  assert.deepEqual(bng.trace.constraintPasses, []);
+});
