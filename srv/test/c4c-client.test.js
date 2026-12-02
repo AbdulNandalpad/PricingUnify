@@ -1075,6 +1075,28 @@ test('deleteItems: nothing to delete (all already gone) never calls DELETE; a re
   assert.equal(bad.deleted, 0);
 });
 
+test('deleteItems / write-back: a "locked" refusal (the quote is open in edit mode in C4C) is a typed C4C_LOCKED outcome that says what to do', async () => {
+  const locked = (status) => {
+    const base = fakeC4cWithDelete();
+    return { ...base, fetchImpl: async (url, init) => {
+      if (init.method === 'DELETE' || init.method === 'PATCH') { // the operations inside the $batch (replayed one by one by batchAware)
+        return { ...jsonRes({}, { status }), text: async () => JSON.stringify({ error: { message: { value: 'Object is locked by user TSSUSER' } } }) };
+      }
+      return base.fetchImpl(url, init);
+    } };
+  };
+  const c4c = locked(423);
+  const del = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl }).deleteItems({ objectType: 'QUOTE', objectId: 'Q-1', itemIds: ['10'] });
+  assert.equal(del.status, 'C4C_LOCKED');
+  assert.match(del.message, /locked by user TSSUSER/);
+  assert.match(del.message, /Save or close the quote in C4C/);
+  assert.equal(del.deleted, 0);
+
+  const write = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: locked(400).fetchImpl }).writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ lineNo: '10', itemId: '10', partNumber: 'A', quantity: 1 }] });
+  assert.equal(write.status, 'C4C_LOCKED');
+  assert.match(write.message, /Save or close the quote in C4C/);
+});
+
 test('customer read: a property C4C refuses by name is left out and never asked for again (learned once, not paid for on every opening)', async () => {
   require('../lib/c4c-client').resetLearnedReads();
   const urls = [];

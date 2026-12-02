@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-01-write-all";
+  var BUILD = "2026-12-02-lock-hint";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -665,7 +665,7 @@ sap.ui.define([
                 that._removeLocally(doomed);
                 that._message(bundle.getText("deletedInC4c", [res.deleted || 0]) + (res.alreadyGone && res.alreadyGone.length ? " " + bundle.getText("deletedAlreadyGone", [res.alreadyGone.length]) : ""), "Success");
               } else {
-                that._message((res && (res.message || res.status)) || "C4C did not delete the items.", res && res.status === "C4C_CONFLICT" ? "Warning" : "Error");
+                that._message((res && (res.message || res.status)) || "C4C did not delete the items.", res && (res.status === "C4C_CONFLICT" || res.status === "C4C_LOCKED") ? "Warning" : "Error");
               }
             })
             .catch(function (err) { that._message(String(err.message || err), "Error"); })
@@ -1377,6 +1377,7 @@ sap.ui.define([
           if (stopped) {
             if (stopped.status === "C4C_NOT_CONFIGURED" || stopped.status === "C4C_CREDENTIALS_MISSING") { that._message(stopped.message, "Warning"); }
             else if (stopped.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial(), "Error"); }
+            else if (stopped.status === "C4C_LOCKED") { that._message(stopped.message + partial(), "Warning"); }
             else { that._message(stopped.message + partial(), "Error"); }
             return;
           }

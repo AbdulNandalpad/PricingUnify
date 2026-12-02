@@ -44,6 +44,11 @@ const MAX_PAGES = 20;
 const learnedCustomerRead = new Map();
 
 /** C4C answers some errors as XML (<error><message>…</message></error>) instead of JSON: take just the message text. */
+/** C4C locks a quote for the user who has it open in edit mode; a change made by anyone else (our technical user) is then refused
+ *  with a "locked" text. Say what that means and what to do, instead of leaving only C4C's own words. */
+const LOCK_HINT = 'The quote is open for editing in C4C, and C4C locks it while it is in edit mode. Changes made in C4C (for example a deleted item) only reach the database when the quote is SAVED there. Save or close the quote in C4C, then try again.';
+function isLockedReason(why) { return /\block(ed)?\b/i.test(String(why || '')); }
+
 function xmlMessage(text) {
   const m = /<message[^>]*>([\s\S]*?)<\/message>/i.exec(String(text || ''));
   return m ? m[1].trim() : '';
@@ -1006,6 +1011,9 @@ function createC4cClient({
           ? `${group[0].create ? 'create' : 'update'} the item for ${names[0]}`
           : `write ${group.length} items together (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})`;
         const tail = group.length > 1 && failure.wave ? ' C4C handles them as one unit, so none of them should be saved — reload to check.' : '';
+        if (failure.status === 423 || isLockedReason(failure.why)) {
+          return { status: 'C4C_LOCKED', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}). ${LOCK_HINT}`, written, created: createdCount, items: itemIds };
+        }
         return { status: 'C4C_ERROR', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}).${tail}`, written, created: createdCount, items: itemIds };
       }
 
@@ -1150,7 +1158,8 @@ function createC4cClient({
           const one = await call('DELETE', `${root}/${collections.item}('${it.ObjectID}')`, { headers: { 'x-csrf-token': csrf, ...((it.__metadata && it.__metadata.etag) ? { 'If-Match': it.__metadata.etag } : {}) } });
           if (!one.ok && one.status !== 204) {
             const why = await reason(one);
-            return { status: 'C4C_ERROR', message: `C4C could not delete item ${idOf(it)} (HTTP ${one.status}${why ? ': ' + why : ''}).`, deleted: 0 };
+            const locked = one.status === 423 || isLockedReason(why);
+            return { status: locked ? 'C4C_LOCKED' : 'C4C_ERROR', message: `C4C could not delete item ${idOf(it)} (HTTP ${one.status}${why ? ': ' + why : ''}).${locked ? ' ' + LOCK_HINT : ''}`, deleted: 0 };
           }
         }
       } else {
@@ -1163,7 +1172,8 @@ function createC4cClient({
           let why = '';
           try { why = bad.json && bad.json.error ? String((bad.json.error.message && (bad.json.error.message.value || bad.json.error.message)) || '') : (xmlMessage(bad.text) || String(bad.text || '')); } catch (e) { why = ''; }
           why = why.replace(/\s+/g, ' ').trim().slice(0, 200);
-          return { status: 'C4C_ERROR', message: `C4C could not delete ${targets.length === 1 ? `item ${idOf(targets[0])}` : `these ${targets.length} items`} (HTTP ${bad.status}${why ? ': ' + why : ''}). Nothing was deleted.`, deleted: 0 };
+          const locked = bad.status === 423 || isLockedReason(why);
+          return { status: locked ? 'C4C_LOCKED' : 'C4C_ERROR', message: `C4C could not delete ${targets.length === 1 ? `item ${idOf(targets[0])}` : `these ${targets.length} items`} (HTTP ${bad.status}${why ? ': ' + why : ''}). Nothing was deleted.${locked ? ' ' + LOCK_HINT : ''}`, deleted: 0 };
         }
       }
       return { status: 'OK', deleted: targets.length, deletedIds: targets.map(idOf), alreadyGone, objectId, writtenAs: destination.username };
