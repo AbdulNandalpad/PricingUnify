@@ -821,7 +821,14 @@ async function runPricing({ payload, userId }) {
     },
     // The customer's business segment feeds the predefined-margin rules (China): per line, an
     // explicit item.segment wins.
-    items: (customer && customer.segmentCode) ? items.map((it) => (it.segment ? it : { ...it, segment: customer.segmentCode })) : items,
+    // The customer's sales territory feeds the rule table (Americas: Mexico); an explicit item.salesTerritory wins.
+    items: items.map((it) => {
+      const add = {};
+      if (customer && customer.segmentCode && !it.segment) add.segment = customer.segmentCode;
+      const territory = (customer && customer.salesTerritory) || (partyConfig ? partyConfig.territory : null);
+      if (territory && !it.salesTerritory) add.salesTerritory = territory;
+      return Object.keys(add).length ? { ...it, ...add } : it;
+    }),
     priceDate,
     instructions,
   };

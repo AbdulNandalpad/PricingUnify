@@ -28,12 +28,14 @@ function costCandidateEntry(cost, selectedBy) {
   };
 }
 
-function build({ region, configVersion, costCandidate, selectedBy, steps, constraintPasses, constraintSkipped, stockClass }) {
+function build({ region, configVersion, costCandidate, selectedBy, steps, constraintPasses, constraintSkipped, stockClass, rule }) {
   return {
     region,
     configVersion,
     costCandidate: costCandidateEntry(costCandidate, selectedBy),
     stockClass: stockClass || null,
+    // The rule-table row that decided the line's percentages ({no, id, description}); null when the region has no rule table.
+    rule: rule || null,
     steps,
     constraintPasses: constraintPasses || [],
     // Order rules that could not be checked (e.g. a MOLV on the sell price when no selling price is known) — never silent.

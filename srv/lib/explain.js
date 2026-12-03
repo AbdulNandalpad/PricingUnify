@@ -107,7 +107,7 @@ function describeLine(line, opts = {}) {
   const trace = (line && line.trace) || null;
   if (!trace || !line.result) return { cost: '', price: '', margin: '', source: '' };
   const max = opts.max || 0;
-  const tail = [trace.configVersion ? `config ${trace.configVersion}` : '', opts.stamp || ''].filter(Boolean).join(', ');
+  const tail = [trace.configVersion ? `config ${trace.configVersion}` : '', trace.rule && trace.rule.no !== null && trace.rule.no !== undefined ? `rule ${trace.rule.no}` : '', opts.stamp || ''].filter(Boolean).join(', ');
   const suffix = tail ? ` [${tail}]` : '';
   const cost = costText(line);
   const quote = opts.kind !== 'OPPORTUNITY';

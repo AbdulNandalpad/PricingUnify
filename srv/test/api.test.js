@@ -62,7 +62,7 @@ test('an authenticated pricing request prices against the seeded EUROPE config',
   // split; that number included freight+duty, which Europe's real MTS formula never applies.)
   assert.equal(line.result.unitPrice, '113.19');
   assert.equal(line.trace.stockClass, 'MTS'); // P-10023's recorded raw code "MTS" resolves via EUROPE's stockClassMap
-  assert.equal(body.config.version, '2026.12.2');
+  assert.equal(body.config.version, '2026.12.3');
   assert.equal(body.requestedBy, 'alice');
 });
 
@@ -383,19 +383,19 @@ test('topic 10: an unrecognized additionalCost value is a typed MISSING, not a g
   assert.equal(line.missing.detail, 'ADDITIONAL_COST_UNMAPPED:9');
 });
 
-test('India: local supplier (supplierCountry IN) -- raw cost, no markup at all', async () => {
-  const line = await priceRegion('INDIA', { partNumber: 'IN-P001', quantity: 1, supplierCountry: 'IN' });
+test('India: local (warehouse India, rule 8) -- raw cost, no markup at all', async () => {
+  const line = await priceRegion('INDIA', { partNumber: 'IN-P001', quantity: 1, ood: 'IN' });
   assert.equal(line.status, 'PRICED');
   assert.equal(line.result.unitPrice, '50');
 });
 
-test('India: overseas supplier (or unresolved supplier country) -- the +40% markup applies, conservatively', async () => {
-  const overseas = await priceRegion('INDIA', { partNumber: 'IN-P002', quantity: 1, supplierCountry: 'DE' });
+test('India: non local (any other warehouse, or none known, rule 10) -- the +40% transport cost applies, conservatively', async () => {
+  const overseas = await priceRegion('INDIA', { partNumber: 'IN-P002', quantity: 1, ood: 'SAP' });
   assert.equal(overseas.status, 'PRICED');
   assert.equal(overseas.result.unitPrice, '70'); // 50 * 1.40
 
-  const unknown = await priceRegion('INDIA', { partNumber: 'IN-P002', quantity: 1 }); // no supplier country at all
-  assert.equal(unknown.result.unitPrice, '70', 'an unresolved supplier country falls in the overseas branch -- the higher rate, never a silent under-price');
+  const unknown = await priceRegion('INDIA', { partNumber: 'IN-P002', quantity: 1 }); // no origin of data at all
+  assert.equal(unknown.result.unitPrice, '70', 'an unknown origin falls in the non-local row -- the higher rate, never a silent under-price');
 });
 
 test('Americas: MTS, US supplier -- LCA Handling Fee only, no freight/duty', async () => {
@@ -451,7 +451,7 @@ test('Americas: the version history is intact — 2026 dates before 2026-12-01 k
   assert.equal(june.config.version, '2026.01.0');
   assert.equal(june.items[0].result.unitPrice, '113.9'); // 100 + 10.5 + 3.4
   const december = await at('2026-12-15');
-  assert.equal(december.config.version, '2026.12.3');
+  assert.equal(december.config.version, '2026.12.4');
   assert.equal(december.items[0].result.unitPrice, '110.1'); // 100 + 6.7 + 3.4, whatever the supplier country
 });
 
@@ -520,7 +520,7 @@ test('getEffectiveConfig is readable by a PricingAdmin (and by no one else -- se
   assert.equal(res.status, 200);
   const config = await res.json();
   assert.equal(config.region, 'EUROPE');
-  assert.equal(config.version, '2026.12.2');
+  assert.equal(config.version, '2026.12.3');
 });
 
 test('a PricingViewer cannot request an AI config suggestion (403)', async () => {
@@ -722,8 +722,8 @@ test('CN-T100: JDE China MTS = 100 × 1.037 = 103.7 CNY; SAP route (US supplier 
   assert.equal(sap.result.unitPrice, '145.1'); // 100 ×1.32 (F&D) ×1.037 (LCS) ×1.06 (LCE)
 });
 
-test('IN-T100: local supplier = 100 INR flat; overseas (or unresolved) supplier = 140 INR (+40%)', async () => {
-  const local = await priceRegion('INDIA', { partNumber: 'IN-T100', quantity: 1, supplierCountry: 'IN' });
+test('IN-T100: local (warehouse India) = 100 INR flat; non local (or unknown origin) = 140 INR (+40%)', async () => {
+  const local = await priceRegion('INDIA', { partNumber: 'IN-T100', quantity: 1, ood: 'IN' });
   assert.equal(local.status, 'PRICED');
   assert.equal(local.result.unitPrice, '100');
 
@@ -1070,7 +1070,7 @@ test('getCustomerPriceList accepts the raw ABSL payload and answers the calculat
   assert.equal(l10.messageCode, 'M1'); // the ABSL's own "cost from CCD" convention
   assert.match(l10.explainCostDesc, /SCM_MARKUP \+4\.80/);
   assert.match(l10.explainCostDesc, /ANTICIPATED_COST_INCREASE \+8\.02/); // 6 % of 133.62 (cost + markup + freight + duty)
-  assert.match(l10.explainCostDesc, /config 2026\.12\.2/);
+  assert.match(l10.explainCostDesc, /config 2026\.12\.3/);
 
   assert.equal(l20.costPlusUnitAmt, '113.19');
   assert.equal(l20.c4cPriceMultipliedAmt, '155.00'); // never destroys an existing C4C price
@@ -1342,7 +1342,7 @@ test('margin: typed margin on the FIRST call gives the selling price; typed pric
 test('INDIA predefined margin follows the full ABSL rule set: TSSB groups, fixed groups, 58 % default', async () => {
   const go = async (extra) => {
     const res = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basicAuthHeader('alice') },
-      body: JSON.stringify({ payload: { region: 'INDIA', items: [{ partNumber: 'IN-T100', quantity: 10, supplierCountry: 'IN', ...extra }] } }) });
+      body: JSON.stringify({ payload: { region: 'INDIA', items: [{ partNumber: 'IN-T100', quantity: 10, ood: 'IN', ...extra }] } }) });
     return (await res.json()).items[0].result;
   };
   assert.deepEqual([await go({ supplier: 'S_BNG', productCategory: 'PH' })].map((r) => [r.marginPct, r.marginRule]), [['90', 'IN_TSSB_90']]);

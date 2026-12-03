@@ -2,7 +2,7 @@ const path = require('node:path');
 const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 // The SAME grammar the kernel evaluates with — a `when` that validates here is one price() can run.
-const { checkWhen } = require('@tss-pricing/engine-core');
+const { checkWhen, RULE_CONDITION_FIELDS } = require('@tss-pricing/engine-core');
 
 const SCHEMA_FILES = [
   'provenance.schema.json',
@@ -103,6 +103,32 @@ function checkBusinessRules(config) {
       if (r.rate !== undefined && !Number.isFinite(Number(r.rate))) errors.push(`rules table of "${el.id}", row ${i + 1}: rate ${JSON.stringify(r.rate)} is not a number.`);
     });
   }
+  // RULE TABLE (decision table): unique numbers, known condition columns, sane percentages; a step that reads a rule column needs
+  // the table, and a FACTOR must take its rate from ONE place (a literal, a fact, its own rows, or the rule table).
+  const table = config.ruleTable;
+  if (table) {
+    const seenNo = new Set();
+    (table.rows || []).forEach((row, i) => {
+      const label = `rule table, row ${i + 1} (no. ${row.no})`;
+      if (seenNo.has(row.no)) errors.push(`${label}: rule number ${row.no} is used twice.`);
+      seenNo.add(row.no);
+      for (const key of Object.keys(row.when || {})) {
+        if (!RULE_CONDITION_FIELDS.includes(key)) errors.push(`${label}: "${key}" is not a condition column.`);
+      }
+      for (const [field, v] of Object.entries(row.result || {})) {
+        if (!['landedCostPct', 'markupPct', 'extraFactorPct'].includes(field) || v === null || v === undefined || v === '') continue;
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0 || n >= 1000) errors.push(`${label}: ${field} ${JSON.stringify(v)} must be a percentage of 0 or more.`);
+      }
+    });
+  }
+  for (const el of config.buildUp || []) {
+    if (el.ruleField === undefined) continue;
+    if (el.type !== 'FACTOR') errors.push(`build-up element "${el.id}": ruleField is only for FACTOR steps.`);
+    else if (!table) errors.push(`FACTOR "${el.id}" reads rule column "${el.ruleField}" but the region has no rule table.`);
+    else if (el.rate !== undefined || el.rateRef !== undefined || el.rules !== undefined) errors.push(`FACTOR "${el.id}": ruleField cannot be combined with rate, rateRef or its own rules.`);
+  }
+
   // `timesItemField` / `timesDefault` multiply a per-order charge (the pick) by an item field — PER_LINE only.
   for (const el of config.buildUp || []) {
     if (el.timesItemField === undefined && el.timesDefault === undefined) continue;

@@ -33,10 +33,12 @@ const cases = [
   ['2.4 Non-MTS, JDE China, Vietnam: 1.10 x 1.037',                              { partNumber: 'CN-P003', ood: 'CN', supplierCountry: 'VN' }, '114.07'],
   ['2.5 Non-MTS, JDE China, other country: 1.21 x 1.037',                        { partNumber: 'CN-P003', ood: 'CN', supplierCountry: 'IT' }, '125.48'],
   ['1.3 MTS via SAP, US: 1.32 x 1.037 x 1.06',                                   { partNumber: 'CN-T100', ood: 'SAP', supplierCountry: 'US' }, '145.1'],
-  ['1.4 MTS via SAP, Vietnam: 1.10 x 1.037 x 1.06',                              { partNumber: 'CN-T100', ood: 'SAP', supplierCountry: 'VN' }, '120.91'],
+  ['1.4 MTS via SAP, Vietnam: 1.21 x 1.037 x 1.06 (rule 17 of the in-house sheet: 21 % on the SAP route)', { partNumber: 'CN-T100', ood: 'SAP', supplierCountry: 'VN' }, '133.01'],
   ['1.5 MTS via SAP, other: 1.21 x 1.037 x 1.06',                                { partNumber: 'CN-T100', ood: 'SAP', supplierCountry: 'IT' }, '133.01'],
   ['3   Non-MTS via SAP, US: same chain, step price',                            { partNumber: 'CN-P003', ood: 'SAP', supplierCountry: 'US' }, '145.1'],
-  ['3   Supplier 88058 (LCE) even in JDE China: SAP fallback rules',             { partNumber: 'CN-T100', ood: 'CN', supplier: '88058', supplierCountry: 'US' }, '145.1'],
+  ['3   Non-MTS via SAP, Vietnam: MTS and Non-MTS alike (rules 17-19)',          { partNumber: 'CN-P003', ood: 'SAP', supplierCountry: 'VN' }, '133.01'],
+  ['3   Non-MTS via SAP, China supplier: 21 % + LCE (rule 19)',                   { partNumber: 'CN-P003', ood: 'SAP', supplierCountry: 'CN' }, '133.01'],
+  ['2.6 Non-MTS, JDE China, Korea: 1.05 x 1.037 (rule 25)',                      { partNumber: 'CN-P003', ood: 'CN', supplierCountry: 'KR' }, '108.89'],
 ];
 for (const [name, item, expected] of cases) {
   test(`China scenario ${name} = ${expected}`, async () => {
@@ -46,15 +48,22 @@ for (const [name, item, expected] of cases) {
   });
 }
 
-test('the trace names the table row that decided each step (so the user can see why)', async () => {
+test('the trace names the rule that decided the line (so the user can see why)', async () => {
   const line = await price({ partNumber: 'CN-P003', ood: 'SAP', supplierCountry: 'VN' });
-  const fd = line.trace.steps.find((s) => s.id === 'FREIGHT_DUTY');
-  assert.equal(fd.note.rule.id, 'FD_VN');
-  const lce = line.trace.steps.find((s) => s.id === 'LCE_MARKUP');
-  assert.equal(lce.note.rule.id, 'LCE_SAP');
+  assert.equal(line.trace.rule.no, 17);
+  assert.equal(line.trace.steps.find((s) => s.id === 'FREIGHT_DUTY').note.rule.no, 17);
+  assert.equal(line.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.rule.no, 17);
   const jde = await price({ partNumber: 'CN-T100', ood: 'CN' });
-  assert.equal(jde.trace.steps.find((s) => s.id === 'FREIGHT_DUTY').note.rule.id, 'FD_JDE_MTS');
-  assert.equal(jde.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.noRuleMatched, true); // JDE China: no LCE row holds
+  assert.equal(jde.trace.rule.no, 15);
+  assert.equal(jde.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.noRuleValue, 'extraFactorPct'); // JDE China: no LCE factor in that row
+});
+
+test('a line no ACTIVE rule fits is MISSING(NO_RULE_MATCHED): Non-MTS from another origin, and the switched-off else cases 21 and 34', async () => {
+  const nonMtsSma = await price({ partNumber: 'CN-P003', ood: 'SMA', supplierCountry: 'US' });
+  assert.equal(nonMtsSma.status, 'MISSING');
+  assert.equal(nonMtsSma.missing.reason, 'NO_RULE_MATCHED');
+  const mtsSma = await price({ partNumber: 'CN-T100', ood: 'SMA' }); // rule 21 (else case MTS) exists but is switched off
+  assert.equal(mtsSma.missing.reason, 'NO_RULE_MATCHED');
 });
 
 test('an unknown stock class on a China line is MISSING, never silently priced (stock type now decides freight & duty)', async () => {
@@ -96,7 +105,7 @@ test('China MOLV table: a supplier without a row keeps the supplier-terms MOLV (
 
 test('India: customer MOLV for MTS articles = 2000 INR on the SELL price (rule 58): 100 INR sell -> quantity 20; the predefined 58 % margin sells at 238.10 -> 9', async () => {
   const call = async (item) => {
-    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', ...item }] } }) });
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', ood: 'IN', ...item }] } }) });
     return (await r.json()).items[0];
   };
   const withMargin = await call({ margin: { marginPct: 0 } });
@@ -111,7 +120,7 @@ test('India: customer MOLV for MTS articles = 2000 INR on the SELL price (rule 5
 
 test('India: no MOLV for supplier S_BNG (TSS Bengaluru) — the same MTS line is raised to 20 for any other supplier, left alone for S_BNG (owner 2026-12-02)', async () => {
   const call = async (item) => {
-    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', margin: { marginPct: 0 }, ...item }] } }) });
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', ood: 'IN', margin: { marginPct: 0 }, ...item }] } }) });
     return (await r.json()).items[0];
   };
   assert.equal((await call({ supplier: 'OTHER' })).result.quantity, 20);
@@ -123,7 +132,7 @@ test('India: no MOLV for supplier S_BNG (TSS Bengaluru) — the same MTS line is
 
 test('India cost source order (owner 2026-12-02): MTS = C4C > FS (Fourth Shift) > SAP ERP > CCP > supplier price list; Non-MTS = C4C > FS > CCD > CCP > supplier price list', async () => {
   const call = async (item) => {
-    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', supplierCountry: 'IN', ...item }] } }) });
+    const r = await fetch(`${BASE}/rest/pricing/price`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth }, body: JSON.stringify({ payload: { region: 'INDIA', salesOrg: '*', items: [{ quantity: 1, partNumber: 'IN-T100', ood: 'IN', ...item }] } }) });
     return (await r.json()).items[0];
   };
   const mts = await call({});

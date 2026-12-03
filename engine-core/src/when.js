@@ -80,4 +80,4 @@ function checkWhen(expr) {
   return null;
 }
 
-module.exports = { evaluateWhen, checkWhen, parseLiteral };
+module.exports = { evaluateWhen, checkWhen, parseLiteral, same };

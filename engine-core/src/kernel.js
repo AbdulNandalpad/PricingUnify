@@ -6,6 +6,7 @@ const { resolveCandidate, resolveAccessSequence, purposeAllows, PURPOSE } = requ
 const { applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readPath, InvalidValueError, toDecimal } = require('./elements');
 const trace = require('./trace');
 const { evaluateWhen } = require('./when');
+const { matchRuleTable, describeForRuleTable } = require('./rule-table');
 
 const ROUNDING_MODES = {
   HALF_UP: Decimal.ROUND_HALF_UP,
@@ -203,6 +204,21 @@ function priceItem(item, request, facts, config) {
     // charges that name their own currency (BASE mode only): convert to the target at the same facts.fx
     chargeTarget: fxAtBase && fxTarget ? fxTarget : '', fxRateOf: (pair) => fxRateOf(facts, pair) };
 
+  // RULE TABLE (region-config.ruleTable): the first active row whose conditions hold decides the line's percentages and the pick
+  // switch; the steps read them through `ruleField` / `rule.*`. A line no row fits is a typed MISSING — never priced without a rule.
+  let matchedRule = null;
+  let ruleTrace = null;
+  if (config.ruleTable && Array.isArray(config.ruleTable.rows)) {
+    matchedRule = matchRuleTable(config.ruleTable, item);
+    if (!matchedRule) {
+      return { partNumber: item.partNumber, status: 'MISSING', missing: { reason: 'NO_RULE_MATCHED', detail: describeForRuleTable(config.ruleTable, item) },
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps: [], stockClass: item.stockClass }) };
+    }
+    const r = matchedRule.row;
+    ruleTrace = { no: r.no !== undefined ? r.no : null, id: r.id || null, description: r.description || null };
+    scope.rule = { ...(r.result || {}) };
+  }
+
   let running = new Decimal(0);
   const steps = [];
 
@@ -232,10 +248,24 @@ function priceItem(item, request, facts, config) {
       stepEl = { ...el, rate: hitRule.rate, rateRef: hitRule.rateRef };
     }
 
+    // A FACTOR with `ruleField` takes its percentage from the matched rule-table row (stored as a percent, e.g. 4.8). A blank
+    // cell in that row means the step does not apply for this scenario (recorded as skipped, contributing 0).
+    if (el.type === 'FACTOR' && el.ruleField) {
+      if (!matchedRule) throw new Error(`FACTOR "${el.id}" reads rule column "${el.ruleField}" but region ${config.region} has no ruleTable.`);
+      const raw = (matchedRule.row.result || {})[el.ruleField];
+      if (raw === undefined || raw === null || String(raw).trim() === '') {
+        ctx.stepValues[el.id] = new Decimal(0);
+        steps.push(trace.step(el.id, el.type, { delta: new Decimal(0), runningTotal: running, note: { skipped: true, noRuleValue: el.ruleField, rule: ruleTrace } }));
+        continue;
+      }
+      const pct = toDecimal(raw, 'CONFIG_VALUE_INVALID', `rule ${ruleTrace.no || ruleTrace.id} ${el.ruleField}`);
+      stepEl = { ...el, rate: pct.div(100).toString(), rateRef: undefined };
+    }
+
     let result;
     switch (el.type) {
       case 'BASE': result = applyBase(el, ctx); if (baseFx && result.note !== null) result.note = { ...(result.note || {}), fx: baseFx }; break;
-      case 'FACTOR': result = applyFactor(stepEl, ctx); if (hitRule && result.note) result.note.rule = { id: hitRule.id || null, when: hitRule.when || null }; break;
+      case 'FACTOR': result = applyFactor(stepEl, ctx); if (hitRule && result.note) result.note.rule = { id: hitRule.id || null, when: hitRule.when || null }; else if (el.ruleField && result.note) result.note.rule = ruleTrace; break;
       case 'ADDER': result = applyAdder(el, ctx); break;
       case 'PER_LINE': result = applyPerLine(el, ctx); break;
       default: throw new Error(`Unknown build-up element type "${el.type}" on "${el.id}".`);
@@ -247,7 +277,7 @@ function priceItem(item, request, facts, config) {
         partNumber: item.partNumber,
         status: 'MISSING',
         missing: { ...result.missing, elementId: el.id },
-        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, stockClass: item.stockClass }),
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, stockClass: item.stockClass, rule: ruleTrace }),
       };
     }
 
@@ -268,7 +298,7 @@ function priceItem(item, request, facts, config) {
       const missing = { element: 'FX_CONVERSION', reason: 'FX_RATE_MISSING', pair, ...(entry && entry.error ? { detail: entry.error } : {}) };
       steps.push(trace.step('FX_CONVERSION', 'FX', { missing }));
       return { partNumber: item.partNumber, status: 'MISSING', missing: { ...missing, elementId: 'FX_CONVERSION' },
-        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, stockClass: item.stockClass }) };
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, stockClass: item.stockClass, rule: ruleTrace }) };
     }
     const converted = running.times(rate);
     steps.push(trace.step('FX_CONVERSION', 'FX', { delta: converted.minus(running), runningTotal: converted,
@@ -352,7 +382,7 @@ function priceItem(item, request, facts, config) {
     status: 'PRICED',
     result: { unitPrice: running.toString(), currency: outCurrency, quantity, ...(priceUnit.eq(1) ? {} : { priceUnit: priceUnit.toString() }),
       ...(selling ? { sellingPrice: selling.sellingPrice.toString(), marginPct: selling.marginPct.toString(), priceBy: selling.priceBy, ...(selling.marginRule !== undefined ? { marginRule: selling.marginRule } : {}) } : {}) },
-    trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass }),
+    trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass, rule: ruleTrace }),
   };
 }
 

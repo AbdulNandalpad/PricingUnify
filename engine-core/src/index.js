@@ -11,5 +11,6 @@ const { price, roundTotal } = require('./kernel');
 const { CONFIDENCE, BASIS, PURPOSE, resolveAccessSequence } = require('./cost');
 const { ELEMENT_TYPES } = require('./elements');
 const { checkWhen, evaluateWhen } = require('./when');
+const { RULE_CONDITION_FIELDS, RULE_RESULT_FIELDS, matchRuleTable } = require('./rule-table');
 
-module.exports = { price, CONFIDENCE, BASIS, PURPOSE, ELEMENT_TYPES, resolveAccessSequence, checkWhen, evaluateWhen, roundTotal };
+module.exports = { price, CONFIDENCE, BASIS, PURPOSE, ELEMENT_TYPES, resolveAccessSequence, checkWhen, evaluateWhen, roundTotal, RULE_CONDITION_FIELDS, RULE_RESULT_FIELDS, matchRuleTable };

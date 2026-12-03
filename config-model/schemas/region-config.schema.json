@@ -90,6 +90,45 @@
       },
       "description": "Maps this region's Additional Cost flag values (a line-level selector the host UI exposes, e.g. \"0 - Nothing to add\", \"1 - Landed cost & Markup\", \"2 - Markup only\", \"3 - No Landed cost and Pick\", \"4 - Landed cost & Markup, No tariff\") to which build-up elements apply — markup, landedCost (freight+duty), tariff, and pick. Keyed by the flag's string value (e.g. \"0\"). srv resolves item.additionalCost through this map into item.includeMarkup/includeLandedCost/includeTariff/includePick; buildUp `when` clauses read those via `!== false` so an item that never sets additionalCost at all keeps pricing exactly as before (unset -> not explicitly excluded -> included). Optional — a region that doesn't expose this flag omits it entirely."
     },
+    "ruleTable": {
+      "type": "object",
+      "required": ["rows"],
+      "additionalProperties": false,
+      "description": "The region's RULE TABLE (decision table), the format TSS's own pricing service uses: one row = one complete scenario. The condition columns (`when`: ood, warehouse, stockClass, supplier, supplierCountry, productCategory, salesTerritory) say when a row applies — blank = any, \"VN\" = equals, \"US,VN\" = any of, \"!CN\" = none of. The FIRST active row that fits the line decides its percentages (`result`: freight & duty %, markup %, extra factor % with its name) and whether the pick charge applies; build-up steps read them through `ruleField` / `when: rule.pick === true`. No row fits = the line is MISSING(NO_RULE_MATCHED), never priced without a rule.",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["no", "description", "result"],
+            "additionalProperties": false,
+            "properties": {
+              "no": { "type": "integer", "minimum": 0, "description": "Rule number (the in-house table's RULE_NBR); unique within the table; rows are checked in the order listed." },
+              "description": { "type": "string", "minLength": 1 },
+              "active": { "type": "boolean", "description": "false = the row is kept but never used. Absent = active." },
+              "when": {
+                "type": "object",
+                "propertyNames": { "enum": ["ood", "warehouse", "stockClass", "supplier", "supplierCountry", "productCategory", "salesTerritory"] },
+                "additionalProperties": { "type": "string" }
+              },
+              "result": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "landedCostPct": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }, { "type": "null" }], "description": "Freight & duty % (the in-house LANDED_COST_OVERWRITE_PCT)." },
+                  "markupPct": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }, { "type": "null" }], "description": "Markup % (SCM / LCS / LCA handling)." },
+                  "extraFactorPct": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }, { "type": "null" }], "description": "Additional factor % (LCE markup, India transport, anticipated cost increase)." },
+                  "extraFactorLabel": { "type": "string" },
+                  "pick": { "type": ["boolean", "null"], "description": "true = the pick charge applies (PICK_COST_FLG 1)." }
+                }
+              },
+              "provenance": { "$ref": "provenance.schema.json" }
+            }
+          }
+        }
+      }
+    },
     "buildUp": {
       "type": "array",
       "minItems": 1,

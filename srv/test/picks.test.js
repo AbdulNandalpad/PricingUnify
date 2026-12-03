@@ -48,7 +48,9 @@ test('Europe: anticipated cost increase is 6 % for every supplier, 8 % for a sup
   assert.equal(other.result.unitPrice, '143.74');
   assert.equal(india.result.unitPrice, '146.41'); // 133.62 x 1.08 = 144.3096 + 2.10
   const aci = india.trace.steps.find((s) => s.id === 'ANTICIPATED_COST_INCREASE');
-  assert.equal(aci.note.rule.id, 'ACI_INDIA'); // the trace names the row that decided
+  assert.equal(aci.note.rule.no, 5); // the trace names the rule that decided: rule 5 = warehouse outside Europe, supplier India
+  assert.equal(india.trace.rule.no, 5);
+  assert.equal((await price('EUROPE', { ...EU, ood: 'SAP', supplierCountry: 'IN' })).trace.rule.no, 1); // European warehouse: rule 1
 });
 
 test('Europe: the 8 % India row also applies to MTS lines (the 6 % is for all, the 8 % for India)', async () => {

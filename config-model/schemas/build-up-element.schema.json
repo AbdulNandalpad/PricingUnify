@@ -44,6 +44,7 @@
         "additionalProperties": false
       }
     },
+    "ruleField": { "enum": ["landedCostPct", "markupPct", "extraFactorPct"], "description": "FACTOR only: take the percentage from this column of the matched row of the region's rule table (region-config.ruleTable) instead of a literal rate. A blank cell in that row = the step does not apply for that scenario." },
     "composite": { "type": "boolean", "description": "Tags a FACTOR built from multiple regional sub-rates (e.g. China F&D)." },
     "allocatable": { "type": "boolean", "default": true, "description": "Set false on COMPOSITE factors per requirements §5.1." },
     "provenance": { "$ref": "provenance.schema.json" }
