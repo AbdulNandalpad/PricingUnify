@@ -83,6 +83,7 @@ function hintFor(line) {
     case 'KIT_COMPONENT_UNRESOLVED': return 'A component of the kit could not be priced; see componentIssue for which one and why. A kit is MISSING if any component is.';
     case 'KIT_CURRENCY_MISMATCH': return 'The kit\'s components price in different currencies; there is no FX conversion across components.';
     case 'FACT_INVALID': case 'COST_VALUE_INVALID': return 'A value in the data for this part is not a number; the detail names which one.';
+    case 'NO_RULE_MATCHED': return 'No pricing rule of this region fits the line (origin of data, warehouse, stock type, supplier country ...). Check those fields; the region keeps its rules in a rule table.';
     case 'PRICE_LIST_COST_NOT_FOUND': return 'No price-list cost matched. Pass supplier or productCategory for pricingType PRICE_LIST.';
     default: return null;
   }

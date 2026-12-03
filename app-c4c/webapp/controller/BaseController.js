@@ -126,13 +126,16 @@ sap.ui.define([
       var qty = (line.result && line.result.quantity) || 1;
       var steps = (trace.steps || []).map(function (s) {
         var note = "";
-        if (s.note && s.note.skipped) {
+        var ruleTag = (s.note && s.note.rule && s.note.rule.no !== undefined && s.note.rule.no !== null) ? " (rule " + s.note.rule.no + ")" : "";
+        if (s.note && s.note.skipped && s.note.noRuleValue) {
+          note = "not applied — rule " + (s.note.rule ? s.note.rule.no : "") + " gives no value for this step";
+        } else if (s.note && s.note.skipped) {
           note = "not applied — when: " + JSON.stringify(s.note.when);
         } else if (s.type === "BASE" && s.note && s.note.fx) {
           note = "cost " + s.note.fx.original + " " + s.note.fx.from + " × " + s.note.fx.rate + " (" + s.note.fx.from + "/" + s.note.fx.to
             + (s.note.fx.asOf ? ", " + s.note.fx.asOf : "") + ") = the base cost in " + s.note.fx.to + " (cost currency → price currency)";
         } else if (s.type === "FACTOR" && s.note && s.note.rate !== undefined && s.note.rate !== null) {
-          note = (Number(s.note.rate) * 100).toFixed(2).replace(/\.?0+$/, "") + " % of " + show(s.note.basisAmount);
+          note = (Number(s.note.rate) * 100).toFixed(2).replace(/\.?0+$/, "") + " % of " + show(s.note.basisAmount) + ruleTag;
         } else if (s.type === "ADDER") {
           note = "flat add per piece" + (unit !== 1 ? " (" + show(s.delta) + " per " + unit + " pc)" : "")
             + " — NOT spread over the quantity; total = this × " + qty + " pcs";
@@ -184,7 +187,8 @@ sap.ui.define([
         biPayload: (routingCalls.length && routingCalls[0].payload) ? JSON.stringify(routingCalls[0].payload, null, 2) : "",
         steps: steps,
         constraints: trace.constraintPasses || [],
-        configVersion: trace.configVersion || ""
+        configVersion: trace.configVersion || "",
+        ruleText: trace.rule ? ("Rule " + (trace.rule.no !== null && trace.rule.no !== undefined ? trace.rule.no : trace.rule.id || "") + (trace.rule.description ? " — " + trace.rule.description : "")) : ""
       });
 
       if (!this._traceDialogPromise) {

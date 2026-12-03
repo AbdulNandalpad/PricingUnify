@@ -58,6 +58,7 @@
           </List>
         </Panel>
 
+        <Text text="{i18n>traceRule}: {trace>/ruleText}" class="sapUiTinyMarginTop" visible="{= !!${trace>/ruleText} }"/>
         <Text text="{i18n>traceConfigVersion}: {trace>/configVersion}" class="sapUiTinyMarginTop"/>
       </VBox>
     </content>

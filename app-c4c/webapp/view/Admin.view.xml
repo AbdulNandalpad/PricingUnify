@@ -76,6 +76,69 @@
                 </VBox>
               </Panel>
 
+              <Panel class="adminCard" width="auto" visible="{= !!${vm>/sheet/hasRuleTable} }">
+                <headerToolbar>
+                  <OverflowToolbar>
+                    <Title text="{i18n>ruleTableTitle}" level="H5"/>
+                    <ToolbarSpacer/>
+                    <Button icon="sap-icon://add" text="{i18n>addRuleRow}" type="Transparent" press=".onAddRuleRow"/>
+                  </OverflowToolbar>
+                </headerToolbar>
+                <Text text="{i18n>ruleTableHint}" class="adminHint sapUiSmallMargin"/>
+                <ScrollContainer horizontal="true" vertical="false" width="100%">
+                  <Table items="{vm>/sheet/ruleRows}" inset="false" class="adminTable ruleTable" fixedLayout="false">
+                    <columns>
+                      <Column width="4.5rem"><Text text="{i18n>ruleColNo}"/></Column>
+                      <Column width="3rem" hAlign="Center"><Text text="{i18n>ruleColOn}"/></Column>
+                      <Column width="26rem"><Text text="{i18n>ruleColDescription}"/></Column>
+                      <Column width="7rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColOod}"/></Column>
+                      <Column width="8.5rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColWarehouse}"/></Column>
+                      <Column width="9rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColStock}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSuppCountry}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSupplier}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColTerritory}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColCategory}"/></Column>
+                      <Column width="6.5rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColFd}"/></Column>
+                      <Column width="6rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColMarkup}"/></Column>
+                      <Column width="6rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColExtra}"/></Column>
+                      <Column width="12rem" styleClass="ruleResCol"><Text text="{i18n>ruleColExtraName}"/></Column>
+                      <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol"><Text text="{i18n>ruleColPick}"/></Column>
+                      <Column width="8rem"><Text text=""/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Input value="{vm>no}" textAlign="End"/>
+                          <CheckBox selected="{vm>active}"/>
+                          <Input value="{vm>description}"/>
+                          <Input value="{vm>ood}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>warehouse}" placeholder="{i18n>ruleAny}"/>
+                          <Select selectedKey="{vm>stockClass}" width="100%">
+                            <core:Item key="" text="{i18n>ruleStockAny}"/>
+                            <core:Item key="MTS" text="MTS"/>
+                            <core:Item key="NonMTS" text="Non-MTS"/>
+                          </Select>
+                          <Input value="{vm>supplierCountry}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>supplier}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>salesTerritory}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>productCategory}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>landedCostPct}" textAlign="End"/>
+                          <Input value="{vm>markupPct}" textAlign="End"/>
+                          <Input value="{vm>extraFactorPct}" textAlign="End"/>
+                          <Input value="{vm>extraFactorLabel}"/>
+                          <CheckBox selected="{vm>pick}"/>
+                          <HBox>
+                            <Button icon="sap-icon://navigation-up-arrow" type="Transparent" tooltip="{i18n>ruleMoveUp}" press=".onMoveRuleRowUp"/>
+                            <Button icon="sap-icon://navigation-down-arrow" type="Transparent" tooltip="{i18n>ruleMoveDown}" press=".onMoveRuleRowDown"/>
+                            <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveRuleRow"/>
+                          </HBox>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                </ScrollContainer>
+              </Panel>
+
               <Panel class="adminCard" width="auto">
                 <headerToolbar>
                   <OverflowToolbar>
@@ -89,7 +152,7 @@
                     <Column width="12rem"><Text text="{i18n>stepId}"/></Column>
                     <Column width="9rem"><Text text="{i18n>stepType}"/></Column>
                     <Column width="6rem" hAlign="End"><Text text="{i18n>rate}"/></Column>
-                    <Column width="5rem"><Text text="{i18n>rateHint}"/></Column>
+                    <Column width="9rem"><Text text="{i18n>rateHint}"/></Column>
                     <Column width="8rem"><Text text="{i18n>rateRef}"/></Column>
                     <Column width="6rem" hAlign="End"><Text text="{i18n>amount}"/></Column>
                     <Column width="8rem"><Text text="{i18n>amountRef}"/></Column>
@@ -107,9 +170,12 @@
                           <core:Item key="ADDER" text="{i18n>typeAdder}"/>
                           <core:Item key="PER_LINE" text="{i18n>typePerLine}"/>
                         </Select>
-                        <Input value="{vm>rate}" textAlign="End"/>
-                        <Text text="{path: 'vm>rate', formatter: '.formatter.ratePct'}"/>
-                        <Input value="{vm>rateRef}"/>
+                        <Input value="{vm>rate}" textAlign="End" editable="{= !${vm>ruleField} }"/>
+                        <VBox>
+                          <Text text="{path: 'vm>rate', formatter: '.formatter.ratePct'}" visible="{= !${vm>ruleField} }"/>
+                          <ObjectStatus text="{vm>ruleFieldLabel}" state="Information" visible="{= !!${vm>ruleField} }"/>
+                        </VBox>
+                        <Input value="{vm>rateRef}" editable="{= !${vm>ruleField} }"/>
                         <Input value="{vm>amount}" textAlign="End"/>
                         <Input value="{vm>amountRef}"/>
                         <Input value="{vm>basisText}"/>

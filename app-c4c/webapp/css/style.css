@@ -148,3 +148,10 @@
 
 /* Inside the C4C frame (taller than the visible part of the page) dialogs open near the TOP of the frame, where the user is looking. */
 .tssEmbedded .sapMDialog:not(.sapMDialogStretched) { top: 3rem !important; }
+
+/* Rule table: blue columns = when a rule applies, orange columns = what it gives */
+.ruleTable th.ruleCondCol { background: #e8f1fb; }
+.ruleTable td.ruleCondCol { background: rgba(232, 241, 251, 0.4); }
+.ruleTable th.ruleResCol { background: #fdf0e3; }
+.ruleTable td.ruleResCol { background: rgba(253, 240, 227, 0.4); }
+.ruleTable .sapMSlt, .ruleTable .sapMInputBase { min-width: 0; }

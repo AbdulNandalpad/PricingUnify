@@ -462,7 +462,23 @@ sap.ui.define([
                 amountRef: el.amountRef || "",
                 basisText: Array.isArray(el.basis) ? el.basis.join(", ") : (el.basis || ""),
                 whenText: whenToText(el.when),
+                ruleField: el.ruleField || "",
+                ruleFieldLabel: el.ruleField ? (that.getView().getModel("i18n").getResourceBundle().getText("ruleFromTable") + ": " + ({ landedCostPct: "freight & duty %", markupPct: "markup %", extraFactorPct: "extra factor %" }[el.ruleField] || el.ruleField)) : "",
                 _orig: el
+              };
+            }),
+            // RULE TABLE (decision table): one row = one scenario; blue columns = when it applies, orange = what it gives.
+            hasRuleTable: !!config.ruleTable,
+            ruleRows: ((config.ruleTable && config.ruleTable.rows) || []).map(function (r) {
+              var w = r.when || {};
+              var res = r.result || {};
+              var pct = function (v) { return v === undefined || v === null ? "" : String(v); };
+              return {
+                no: String(r.no), active: r.active !== false, description: r.description || "",
+                ood: w.ood || "", warehouse: w.warehouse || "", stockClass: w.stockClass || "", supplierCountry: w.supplierCountry || "",
+                supplier: w.supplier || "", salesTerritory: w.salesTerritory || "", productCategory: w.productCategory || "",
+                landedCostPct: pct(res.landedCostPct), markupPct: pct(res.markupPct), extraFactorPct: pct(res.extraFactorPct),
+                extraFactorLabel: res.extraFactorLabel || "", pick: res.pick === true
               };
             }),
             // RULES TABLES: a factor whose rate depends on conditions lists rows; the first row that holds decides the rate.
@@ -552,6 +568,33 @@ sap.ui.define([
       var buildUp = this._vm().getProperty("/sheet/buildUp");
       buildUp.splice(index, 1);
       this._vm().setProperty("/sheet/buildUp", buildUp);
+    },
+
+    // ---- rule table (one row per scenario): add / remove / reorder; the first ACTIVE row that fits a line decides ----
+    _ruleRowIndex: function (oEvent) {
+      return Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop());
+    },
+    onAddRuleRow: function () {
+      var rows = this._vm().getProperty("/sheet/ruleRows");
+      var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
+      rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "",
+        landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false });
+      this._vm().setProperty("/sheet/ruleRows", rows);
+    },
+    onRemoveRuleRow: function (oEvent) {
+      var rows = this._vm().getProperty("/sheet/ruleRows");
+      rows.splice(this._ruleRowIndex(oEvent), 1);
+      this._vm().setProperty("/sheet/ruleRows", rows);
+    },
+    onMoveRuleRowUp: function (oEvent) {
+      var rows = this._vm().getProperty("/sheet/ruleRows");
+      var i = this._ruleRowIndex(oEvent);
+      if (i > 0) { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); this._vm().setProperty("/sheet/ruleRows", rows); }
+    },
+    onMoveRuleRowDown: function (oEvent) {
+      var rows = this._vm().getProperty("/sheet/ruleRows");
+      var i = this._ruleRowIndex(oEvent);
+      if (i < rows.length - 1) { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); this._vm().setProperty("/sheet/ruleRows", rows); }
     },
 
     // ---- rules tables: add / remove / reorder rows (order matters: the first row that holds wins) ----
@@ -660,6 +703,36 @@ sap.ui.define([
         return out;
       });
       if (costAccessSequence) { doc.costAccessSequence = costAccessSequence; } else { delete doc.costAccessSequence; }
+      // the rule table: every row as typed (empty condition cell = any; a percentage is kept as typed so a typo is refused, never silently blanked)
+      if (sheet.hasRuleTable) {
+        var seen = {};
+        var rows = [];
+        for (var i = 0; i < (sheet.ruleRows || []).length; i += 1) {
+          var r = sheet.ruleRows[i];
+          var no = String(r.no === undefined || r.no === null ? "" : r.no).trim();
+          if (!/^\d+$/.test(no) || seen[no]) {
+            that._message(that.getView().getModel("i18n").getResourceBundle().getText("ruleNumberInvalid", [i + 1]), "Error");
+            return;
+          }
+          seen[no] = true;
+          var when = {};
+          ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory"].forEach(function (k) {
+            var v = String(r[k] || "").trim();
+            if (v) { when[k] = v; }
+          });
+          var result = {};
+          ["landedCostPct", "markupPct", "extraFactorPct"].forEach(function (k) {
+            var v = String(r[k] === undefined || r[k] === null ? "" : r[k]).trim().replace(",", ".");
+            if (v !== "") { result[k] = v; }
+          });
+          if ((r.extraFactorLabel || "").trim()) { result.extraFactorLabel = r.extraFactorLabel.trim(); }
+          result.pick = !!r.pick;
+          var out = { no: Number(no), description: (r.description || "").trim() || ("Rule " + no), when: when, result: result };
+          if (!r.active) { out.active = false; }
+          rows.push(out);
+        }
+        doc.ruleTable = { rows: rows };
+      }
       // stock type rules + raw-code map (both optional: no rows = the field is left out)
       var stockRules = (sheet.stockRules || []).filter(function (r) { return (r.ood || "").trim() && (r.strategyCode || "").trim(); })
         .map(function (r) { return { ood: r.ood.trim(), strategyCode: r.strategyCode.trim(), stockClass: r.stockClass === "MTS" ? "MTS" : "NonMTS" }; });

@@ -780,7 +780,7 @@
             "properties": {
               "reason": {
                 "type": "string",
-                "description": "e.g. NO_CANDIDATES, STOCK_CLASS_UNRESOLVED, RATE_MISSING, AMOUNT_MISSING, PRICE_LIST_COST_NOT_FOUND, MARGIN_INVALID, QUANTITY_INVALID (missing, non-numeric, zero or negative quantity), SELECTED_COST_NOT_FOUND, COST_VALUE_INVALID / FACT_INVALID (a non-numeric value in the data), KIT_NOT_SUPPORTED_FOR_REGION, KIT_COMPONENT_UNRESOLVED, KIT_CURRENCY_MISMATCH. Kit: KIT_COMPONENTS_NOT_FOUND, KIT_FETCH_FAILED, KIT_OOD_UNKNOWN, KIT_HEADER_PRICE_UNSUPPORTED."
+                "description": "e.g. NO_CANDIDATES, NO_RULE_MATCHED (no active row of the region's rule table fits the line), STOCK_CLASS_UNRESOLVED, RATE_MISSING, AMOUNT_MISSING, PRICE_LIST_COST_NOT_FOUND, MARGIN_INVALID, QUANTITY_INVALID (missing, non-numeric, zero or negative quantity), SELECTED_COST_NOT_FOUND, COST_VALUE_INVALID / FACT_INVALID (a non-numeric value in the data), KIT_NOT_SUPPORTED_FOR_REGION, KIT_COMPONENT_UNRESOLVED, KIT_CURRENCY_MISMATCH. Kit: KIT_COMPONENTS_NOT_FOUND, KIT_FETCH_FAILED, KIT_OOD_UNKNOWN, KIT_HEADER_PRICE_UNSUPPORTED."
               },
               "detail": {
                 "type": "string"
