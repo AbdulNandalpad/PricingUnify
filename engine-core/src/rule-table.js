@@ -11,7 +11,7 @@
 const { same } = require('./when');
 
 /** The line fields a rule row may test (columns of the table). */
-const RULE_CONDITION_FIELDS = Object.freeze(['ood', 'warehouse', 'stockClass', 'supplier', 'supplierCountry', 'productCategory', 'salesTerritory']);
+const RULE_CONDITION_FIELDS = Object.freeze(['ood', 'warehouse', 'stockClass', 'supplier', 'supplierCountry', 'productCategory', 'salesTerritory', 'segment', 'salesOrg']);
 /** The percentage columns a build-up step may read (`ruleField`); `pick` is a flag read through `when: "rule.pick === true"`. */
 const RULE_RESULT_FIELDS = Object.freeze(['landedCostPct', 'markupPct', 'extraFactorPct']);
 

@@ -827,6 +827,8 @@ async function runPricing({ payload, userId }) {
       if (customer && customer.segmentCode && !it.segment) add.segment = customer.segmentCode;
       const territory = (customer && customer.salesTerritory) || (partyConfig ? partyConfig.territory : null);
       if (territory && !it.salesTerritory) add.salesTerritory = territory;
+      // the sales organisation of the order feeds the rule table's Sales org column; an explicit item.salesOrg wins
+      if (salesOrg && salesOrg !== '*' && !it.salesOrg) add.salesOrg = salesOrg;
       return Object.keys(add).length ? { ...it, ...add } : it;
     }),
     priceDate,

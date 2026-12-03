@@ -85,3 +85,14 @@ test('a region without ruleField steps and without a table prices exactly as bef
   assert.equal(l.result.unitPrice, '110');
   assert.equal(l.trace.rule, null);
 });
+
+test('business segment and sales org are condition columns like any other', () => {
+  const rows = [
+    { no: 1, when: { segment: 'AUT', salesOrg: 'TSSDE' }, result: { markupPct: 10 } },
+    { no: 2, when: { salesOrg: '!TSSDE' }, result: { markupPct: 5 } },
+  ];
+  assert.equal(matchRuleTable({ rows }, { segment: 'AUT', salesOrg: 'TSSDE' }).row.no, 1);
+  assert.equal(matchRuleTable({ rows }, { segment: 'IND', salesOrg: 'TSSDE' }), null);
+  assert.equal(matchRuleTable({ rows }, { segment: 'IND', salesOrg: 'TSSUS' }).row.no, 2);
+  assert.equal(matchRuleTable({ rows }, { segment: 'AUT' }), null); // an unknown sales org never satisfies a filled cell
+});

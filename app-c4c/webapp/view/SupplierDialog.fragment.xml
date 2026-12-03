@@ -1,0 +1,63 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+  <Dialog id="supplierDialog" contentWidth="40rem" draggable="true" resizable="true"
+          title="{= ${vm>/suppliers/isNew} ? ${i18n>newSupplier} : ${i18n>supplierDialogTitle} + ' ' + ${vm>/suppliers/doc/supplier} }"
+          afterClose=".onSupplierDialogClosed">
+    <content>
+      <VBox class="sapUiSmallMargin">
+        <HBox wrap="Wrap" alignItems="End" class="sapUiTinyMarginBottom">
+          <VBox class="sapUiSmallMarginEnd">
+            <Label text="{i18n>supplierId}"/>
+            <Input value="{vm>/suppliers/doc/supplier}" width="11rem" editable="{vm>/suppliers/isNew}"/>
+          </VBox>
+          <VBox class="sapUiSmallMarginEnd">
+            <Label text="{i18n>supplierCountry}"/>
+            <Input value="{vm>/suppliers/doc/supplierCountry}" width="6rem"/>
+          </VBox>
+          <VBox>
+            <Label text="{i18n>supplierMolv}"/>
+            <Input value="{vm>/suppliers/doc/molv}" width="9rem" type="Number"/>
+          </VBox>
+        </HBox>
+        <ScrollContainer vertical="true" width="100%" class="supplierDialogScroll">
+          <Table items="{vm>/suppliers/doc/warehouses}" inset="false" sticky="ColumnHeaders,HeaderToolbar">
+            <headerToolbar>
+              <OverflowToolbar>
+                <Title text="{i18n>supplierWarehouses}" level="H5"/>
+                <ToolbarSpacer/>
+                <Button text="{i18n>addWarehouse}" icon="sap-icon://add" press=".onAddWarehouse"/>
+              </OverflowToolbar>
+            </headerToolbar>
+            <columns>
+              <Column width="8rem"><Text text="{i18n>colWarehouse}"/></Column>
+              <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
+              <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
+              <Column width="3rem"><Text text=""/></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Input value="{vm>code}"/>
+                  <Input value="{vm>freightPct}" type="Number" textAlign="End"/>
+                  <Input value="{vm>dutyPct}" type="Number" textAlign="End"/>
+                  <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveWarehouse"/>
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </ScrollContainer>
+        <HBox alignItems="Center" wrap="Wrap" class="sapUiSmallMarginTop">
+          <Label text="{i18n>newVersion}" class="sapUiTinyMarginEnd"/>
+          <Input value="{vm>/suppliers/doc/version}" width="11rem" class="sapUiSmallMarginEnd"/>
+          <Label text="{i18n>validFrom}" class="sapUiTinyMarginEnd"/>
+          <Input value="{vm>/suppliers/doc/validFrom}" width="9rem"/>
+        </HBox>
+      </VBox>
+    </content>
+    <beginButton>
+      <Button text="{i18n>saveActivate}" type="Emphasized" icon="sap-icon://save" enabled="{session>/configEditable}" press=".onSaveSupplier"/>
+    </beginButton>
+    <endButton>
+      <Button text="{i18n>cancel}" press=".onCloseSupplierDialog"/>
+    </endButton>
+  </Dialog>
+</core:FragmentDefinition>

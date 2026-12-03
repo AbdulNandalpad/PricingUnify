@@ -76,7 +76,7 @@
                 </VBox>
               </Panel>
 
-              <Panel class="adminCard" width="auto" visible="{= !!${vm>/sheet/hasRuleTable} }">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="true" visible="{= !!${vm>/sheet/hasRuleTable} }">
                 <headerToolbar>
                   <OverflowToolbar>
                     <Title text="{i18n>ruleTableTitle}" level="H5"/>
@@ -98,12 +98,14 @@
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSupplier}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColTerritory}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColCategory}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSegment}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSalesOrg}"/></Column>
                       <Column width="6.5rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showFd}"><Text text="{i18n>ruleColFd}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showMarkup}"><Text text="{i18n>ruleColMarkup}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtra}"/></Column>
                       <Column width="12rem" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtraName}"/></Column>
                       <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showPick}"><Text text="{i18n>ruleColPick}"/></Column>
-                      <Column width="8rem"><Text text=""/></Column>
+                      <Column width="11rem"><Text text=""/></Column>
                     </columns>
                     <items>
                       <ColumnListItem>
@@ -122,12 +124,15 @@
                           <Input value="{vm>supplier}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>salesTerritory}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>productCategory}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>segment}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>salesOrg}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>landedCostPct}" textAlign="End"/>
                           <Input value="{vm>markupPct}" textAlign="End"/>
                           <Input value="{vm>extraFactorPct}" textAlign="End"/>
                           <Input value="{vm>extraFactorLabel}"/>
                           <CheckBox selected="{vm>pick}"/>
                           <HBox>
+                            <Button icon="sap-icon://duplicate" type="Transparent" tooltip="{i18n>ruleCopy}" press=".onCopyRuleRow"/>
                             <Button icon="sap-icon://navigation-up-arrow" type="Transparent" tooltip="{i18n>ruleMoveUp}" press=".onMoveRuleRowUp"/>
                             <Button icon="sap-icon://navigation-down-arrow" type="Transparent" tooltip="{i18n>ruleMoveDown}" press=".onMoveRuleRowDown"/>
                             <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveRuleRow"/>
@@ -139,7 +144,7 @@
                 </ScrollContainer>
               </Panel>
 
-              <Panel class="adminCard" width="auto">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="true">
                 <headerToolbar>
                   <OverflowToolbar>
                     <Title text="{i18n>landedCostComponents}" level="H5"/>
@@ -188,7 +193,7 @@
                 <Text text="{i18n>constraintsCarried}: {vm>/sheet/constraintCount}" class="adminHint sapUiSmallMargin"/>
               </Panel>
 
-              <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/ruleTables}.length > 0 }">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="false" visible="{= ${vm>/sheet/ruleTables}.length > 0 }">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>rulesTables}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>rulesTablesHint}" class="adminHint sapUiSmallMargin"/>
                 <VBox items="{vm>/sheet/ruleTables}">
@@ -228,7 +233,7 @@
                 </VBox>
               </Panel>
 
-              <Panel class="adminCard" width="auto">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="false">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>stockRulesTitle}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>stockRulesHint}" class="adminHint sapUiSmallMargin"/>
                 <VBox class="sapUiSmallMargin">
@@ -295,7 +300,7 @@
                 </VBox>
               </Panel>
 
-              <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/floorRules}.length > 0 }">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="false" visible="{= ${vm>/sheet/floorRules}.length > 0 }">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>floorRulesTitle}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>floorRulesHint}" class="adminHint sapUiSmallMargin"/>
                 <Table items="{vm>/sheet/floorRules}" inset="false" class="adminTable">
@@ -326,7 +331,7 @@
                 </Table>
               </Panel>
 
-              <Panel class="adminCard" width="auto" visible="{= ${vm>/sheet/molvTables}.length > 0 }">
+              <Panel class="adminCard" width="auto" expandable="true" expanded="false" visible="{= ${vm>/sheet/molvTables}.length > 0 }">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>molvTables}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>molvTablesHint}" class="adminHint sapUiSmallMargin"/>
                 <VBox items="{vm>/sheet/molvTables}">
@@ -444,75 +449,40 @@
             </VBox>
           </IconTabFilter>
 
-          <!-- Suppliers: freight / duty rates per destination warehouse -->
+          <!-- Suppliers: a searchable table; a row opens a dialog with the supplier's rates per warehouse -->
           <IconTabFilter text="{i18n>tabSuppliers}" key="suppliers" icon="sap-icon://supplier">
             <VBox class="adminBody">
               <MessageStrip text="{i18n>suppliersHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
-              <HBox wrap="NoWrap" alignItems="Start">
-                <VBox width="22rem" class="sapUiSmallMarginEnd sapUiSmallMarginBottom">
+              <Table id="suppliersTable" items="{vm>/suppliers/list}" growing="true" growingThreshold="50" growingScrollToLoad="false"
+                     inset="false" noDataText="{i18n>suppliersNone}" sticky="ColumnHeaders,HeaderToolbar" mode="None">
+                <headerToolbar>
                   <OverflowToolbar>
                     <Title text="{i18n>suppliersTitle}"/>
+                    <Text text="{parts: ['i18n>suppliersCount', 'vm>/suppliers/list/length'], formatter: '.formatSuppliersCount'}" class="adminHint"/>
                     <ToolbarSpacer/>
-                    <Button text="{i18n>newSupplier}" icon="sap-icon://add" press=".onNewSupplier"/>
+                    <SearchField width="16rem" placeholder="{i18n>suppliersSearch}" liveChange=".onSupplierSearch" search=".onSupplierSearch"/>
+                    <Button text="{i18n>newSupplier}" icon="sap-icon://add" type="Emphasized" press=".onNewSupplier"/>
                   </OverflowToolbar>
-                  <List items="{vm>/suppliers/list}" mode="SingleSelectMaster" selectionChange=".onSupplierSelect" noDataText="{i18n>suppliersNone}">
-                    <StandardListItem title="{vm>supplier}" description="{vm>supplierCountry} — {vm>warehouseText}"/>
-                  </List>
-                </VBox>
-                <VBox visible="{= !${vm>/suppliers/doc} }" class="adminEmpty" width="100%" alignItems="Center" justifyContent="Center">
-                  <core:Icon src="sap-icon://supplier" size="2.5rem" class="adminEmptyIcon"/>
-                  <Text text="{i18n>supplierSelectHint}" class="adminHint"/>
-                </VBox>
-                <VBox visible="{= !!${vm>/suppliers/doc} }" class="sapUiSmallMarginBottom" width="100%">
-                  <HBox wrap="Wrap" alignItems="End" class="sapUiTinyMarginBottom">
-                    <VBox class="sapUiSmallMarginEnd">
-                      <Label text="{i18n>supplierId}"/>
-                      <Input value="{vm>/suppliers/doc/supplier}" width="11rem" editable="{vm>/suppliers/isNew}"/>
-                    </VBox>
-                    <VBox class="sapUiSmallMarginEnd">
-                      <Label text="{i18n>supplierCountry}"/>
-                      <Input value="{vm>/suppliers/doc/supplierCountry}" width="6rem"/>
-                    </VBox>
-                    <VBox>
-                      <Label text="{i18n>supplierMolv}"/>
-                      <Input value="{vm>/suppliers/doc/molv}" width="8rem" type="Number"/>
-                    </VBox>
-                  </HBox>
-                  <Table items="{vm>/suppliers/doc/warehouses}" inset="false">
-                    <headerToolbar>
-                      <OverflowToolbar>
-                        <Title text="{i18n>supplierWarehouses}"/>
-                        <ToolbarSpacer/>
-                        <Button text="{i18n>addWarehouse}" icon="sap-icon://add" press=".onAddWarehouse"/>
-                      </OverflowToolbar>
-                    </headerToolbar>
-                    <columns>
-                      <Column width="8rem"><Text text="{i18n>colWarehouse}"/></Column>
-                      <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
-                      <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
-                      <Column width="3rem"><Text text=""/></Column>
-                    </columns>
-                    <items>
-                      <ColumnListItem>
-                        <cells>
-                          <Input value="{vm>code}"/>
-                          <Input value="{vm>freightPct}" type="Number" textAlign="End"/>
-                          <Input value="{vm>dutyPct}" type="Number" textAlign="End"/>
-                          <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveWarehouse"/>
-                        </cells>
-                      </ColumnListItem>
-                    </items>
-                  </Table>
-                  <OverflowToolbar class="adminSaveBar">
-                    <Label text="{i18n>newVersion}"/>
-                    <Input value="{vm>/suppliers/doc/version}" width="11rem"/>
-                    <Label text="{i18n>validFrom}"/>
-                    <Input value="{vm>/suppliers/doc/validFrom}" width="9rem"/>
-                    <ToolbarSpacer/>
-                    <Button text="{i18n>saveActivate}" type="Emphasized" icon="sap-icon://save" enabled="{session>/configEditable}" press=".onSaveSupplier"/>
-                  </OverflowToolbar>
-                </VBox>
-              </HBox>
+                </headerToolbar>
+                <columns>
+                  <Column width="10rem"><Text text="{i18n>supplierId}"/></Column>
+                  <Column width="8rem"><Text text="{i18n>supplierCountry}"/></Column>
+                  <Column width="9rem" hAlign="End"><Text text="{i18n>supplierMolv}"/></Column>
+                  <Column width="8rem" hAlign="End"><Text text="{i18n>supplierWhCount}"/></Column>
+                  <Column minWidth="14rem"><Text text="{i18n>supplierWarehousesShort}"/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem type="Navigation" press=".onSupplierSelect">
+                    <cells>
+                      <ObjectIdentifier title="{vm>supplier}"/>
+                      <Text text="{vm>supplierCountry}"/>
+                      <Text text="{vm>molv}"/>
+                      <ObjectNumber number="{vm>warehouseCount}" emphasized="false"/>
+                      <Text text="{vm>warehouseText}" wrapping="false" maxLines="1"/>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
             </VBox>
           </IconTabFilter>
 
@@ -524,7 +494,7 @@
                             type="{= ${vm>/connections/environment} === 'PROD' ? 'Warning' : 'Success' }" showIcon="true" class="sapUiTinyMarginBottom" visible="{= !!${vm>/connections/environment} }"/>
               <MessageStrip text="{vm>/connections/environmentNote}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom" visible="{= !!${vm>/connections/environmentNote} }"/>
 
-              <Panel headerText="{i18n>connApi6}" class="sapUiTinyMarginBottom">
+              <Panel headerText="{i18n>connApi6}" class="sapUiTinyMarginBottom" expandable="true" expanded="true">
                 <VBox class="sapUiSmallMargin">
                   <HBox alignItems="Center" wrap="Wrap" class="sapUiTinyMarginBottom">
                     <VBox class="sapUiMediumMarginEnd">
@@ -606,7 +576,7 @@
                 </VBox>
               </Panel>
 
-              <Panel headerText="{i18n>connC4c}" class="sapUiTinyMarginBottom">
+              <Panel headerText="{i18n>connC4c}" class="sapUiTinyMarginBottom" expandable="true" expanded="true">
                 <VBox class="sapUiSmallMargin">
                   <HBox alignItems="Center" class="sapUiTinyMarginBottom" wrap="Wrap">
                     <Label text="{i18n>connDestination}:" class="sapUiTinyMarginEnd"/>
@@ -627,21 +597,22 @@
                     <Input value="{vm>/connections/c4c/servicePath}" width="26rem"/>
                   </HBox>
                   <MessageStrip text="{i18n>fieldMapToConfirm}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom"/>
-                  <Label text="{i18n>connFieldMap}" design="Bold" class="sapUiTinyMarginBottom"/>
-                  <Table items="{vm>/connections/c4c/fieldRows}" inset="false">
-                    <columns>
-                      <Column width="12rem"><Text text="{i18n>connOurField}"/></Column>
-                      <Column><Text text="{i18n>connTheirField}"/></Column>
-                    </columns>
-                    <items>
-                      <ColumnListItem>
-                        <cells>
-                          <ObjectIdentifier title="{vm>ours}"/>
-                          <Input value="{vm>theirs}"/>
-                        </cells>
-                      </ColumnListItem>
-                    </items>
-                  </Table>
+                  <Panel headerText="{i18n>connFieldMap}" expandable="true" expanded="false" class="adminSubPanel" width="auto">
+                    <Table items="{vm>/connections/c4c/fieldRows}" inset="false" growing="true" growingThreshold="25">
+                      <columns>
+                        <Column width="12rem"><Text text="{i18n>connOurField}"/></Column>
+                        <Column><Text text="{i18n>connTheirField}"/></Column>
+                      </columns>
+                      <items>
+                        <ColumnListItem>
+                          <cells>
+                            <ObjectIdentifier title="{vm>ours}"/>
+                            <Input value="{vm>theirs}"/>
+                          </cells>
+                        </ColumnListItem>
+                      </items>
+                    </Table>
+                  </Panel>
                   <Text text="{i18n>maintainedVia}: {vm>/connections/c4c/maintainedVia}" class="sapUiTinyMarginTop traceNote"/>
                 </VBox>
               </Panel>

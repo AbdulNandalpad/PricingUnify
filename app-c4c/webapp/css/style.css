@@ -84,7 +84,8 @@
 }
 .adminBody {
   padding: 1rem 1.5rem 0.5rem;
-  max-width: 96rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 .adminRegionBar {
   margin-bottom: 1rem;
@@ -155,3 +156,10 @@
 .ruleTable th.ruleResCol { background: #fdf0e3; }
 .ruleTable td.ruleResCol { background: rgba(253, 240, 227, 0.4); }
 .ruleTable .sapMSlt, .ruleTable .sapMInputBase { min-width: 0; }
+
+/* Admin sheets use the whole width of wide / ultrawide screens; the tabs and their content stretch with the window. */
+.adminTabs.sapMITB, .adminTabs .sapMITBContainerContent, .adminTabs .sapMITBContent { width: 100%; box-sizing: border-box; }
+.adminBody.sapMVBox { width: 100%; }
+.adminSubPanel.sapMPanel { margin-top: 0.5rem; background: transparent; }
+.adminCard.sapMPanel .sapMPanelHdr, .adminSubPanel.sapMPanel .sapMPanelHdr { cursor: pointer; }
+.supplierDialogScroll { max-height: 18rem; }

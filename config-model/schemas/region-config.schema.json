@@ -94,7 +94,7 @@
       "type": "object",
       "required": ["rows"],
       "additionalProperties": false,
-      "description": "The region's RULE TABLE (decision table), the format TSS's own pricing service uses: one row = one complete scenario. The condition columns (`when`: ood, warehouse, stockClass, supplier, supplierCountry, productCategory, salesTerritory) say when a row applies — blank = any, \"VN\" = equals, \"US,VN\" = any of, \"!CN\" = none of. The FIRST active row that fits the line decides its percentages (`result`: freight & duty %, markup %, extra factor % with its name) and whether the pick charge applies; build-up steps read them through `ruleField` / `when: rule.pick === true`. No row fits = the line is MISSING(NO_RULE_MATCHED), never priced without a rule.",
+      "description": "The region's RULE TABLE (decision table), the format TSS's own pricing service uses: one row = one complete scenario. The condition columns (`when`: ood, warehouse, stockClass, supplier, supplierCountry, productCategory, salesTerritory, segment [the customer's business segment], salesOrg) say when a row applies — blank = any, \"VN\" = equals, \"US,VN\" = any of, \"!CN\" = none of. The FIRST active row that fits the line decides its percentages (`result`: freight & duty %, markup %, extra factor % with its name) and whether the pick charge applies; build-up steps read them through `ruleField` / `when: rule.pick === true`. No row fits = the line is MISSING(NO_RULE_MATCHED), never priced without a rule.",
       "properties": {
         "rows": {
           "type": "array",
@@ -109,7 +109,7 @@
               "active": { "type": "boolean", "description": "false = the row is kept but never used. Absent = active." },
               "when": {
                 "type": "object",
-                "propertyNames": { "enum": ["ood", "warehouse", "stockClass", "supplier", "supplierCountry", "productCategory", "salesTerritory"] },
+                "propertyNames": { "enum": ["ood", "warehouse", "stockClass", "supplier", "supplierCountry", "productCategory", "salesTerritory", "segment", "salesOrg"] },
                 "additionalProperties": { "type": "string" }
               },
               "result": {

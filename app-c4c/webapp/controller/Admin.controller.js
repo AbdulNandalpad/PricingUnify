@@ -3,9 +3,10 @@ sap.ui.define([
   "sap/ui/model/json/JSONModel",
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
+  "sap/ui/core/Fragment",
   "../util/XlsxReader",
   "../util/Tabular"
-], function (BaseController, JSONModel, Filter, FilterOperator, XlsxReader, Tabular) {
+], function (BaseController, JSONModel, Filter, FilterOperator, Fragment, XlsxReader, Tabular) {
   "use strict";
 
   function joinSeq(arr) { return Array.isArray(arr) ? arr.join(", ") : ""; }
@@ -102,15 +103,38 @@ sap.ui.define([
       var vm = this._vm();
       return this.callRest("/rest/config/listSuppliers").then(function (res) {
         vm.setProperty("/suppliers/list", (res.suppliers || []).map(function (d) {
-          return { supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouseText: Object.keys(d.warehouses || {}).join(", "), version: d.version };
+          var codes = Object.keys(d.warehouses || {});
+          return { supplier: d.supplier, supplierCountry: d.supplierCountry || "", molv: d.molv === null || d.molv === undefined ? "" : String(d.molv),
+            warehouseCount: codes.length, warehouseText: codes.join(", "), version: d.version };
         }));
       }).catch(function () { /* the tab shows its empty state; other tabs are unaffected */ });
     },
     onSupplierSelect: function (oEvent) {
-      var item = oEvent.getParameter("listItem");
+      var item = oEvent.getParameter("listItem") || oEvent.getSource();
       var ctx = item && item.getBindingContext("vm");
       if (ctx) { this._openSupplier(ctx.getObject().supplier); }
     },
+    onSupplierSearch: function (oEvent) {
+      var q = String(oEvent.getParameter("newValue") !== undefined ? oEvent.getParameter("newValue") : oEvent.getParameter("query") || "").trim();
+      var binding = this.byId("suppliersTable").getBinding("items");
+      if (!binding) { return; }
+      binding.filter(q ? [new Filter({
+        filters: ["supplier", "supplierCountry", "warehouseText"].map(function (f) { return new Filter(f, FilterOperator.Contains, q); }),
+        and: false
+      })] : []);
+    },
+    formatSuppliersCount: function (text, count) { return String(text || "").replace("{0}", count || 0); },
+    _supplierDialog: function () {
+      var view = this.getView();
+      if (!this._supplierDialogPromise) {
+        this._supplierDialogPromise = Fragment.load({ id: view.getId(), name: "com.tss.pricing.c4c.view.SupplierDialog", controller: this })
+          .then(function (dialog) { view.addDependent(dialog); return dialog; });
+      }
+      return this._supplierDialogPromise;
+    },
+    _showSupplierDialog: function () { return this._supplierDialog().then(function (d) { d.open(); return d; }); },
+    onCloseSupplierDialog: function () { this._supplierDialog().then(function (d) { d.close(); }); },
+    onSupplierDialogClosed: function () { this._vm().setProperty("/suppliers/doc", null); },
     _openSupplier: function (id) {
       var that = this;
       var vm = this._vm();
@@ -130,6 +154,7 @@ sap.ui.define([
             return { code: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty) };
           })
         });
+        return that._showSupplierDialog();
       }).catch(function (err) { that._message(String(err.message || err), "Error"); });
     },
     onNewSupplier: function () {
@@ -137,6 +162,7 @@ sap.ui.define([
       var today = new Date().toISOString().slice(0, 10);
       vm.setProperty("/suppliers/isNew", true);
       vm.setProperty("/suppliers/doc", { supplier: "", supplierCountry: "", molv: "", currentVersion: "", version: today + "-r1", validFrom: today, warehouses: [{ code: "", freightPct: "", dutyPct: "" }] });
+      this._showSupplierDialog();
     },
     onAddWarehouse: function () {
       var vm = this._vm();
@@ -169,7 +195,8 @@ sap.ui.define([
       this.callRest("/rest/config/saveSupplierConfig", { body: { payload: payload } })
         .then(function (saved) {
           that._message(that.getView().getModel("i18n").getResourceBundle().getText("supplierSaved", [id, saved.version]), "Success");
-          return that._loadSuppliers().then(function () { return that._openSupplier(id); });
+          that.onCloseSupplierDialog();
+          return that._loadSuppliers();
         })
         .catch(function (err) { that._message(String(err.message || err), "Error"); })
         .finally(function () { vm.setProperty("/busy", false); });
@@ -482,6 +509,7 @@ sap.ui.define([
                 no: String(r.no), active: r.active !== false, description: r.description || "",
                 ood: w.ood || "", warehouse: w.warehouse || "", stockClass: w.stockClass || "", supplierCountry: w.supplierCountry || "",
                 supplier: w.supplier || "", salesTerritory: w.salesTerritory || "", productCategory: w.productCategory || "",
+                segment: w.segment || "", salesOrg: w.salesOrg || "",
                 landedCostPct: pct(res.landedCostPct), markupPct: pct(res.markupPct), extraFactorPct: pct(res.extraFactorPct),
                 extraFactorLabel: res.extraFactorLabel || "", pick: res.pick === true
               };
@@ -583,9 +611,22 @@ sap.ui.define([
       var rows = this._vm().getProperty("/sheet/ruleRows");
       // the system gives every new rule the next number nobody uses in this region (the number is never typed, so it can never be used twice)
       var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
-      rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "",
+      rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "", segment: "", salesOrg: "",
         landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false });
       this._vm().setProperty("/sheet/ruleRows", rows);
+    },
+    onCopyRuleRow: function (oEvent) {
+      // a copy sits right under the original with the next free number; edit what differs. A copy is checked AFTER the original,
+      // so it only wins where the original does not fit: move it up if it should be checked first.
+      var rows = this._vm().getProperty("/sheet/ruleRows");
+      var i = this._ruleRowIndex(oEvent);
+      var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
+      var copy = JSON.parse(JSON.stringify(rows[i]));
+      copy.no = String(next);
+      copy.description = copy.description ? copy.description + " (copy)" : "(copy)";
+      rows.splice(i + 1, 0, copy);
+      this._vm().setProperty("/sheet/ruleRows", rows);
+      this._message(this.getView().getModel("i18n").getResourceBundle().getText("ruleCopied", [rows[i].no, next]), "Information");
     },
     onRemoveRuleRow: function (oEvent) {
       var rows = this._vm().getProperty("/sheet/ruleRows");
@@ -722,7 +763,7 @@ sap.ui.define([
           }
           seen[no] = true;
           var when = {};
-          ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory"].forEach(function (k) {
+          ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg"].forEach(function (k) {
             var v = String(r[k] || "").trim();
             if (v) { when[k] = v; }
           });
