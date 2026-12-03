@@ -98,17 +98,17 @@
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSupplier}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColTerritory}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColCategory}"/></Column>
-                      <Column width="6.5rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColFd}"/></Column>
-                      <Column width="6rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColMarkup}"/></Column>
-                      <Column width="6rem" hAlign="End" styleClass="ruleResCol"><Text text="{i18n>ruleColExtra}"/></Column>
-                      <Column width="12rem" styleClass="ruleResCol"><Text text="{i18n>ruleColExtraName}"/></Column>
-                      <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol"><Text text="{i18n>ruleColPick}"/></Column>
+                      <Column width="6.5rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showFd}"><Text text="{i18n>ruleColFd}"/></Column>
+                      <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showMarkup}"><Text text="{i18n>ruleColMarkup}"/></Column>
+                      <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtra}"/></Column>
+                      <Column width="12rem" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtraName}"/></Column>
+                      <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showPick}"><Text text="{i18n>ruleColPick}"/></Column>
                       <Column width="8rem"><Text text=""/></Column>
                     </columns>
                     <items>
                       <ColumnListItem>
                         <cells>
-                          <Input value="{vm>no}" textAlign="End"/>
+                          <Input value="{vm>no}" textAlign="End" editable="false"/>
                           <CheckBox selected="{vm>active}"/>
                           <Input value="{vm>description}"/>
                           <Input value="{vm>ood}" placeholder="{i18n>ruleAny}"/>

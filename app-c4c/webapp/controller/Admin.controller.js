@@ -469,6 +469,11 @@ sap.ui.define([
             }),
             // RULE TABLE (decision table): one row = one scenario; blue columns = when it applies, orange = what it gives.
             hasRuleTable: !!config.ruleTable,
+            // only the result columns the region's steps really read are shown (Europe's freight and duty come from the supplier, so no freight column there)
+            showFd: (config.buildUp || []).some(function (el) { return el.ruleField === "landedCostPct"; }),
+            showMarkup: (config.buildUp || []).some(function (el) { return el.ruleField === "markupPct"; }),
+            showExtra: (config.buildUp || []).some(function (el) { return el.ruleField === "extraFactorPct"; }),
+            showPick: (config.buildUp || []).some(function (el) { return JSON.stringify(el.when || "").indexOf("rule.pick") >= 0; }),
             ruleRows: ((config.ruleTable && config.ruleTable.rows) || []).map(function (r) {
               var w = r.when || {};
               var res = r.result || {};
@@ -576,6 +581,7 @@ sap.ui.define([
     },
     onAddRuleRow: function () {
       var rows = this._vm().getProperty("/sheet/ruleRows");
+      // the system gives every new rule the next number nobody uses in this region (the number is never typed, so it can never be used twice)
       var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
       rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "",
         landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false });
