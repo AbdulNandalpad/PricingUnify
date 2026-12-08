@@ -43,6 +43,28 @@ the 18 apps. Without opening anything: list their names. Then Security > Users: 
 (SAP ID Service)? We need this to know whether turning SAP ID Service off for logon in the whole subaccount would lock out
 other people, which is why we prefer to pin only our own app.
 
+## Part E: other Entra apps that may already be usable (my user's apps)
+
+Goal: find an existing Entra app we could reuse instead of creating a new one. Entra admin center (entra.microsoft.com), signed in as me.
+
+1. **App registrations > Owned applications** AND **All applications** (search the whole tenant, not only the first page):
+   list every app whose name contains BTP, SAP, IAS, TSS, C4C, Pricing, MCP, Copilot, Approuter, XSUAA or Kyma.
+   For each, note in one line: name, application (client) ID, supported account types, and whether any redirect URI / reply URL
+   contains `hana.ondemand.com`, `accounts.ondemand.com`, `authentication.` or `cfapps.`.
+2. **Enterprise applications > All applications**, filter "Application type = Enterprise applications" and also look at the
+   apps where I am listed under Users and groups (or open https://myapps.microsoft.com and list the tiles).
+   For each SAP / BTP / C4C related one: name, Single sign-on mode (SAML / OIDC / none), and "Assignment required".
+3. For the two apps "SAP Cloud Identity Services (Prod)" and "(QA)": which users and groups are assigned (counts, names of groups),
+   is "Assignment required" on, and is there a group that contains all TSS Pricing users or all TSS sales users? (If assignment
+   is required and only individual users are assigned, TSS Pricing users must be added there too, so note how assignment is
+   managed: by group or by hand, and who is allowed to do it.)
+4. Is there any app that uses **client credentials** (client secret or certificate, no user sign-in) and exposes an API
+   (Expose an API) which could serve our API/MCP consumers? Note name, the Application ID URI and scopes/app roles only.
+5. Anything named for TSS Pricing or this project (approuter URL contains `tss-btp-c4c`)? Note if yes.
+
+Report this as a table: App | Type (registration or enterprise) | Purpose as far as you can tell | BTP/IAS address in
+redirect URIs (yes/no) | Usable for our login / for machine access / not usable. Finish with one line: the best candidate, or "nothing reusable".
+
 ## Part D: report
 
 Answer with Yes / No / Not sure plus one line of evidence:
@@ -56,5 +78,6 @@ Answer with Yes / No / Not sure plus one line of evidence:
 7. Which IAS tenant is Prod and which is QA, and is `aocwuiqnu` the Prod one?
 8. How many BTP users use `sap.default`, and which apps would a change to SAP ID Service affect?
 9. Any blocker (no rights, conditional access, assignment required without groups).
+10. Part E: is there an existing Entra app we can reuse for login or for machine access, and which one?
 
 Finish with one line: **"Pin TSS Pricing to sap.custom: safe" / "Safe after these changes: ..." / "Not safe: ..." / "Cannot tell"**.
