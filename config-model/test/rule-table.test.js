@@ -39,3 +39,27 @@ test('a step may gate on the pick switch of the matched rule', () => {
     { id: 'PICK', type: 'PER_LINE', amount: 21, when: 'rule.pick === true', provenance: HUMAN_PROVENANCE },
   ])), true);
 });
+
+// ---- region options added for aerospace-style regions: own supplier terms, fixed price unit, minimum line value on the selling price ----
+const prov2 = { source: 'HUMAN', authoredBy: 'test', authoredAt: '2026-12-04T00:00:00Z' };
+const optionRegion = (extra = {}) => ({
+  region: 'OPTIONTEST', salesOrg: '*', version: '1', status: 'ACTIVE', validFrom: '2026-12-01', validTo: null, supersedes: null,
+  rounding: { mode: 'HALF_UP', decimalPlaces: 2 }, resolution: [], constraints: [], provenance: prov2,
+  buildUp: [{ id: 'BASE_COST', type: 'BASE', provenance: prov2 }],
+  ...extra,
+});
+const errorsOf = (cfg) => { try { new (require('../src/store').ConfigStore)().saveVersion(cfg); return ''; } catch (e) { return `${e.message} ${JSON.stringify(e.errors || e.details || '')}`; } };
+
+test('a region with its own supplier terms, a fixed price unit and a selling-price minimum validates', () => {
+  assert.equal(errorsOf(optionRegion({
+    fixedPriceUnit: 1,
+    supplierTerms: [{ supplier: 'Sup A - 1', aliases: ['Sup A', '1'], terms: { mov: '100', freightDuty: '0.02', mlv: { GBP: '200', USD: '300' } } }],
+    constraints: [{ id: 'MLV', type: 'CONSTRAINT', kind: 'FLOOR', mode: 'PRICE', on: 'SELL_PRICE', minRef: 'mlv', provenance: prov2 }],
+  })), '');
+});
+
+test('two suppliers may not share a name or alias (the line would be ambiguous), and a selling-price minimum needs a FLOOR', () => {
+  assert.match(errorsOf(optionRegion({ supplierTerms: [
+    { supplier: 'A', aliases: ['x'], terms: { mov: '1' } }, { supplier: 'B', aliases: ['X'], terms: { mov: '2' } }] })), /names two different suppliers/);
+  assert.match(errorsOf(optionRegion({ constraints: [{ id: 'S', type: 'CONSTRAINT', kind: 'STEP', step: '1', on: 'SELL_PRICE', provenance: prov2 }] })), /on SELL_PRICE/);
+});

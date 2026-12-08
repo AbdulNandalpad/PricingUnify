@@ -221,7 +221,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", quotedLeadTime: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", rfq: false, // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
+        priceBy: "", marginNote: "", quotedLeadTime: "", incoterm: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", rfq: false, // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
          // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
         easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
@@ -1006,6 +1006,7 @@ sap.ui.define([
       var picksTyped = String(row.picks === undefined || row.picks === null ? "" : row.picks).trim();
       item.picks = picksTyped === "" ? 0 : Number(picksTyped);
       if (row.stockClassSel) { item.stockClass = row.stockClassSel; }
+      if ((row.incoterm || "").trim()) { item.incoterm = row.incoterm.trim().toUpperCase(); } // shipping terms: read only by a region whose carriage depends on it
       if ((row.leadTime || "").trim()) { item.leadTimeWeeks = row.leadTime.trim(); } // the supplier lead time (weeks): used only by a region that declares a lead-time calculation
       if ((row.supplier || "").trim()) { item.supplier = row.supplier.trim(); }
       if ((row.supplierExternalId || "").trim()) { item.supplierExternalId = row.supplierExternalId.trim(); }
@@ -1231,6 +1232,9 @@ sap.ui.define([
           var priced = 0;
           var pricedWithMargin = 0;
           var qtyRaised = 0;
+          // A region that always quotes per one unit (aerospace) overrides the unit the screen sent: show the lines per that unit too.
+          var fixedUnit = res.config && res.config.fixedPriceUnit;
+          if (fixedUnit) { rows.forEach(function (r) { if (r.partNumber) { r.priceUnit = String(fixedUnit); } }); }
           (res.items || []).forEach(function (line, j) {
             var row = rows[zip.rowIndexes[j]];
             if (!row) { return; }

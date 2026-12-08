@@ -83,7 +83,7 @@ function checkBusinessRules(config) {
   // An order rule checked on the SELLING price can only raise the quantity (raising the selling price is a pricing decision).
   for (const c of config.constraints || []) {
     if (c.repriceAtNewQuantity && !(c.kind === 'FLOOR' && c.mode === 'QUANTITY')) errors.push(`constraint "${c.id}": "repriceAtNewQuantity" needs kind FLOOR in QUANTITY mode.`);
-    if (c.on === 'SELL_PRICE' && !(c.kind === 'FLOOR' && c.mode === 'QUANTITY')) errors.push(`constraint "${c.id}": "on SELL_PRICE" needs kind FLOOR in QUANTITY mode.`);
+    if (c.on === 'SELL_PRICE' && c.kind !== 'FLOOR') errors.push(`constraint "${c.id}": "on SELL_PRICE" needs kind FLOOR.`);
   }
   // Order-rule tables (MOLV rows): FLOOR only, every row evaluable with a numeric minimum.
   for (const c of config.constraints || []) {
@@ -142,6 +142,16 @@ function checkBusinessRules(config) {
   const afterIds = new Set((config.buildUp || []).filter((el) => el.afterMargin === true).map((el) => el.id));
   for (const el of config.buildUp || []) {
     if (el.type === 'FACTOR' && (el.basis || []).some((b) => afterIds.has(b))) errors.push(`FACTOR "${el.id}": its basis includes a charge flagged afterMargin (those are added after the margin, not to the landed cost).`);
+  }
+  {
+    const seen = new Map();
+    for (const [i, row] of (config.supplierTerms || []).entries()) {
+      for (const key of [row.supplier, ...(row.aliases || [])]) {
+        const k = String(key).trim().toLowerCase();
+        if (seen.has(k) && seen.get(k) !== i) errors.push(`supplierTerms: "${key}" names two different suppliers (entries ${seen.get(k) + 1} and ${i + 1}).`);
+        else seen.set(k, i);
+      }
+    }
   }
   if (config.costMinimum) {
     if (config.costMinimum.when !== undefined) { const bad = checkWhen(config.costMinimum.when); if (bad) errors.push(`costMinimum: ${bad}.`); }

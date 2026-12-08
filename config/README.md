@@ -35,3 +35,16 @@ Each MOLV rule is a `FLOOR` entry in a region's `constraints`:
 - `"on": "SELL_PRICE"` (quantity mode only) checks the selling price instead of the landed cost.
 
 All of these can be edited in Administration → Region rules → "Minimum order value".
+
+
+## Private config (not in git)
+
+Some data must not be committed to the repository (the repository is public) — for example a business's confidential supplier terms.
+Put the same kind of `<kind>.json` files in **`config-private/`** (git-ignored; or any folder named by `TSS_CONFIG_DIR_PRIVATE`). It is applied
+after `config/` on every boot and a missing folder is fine. The AEROSPACE region is built this way:
+
+    python3 scripts/build-aerospace-config.py <aerospace-workbook.xlsx> config-private
+
+The script reads every number (SCM, packaging, carriage, pick, supplier terms) from the workbook; none of them is in the repository.
+`config-private/` has to be present where the app runs (it is NOT in a git clone) — copy it next to `config/` before `mbt build`,
+or set `TSS_CONFIG_DIR_PRIVATE`. Never commit it, and take care that an `mbt` build archive containing it is not shared.

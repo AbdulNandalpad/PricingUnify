@@ -91,3 +91,36 @@ test('a missing or bad supplier lead time is reported, never invented; a region 
   assert.equal(run(cfg({ leadTime: {} }), { leadTimeWeeks: 'soon' }).result.leadTime.reason, 'SUPPLIER_LEAD_TIME_INVALID');
   assert.equal(run(cfg(), { leadTimeWeeks: '6' }).result.leadTime, undefined);
 });
+
+test('a minimum line value on the SELLING price (PRICE mode) raises the selling price after margin and charges, rounded up', () => {
+  const floor = (min, extra = {}) => cfg({ constraints: [{ id: 'MLV', kind: 'FLOOR', on: 'SELL_PRICE', mode: 'PRICE', min, ...extra }] });
+  // qty 100: selling 27.2 per piece = 2720 per line. A minimum of 3001 -> 30.01 per piece.
+  const l = run(floor('3001'), { margin: { marginPct: '60' } });
+  assert.equal(l.result.sellingPrice, '30.01');
+  assert.equal(l.result.unitPrice, '10.62');                       // the landed cost is NOT touched
+  assert.equal(l.result.priceFloorRaised, true);
+  assert.equal(l.result.marginPct, '63.83');                       // (29.36 - 10.62) / 29.36, 29.36 = 30.01 - 0.65
+  const pass = l.trace.constraintPasses.find((p) => p.id === 'MLV');
+  assert.equal(pass.raisedFrom, '27.2');
+  assert.equal(pass.raisedTo, '30.01');
+  assert.equal(run(floor('3001.5'), { margin: { marginPct: '60' } }).result.sellingPrice, '30.02');  // CEIL: never under the minimum
+  const ok = run(floor('1000'), { margin: { marginPct: '60' } });  // already above: untouched
+  assert.equal(ok.result.sellingPrice, '27.2');
+  assert.equal(ok.result.priceFloorRaised, undefined);
+});
+
+test('the selling-price minimum needs a selling price; a typed price is kept and the rule says so', () => {
+  const config = cfg({ constraints: [{ id: 'MLV', kind: 'FLOOR', on: 'SELL_PRICE', mode: 'PRICE', min: '5000' }] });
+  const none = run(config, {});
+  assert.equal(none.trace.constraintSkipped[0].reason, 'NO_SELLING_PRICE');
+  const typed = run(config, { manualPrice: '27.2' });
+  assert.equal(typed.result.sellingPrice, '27.2');
+  assert.equal(typed.trace.constraintSkipped.find((s) => s.id === 'MLV').reason, 'TYPED_PRICE_KEPT');
+});
+
+test('fixedPriceUnit makes a region always price per that unit, whatever the caller sent', () => {
+  const l = run(cfg({ fixedPriceUnit: 1 }), { margin: { marginPct: '60' }, priceUnit: 100 });
+  assert.equal(l.result.unitPrice, '10.62');
+  assert.equal(l.result.priceUnit, undefined);
+  assert.equal(l.result.sellingPrice, '27.2');
+});

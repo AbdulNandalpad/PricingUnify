@@ -87,6 +87,7 @@ function applySupplierOverrides(facts, items, priceDate) {
   for (const item of items) {
     if (!item.supplier) continue;
     // C4C holds only the first 5 characters of a supplier code (A_CDH_CX -> A_CDH): terms and rules use the short id.
+    if (item.supplierRaw === undefined) item.supplierRaw = item.supplier; // a region's own supplier terms may be keyed by the full name
     item.supplier = resolveSupplierId(item.supplier, (id) => !!store.getEffectiveSupplierConfig(id, priceDate));
     const supplierConfig = store.getEffectiveSupplierConfig(item.supplier, priceDate);
     if (!supplierConfig) continue;
@@ -145,6 +146,34 @@ function configReadsStockClass(config) {
   const seq = config.costAccessSequence;
   if (seq && !Array.isArray(seq)) return true;
   return JSON.stringify([config.buildUp || [], config.constraints || []]).includes('stockClass');
+}
+
+/**
+ * A region's OWN supplier terms (region-config.supplierTerms — aerospace keeps its own, they differ from the global supplier table).
+ * A line that names a supplier (the key or any alias, case-insensitive) gets that entry's terms as facts, which the region's steps
+ * read through rateRef / amountRef / minRef / weeksRef. A value that is a map by currency code is resolved with the line's price
+ * currency; if the line has no such currency the value is left out (the step that needs it reports it — never a silent 0).
+ */
+function applyRegionSupplierTerms(facts, items, config) {
+  const table = config && Array.isArray(config.supplierTerms) ? config.supplierTerms : null;
+  if (!table || table.length === 0) return;
+  const index = new Map();
+  for (const row of table) for (const key of [row.supplier, ...(row.aliases || [])]) index.set(String(key).trim().toLowerCase(), row);
+  for (const item of items) {
+    const row = [item.supplierRaw, item.supplier].map((k) => String(k || '').trim().toLowerCase()).filter(Boolean).map((k) => index.get(k)).find(Boolean) || null;
+    if (!row) continue;
+    const fk = item.factsKey !== undefined && item.factsKey !== null ? item.factsKey : item.partNumber;
+    facts.elements = facts.elements || {};
+    const target = facts.elements[fk] = facts.elements[fk] || {};
+    const currency = String(item.priceCurrency || '').trim().toUpperCase();
+    for (const [name, value] of Object.entries(row.terms || {})) {
+      if (value !== null && typeof value === 'object') {
+        if (currency && value[currency] !== undefined && value[currency] !== null) target[name] = String(value[currency]);
+      } else if (value !== undefined && value !== null) {
+        target[name] = String(value);
+      }
+    }
+  }
 }
 
 function applyStockClassNormalization(facts, items, config) {
@@ -609,6 +638,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
   const runPass = async (passItems, passFacts, prefix) => {
     materializeLineFacts(passFacts, passItems, prefix); // each line gets its OWN copy of its part's facts (same part on several lines must not share)
     applySupplierOverrides(passFacts, passItems, priceDate);
+    applyRegionSupplierTerms(passFacts, passItems, config);
     applyStockClassNormalization(passFacts, passItems, config);
     applyAdditionalCostFlags(passItems, config);
     applyPricingTypes(passItems);
@@ -872,7 +902,7 @@ async function runPricing({ payload, userId }) {
 
   return {
     body: {
-      config: { region: config.region, salesOrg: config.salesOrg, version: config.version, status: config.status },
+      config: { region: config.region, salesOrg: config.salesOrg, version: config.version, status: config.status, ...(config.fixedPriceUnit !== undefined && config.fixedPriceUnit !== null ? { fixedPriceUnit: Number(config.fixedPriceUnit) } : {}) },
       region: { value: region, derivedBy: regionDerivedBy, entityLabel: entityLabel || null },
       priceDate,
       api6Mode: api6.mode, // so the UI can say plainly when costs come from demo data, not the gateway

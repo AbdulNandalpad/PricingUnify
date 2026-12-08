@@ -33,7 +33,8 @@ function hermeticEnv(extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!STRIP.test(k)) env[k] = v;
   // config/ holds the real (placeholder) supplier terms; tests pin their own values, so they never load that folder.
-  return { ...env, API6_MODE: 'recorded', TSS_CONFIG_DIR: testConfigDir(), ...extra };
+  // the private config folder is pinned to a missing directory too: a developer's local config-private/ must never change a test
+  return { ...env, API6_MODE: 'recorded', TSS_CONFIG_DIR: testConfigDir(), TSS_CONFIG_DIR_PRIVATE: path.join(os.tmpdir(), 'tss-no-private-config'), ...extra };
 }
 
 module.exports = { hermeticEnv, testConfigDir };

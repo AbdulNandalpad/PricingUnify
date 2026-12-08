@@ -1,0 +1,61 @@
+{
+  "costs": {
+    "AERO-T100": {
+      "default": "E_1",
+      "candidates": [
+        {
+          "value": "10.00",
+          "currency": "GBP",
+          "basis": "SUPPLIER_CATALOG",
+          "source": {
+            "system": "C4C",
+            "key": "E_1"
+          },
+          "validFrom": "2026-12-01",
+          "retrievedAt": "2026-12-01T00:00:00Z",
+          "confidence": "EXACT"
+        }
+      ]
+    }
+  },
+  "elements": {},
+  "classification": {},
+  "qtyBreaks": {},
+  "fx": {
+    "GBP/EUR": {
+      "rate": "1.2",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "EUR/GBP": {
+      "rate": "0.8",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "GBP/USD": {
+      "rate": "1.25",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "USD/GBP": {
+      "rate": "0.8",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "EUR/USD": {
+      "rate": "1.1",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    },
+    "USD/EUR": {
+      "rate": "0.9",
+      "asOf": "2026-12-01",
+      "source": "RECORDED (demo)"
+    }
+  },
+  "itemAttributes": {},
+  "priceLists": {
+    "bySupplier": {},
+    "byCategory": {}
+  }
+}

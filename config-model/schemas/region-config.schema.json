@@ -49,6 +49,29 @@
         }
       }
     },
+    "fixedPriceUnit": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }], "description": "Optional. The region always quotes per this many pieces (aerospace: 1) and overrides whatever price/cost unit the caller sent. The response says so (config.fixedPriceUnit) so the screen can show it." },
+    "supplierTerms": {
+      "type": "array",
+      "description": "Optional. This region's OWN supplier terms (aerospace keeps its own, they differ from the global supplier table). One entry per supplier: `supplier` is the key, `aliases` are other ways a line may name it (a number, a short name); `terms` is a flat map of named values that the region's steps read as facts (rateRef / amountRef / minRef / weeksRef) — a value may be a map by currency code (e.g. {\"GBP\": \"200\", \"USD\": \"300\"}), in which case the line's price currency picks the value. A supplier not on the list simply has no terms (the steps that need one report it, never a silent 0).",
+      "items": {
+        "type": "object",
+        "required": ["supplier", "terms"],
+        "properties": {
+          "supplier": { "type": "string", "minLength": 1 },
+          "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "terms": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" }, { "type": "number" },
+                { "type": "object", "additionalProperties": { "type": ["string", "number"] } }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "costMinimum": {
       "type": "object",
       "description": "Optional. SUPPLIER MINIMUM ORDER VALUE on the COST: when cost x quantity is below the minimum (in the cost's own currency) the cost per piece is raised to minimum / quantity before anything else runs. `min` is a literal; `minRef` names a supplier/part fact (e.g. 'mov'). A minimum that is not on file is not applied and the trace says so. Distinct from the price-side minimum line value in `constraints`.",

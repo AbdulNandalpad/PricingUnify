@@ -7,3 +7,4 @@ table from `Pricing_Tabular_4_2.xlsx` ("test list China" sheet), reused here pur
 exercise the Americas MROQ-override standalone flow (`item.ood === 'SMA'`, see
 `srv/pricing-service.js`'s `applyMroqOverrides`) — Phase 1 only seeds one region end to end,
 so this demos the mechanism without a real Americas region-config yet.
+- `aerospace-default.json` — synthetic demo data for the AEROSPACE region (one part, demo exchange rates); the real aerospace terms are NOT in the repository.

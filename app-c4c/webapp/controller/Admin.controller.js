@@ -773,7 +773,7 @@ sap.ui.define([
         if (floor) {
           // price mode = no field (the default); the quantity-only options are dropped again when the rule goes back to price mode
           if (floor.mode === "QUANTITY") { out.mode = "QUANTITY"; } else { delete out.mode; }
-          if (floor.mode === "QUANTITY" && floor.on === "SELL_PRICE") { out.on = "SELL_PRICE"; } else { delete out.on; }
+          if (floor.on === "SELL_PRICE") { out.on = "SELL_PRICE"; } else { delete out.on; }
           if (floor.mode === "QUANTITY" && floor.reprice) { out.repriceAtNewQuantity = true; } else { delete out.repriceAtNewQuantity; }
         }
         if (!table) { return out; }

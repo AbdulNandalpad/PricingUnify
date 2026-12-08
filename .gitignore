@@ -10,3 +10,6 @@ gen/
 *.mtaext
 !*.mtaext.example
 mta_archives/
+
+# confidential per-business configuration that must not be committed (see config/README.md)
+config-private/

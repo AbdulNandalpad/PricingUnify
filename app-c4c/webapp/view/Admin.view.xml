@@ -50,6 +50,7 @@
                   <core:Item key="CHINA" text="CHINA"/>
                   <core:Item key="INDIA" text="INDIA"/>
                   <core:Item key="AMERICAS" text="AMERICAS"/>
+                  <core:Item key="AEROSPACE" text="AEROSPACE"/>
                 </Select>
                 <ObjectStatus class="sapUiSmallMarginBegin" state="Success" icon="sap-icon://sys-enter-2"
                   text="{i18n>activeVersion}: {vm>/sheet/loaded/version} · {i18n>validFrom} {vm>/sheet/loaded/validFrom}"
@@ -376,7 +377,7 @@
                           <core:Item key="PRICE" text="{i18n>floorModePrice}"/>
                           <core:Item key="QUANTITY" text="{i18n>floorModeQuantity}"/>
                         </Select>
-                        <Select selectedKey="{vm>on}" width="100%" enabled="{= ${vm>mode} === 'QUANTITY' }">
+                        <Select selectedKey="{vm>on}" width="100%">
                           <core:Item key="COST" text="{i18n>floorOnCost}"/>
                           <core:Item key="SELL_PRICE" text="{i18n>floorOnSell}"/>
                         </Select>

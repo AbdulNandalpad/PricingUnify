@@ -47,6 +47,8 @@
             <Label text="{i18n>colSpu}" tooltip="{i18n>colSpuTip}" visible="{= !!${vm>spu} || !!${vm>spuLarge} }"/>
             <ObjectStatus text="{= ${vm>spu} ? ${vm>spu} + ' ' + ${vm>spuUom} + (${vm>spuLarge} ? ' (large ' + ${vm>spuLarge} + ')' : '') : 'large ' + ${vm>spuLarge} + ' ' + ${vm>spuUom} }"
               state="{= ${vm>spuWarn} ? 'Warning' : 'None' }" visible="{= !!${vm>spu} || !!${vm>spuLarge} }" tooltip="{vm>spuWarn}"/>
+            <Label text="{i18n>colIncoterm}" tooltip="{i18n>colIncotermTip}"/>
+            <Input value="{vm>incoterm}" maxLength="3" change=".onRowEdited" tooltip="{i18n>colIncotermTip}"/>
             <Label text="{i18n>colPicks}"/>
             <Input value="{vm>picks}" type="Number" textAlign="End" change=".onRowEdited" tooltip="{i18n>colPicksTip}"/>
             <Label text="{i18n>colAddlCost}" tooltip="{i18n>colAddlCostTip}"/>

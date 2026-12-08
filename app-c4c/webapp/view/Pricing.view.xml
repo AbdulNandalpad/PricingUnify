@@ -63,6 +63,7 @@
               <core:Item key="CHINA" text="CHINA"/>
               <core:Item key="INDIA" text="INDIA"/>
               <core:Item key="AMERICAS" text="AMERICAS"/>
+              <core:Item key="AEROSPACE" text="AEROSPACE"/>
             </Select>
           </VBox>
           <VBox class="ctxFact" visible="{= !!${vm>/header/account} }">

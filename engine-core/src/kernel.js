@@ -102,6 +102,8 @@ function priceItem(item, request, facts, config) {
     };
   }
 
+  // A region whose quotes are always per ONE piece (aerospace) declares `fixedPriceUnit`: it overrides whatever unit the caller sent.
+  if (config.fixedPriceUnit !== undefined && config.fixedPriceUnit !== null) item = { ...item, priceUnit: config.fixedPriceUnit };
   if (item.priceUnit !== undefined && item.priceUnit !== null) {
     let valid = false;
     try { const u = new Decimal(item.priceUnit); valid = u.isFinite() && u.gt(0); } catch (e) { valid = false; }
@@ -339,6 +341,7 @@ function priceItem(item, request, facts, config) {
   const constraintPasses = [];
   const constraintSkipped = [];
   let quantity = item.quantity;
+  let sellFloor = null; // { perPiece, pass }: the highest selling-price minimum per piece a PRICE-mode SELL_PRICE floor asked for
   let floorBound = false; // a price-mode MOLV floor raised the price: the rounding below must not undercut the minimum
   // Per-piece SELLING price (margin or typed price), for order rules that are checked on the sell price. null = no selling price known.
   let sellPerPiece = null;
@@ -373,6 +376,13 @@ function priceItem(item, request, facts, config) {
     }
     const res = applyConstraint(cEff, running, { facts: itemFacts, quantity, sellPerPiece });
     if (res.skipped) { constraintSkipped.push({ id: c.id, reason: res.skipped }); continue; }
+    if (res.sellFloor) {
+      // a minimum line value on the SELLING price (PRICE mode): applied below, once the selling price exists
+      const pass = { id: c.id, ...res.note, ...(ruleInfo || {}) };
+      constraintPasses.push(pass);
+      if (!sellFloor || res.sellFloor.gt(sellFloor.perPiece)) sellFloor = { perPiece: res.sellFloor, pass };
+      continue;
+    }
     if (res.applied) {
       constraintPasses.push({ id: c.id, from: running.toString(), to: res.total.toString(), ...res.note, ...(ruleInfo || {}), ...(c.repriceAtNewQuantity && res.quantity ? { reprice: true } : {}) });
       running = res.total;
@@ -411,6 +421,26 @@ function priceItem(item, request, facts, config) {
   } else if (hasMargin) {
     const m = new Decimal(item.margin.marginPct);
     selling = { sellingPrice: roundTotal(running.div(new Decimal(1).minus(m.div(100))).plus(afterUnit), config.rounding), marginPct: m, priceBy: marginRule ? 'DEFAULT_RULE' : 'MARGIN', ...(marginRule ? { marginRule: marginRule.id || null } : {}) };
+  }
+  // A minimum line value on the selling price (PRICE mode): the margin price is raised to minimum / quantity, rounded UP so the
+  // minimum is never undercut. A typed price is the user's explicit choice and is kept (the rule is reported as not enforced).
+  let floorRaised = false;
+  if (sellFloor && selling) {
+    if (hasManualPrice) {
+      constraintSkipped.push({ id: sellFloor.pass.id, reason: 'TYPED_PRICE_KEPT' });
+      constraintPasses.splice(constraintPasses.indexOf(sellFloor.pass), 1);
+    } else {
+      const floorUnit = sellFloor.perPiece.times(priceUnit);
+      if (selling.sellingPrice.lt(floorUnit)) {
+        const raised = config.rounding && config.rounding.decimalPlaces !== undefined ? roundTotal(floorUnit, { ...config.rounding, mode: 'CEIL' }) : floorUnit;
+        sellFloor.pass.raisedFrom = selling.sellingPrice.toString();
+        sellFloor.pass.raisedTo = raised.toString();
+        const base = raised.minus(afterUnit);
+        selling.sellingPrice = raised;
+        selling.marginPct = base.minus(running).div(base).times(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+        floorRaised = true;
+      }
+    }
   }
   if (selling && !afterUnit.isZero()) {
     selling.effectiveMarginPct = selling.sellingPrice.minus(running).minus(afterUnit).div(selling.sellingPrice).times(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -453,6 +483,7 @@ function priceItem(item, request, facts, config) {
     status: 'PRICED',
     result: { unitPrice: running.toString(), currency: outCurrency, quantity, ...(priceUnit.eq(1) ? {} : { priceUnit: priceUnit.toString() }),
       ...(selling ? { sellingPrice: selling.sellingPrice.toString(), marginPct: selling.marginPct.toString(), priceBy: selling.priceBy, ...(selling.marginRule !== undefined ? { marginRule: selling.marginRule } : {}) } : {}),
+      ...(floorRaised ? { priceFloorRaised: true } : {}),
       ...(!afterUnit.isZero() ? { afterMarginCharges: roundTotal(afterUnit, config.rounding).toString(), ...(selling ? { effectiveMarginPct: selling.effectiveMarginPct.toString() } : {}) } : {}),
       ...(leadTime ? { leadTime } : {}) },
     trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass, rule: ruleTrace }),

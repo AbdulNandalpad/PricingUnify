@@ -127,8 +127,8 @@ function applyConstraint(el, running, ctx) {
   if (el.kind === 'FLOOR') {
     const { value: min } = resolveParam(el, 'min', 'minRef', ctx.facts);
     if (min === null) return { total: running, applied: false };
-    // `on: 'SELL_PRICE'` checks the minimum against the SELLING price x quantity instead of the landed cost (China MTS). It can only
-    // bring the quantity up (QUANTITY mode) and needs a selling price (margin or typed price); without one it is reported, not applied.
+    // `on: 'SELL_PRICE'` checks the minimum against the SELLING price x quantity instead of the landed cost (China MTS: raises the
+    // quantity; aerospace: raises the selling price). It needs a selling price (margin or typed price); without one it is reported, not applied.
     const onSell = el.on === 'SELL_PRICE';
     if (onSell && !ctx.sellPerPiece) return { total: running, applied: false, skipped: 'NO_SELLING_PRICE' };
     const unit = onSell ? ctx.sellPerPiece : running;
@@ -146,6 +146,11 @@ function applyConstraint(el, running, ctx) {
         quantity: newQuantity,
         note: { kind: 'FLOOR', mode: 'QUANTITY', on: onSell ? 'SELL_PRICE' : 'COST', min: min.toString(), from: lineTotal.toString(), quantityFrom: String(ctx.quantity), quantityTo: newQuantity.toString() },
       };
+    }
+    // PRICE mode checked on the SELLING price: the landed cost stays as it is; the selling price per piece is raised to min / quantity
+    // after the margin and the charges added after it (aerospace: a minimum LINE value on the quoted price). The kernel applies it.
+    if (onSell) {
+      return { total: running, applied: true, sellFloor: min.div(ctx.quantity), note: { kind: 'FLOOR', mode: 'PRICE', on: 'SELL_PRICE', min: min.toString(), lineValue: lineTotal.toString() } };
     }
     const adjusted = min.div(ctx.quantity);
     return { total: adjusted, applied: true, note: { kind: 'FLOOR', mode: 'PRICE', min: min.toString(), from: lineTotal.toString() } };

@@ -22,8 +22,15 @@ function configDir() {
   return process.env.TSS_CONFIG_DIR || path.join(__dirname, '..', '..', 'config');
 }
 
+/** A second, PRIVATE config folder applied after the main one (default `config-private/` next to `config/`, git-ignored; override with
+ *  TSS_CONFIG_DIR_PRIVATE). For data that must not be committed to the repository — e.g. a business's confidential supplier terms. */
+function privateConfigDir() {
+  return process.env.TSS_CONFIG_DIR_PRIVATE || path.join(__dirname, '..', '..', 'config-private');
+}
+
 /** Returns { applied, skipped, files } — never throws for a missing directory/file. */
 function loadConfigFiles(dir = configDir()) {
+  const where = path.basename(path.resolve(dir));
   const result = { applied: 0, skipped: 0, files: [] };
   if (!fs.existsSync(dir)) return result;
   for (const kind of Object.keys(KINDS)) {
@@ -33,9 +40,9 @@ function loadConfigFiles(dir = configDir()) {
     try {
       docs = JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch (e) {
-      throw new Error(`config/${kind}.json is not valid JSON: ${e.message}`);
+      throw new Error(`${where}/${kind}.json is not valid JSON: ${e.message}`);
     }
-    if (!Array.isArray(docs)) throw new Error(`config/${kind}.json must be an array of documents.`);
+    if (!Array.isArray(docs)) throw new Error(`${where}/${kind}.json must be an array of documents.`);
     result.files.push(`${kind}.json`);
     // Oldest window first, so a file holding a whole history supersedes in the natural order.
     const ordered = [...docs].sort((a, b) => String(a.validFrom || '').localeCompare(String(b.validFrom || '')));
@@ -45,11 +52,11 @@ function loadConfigFiles(dir = configDir()) {
         KINDS[kind].save(doc);
         result.applied += 1;
       } catch (e) {
-        throw new Error(`config/${kind}.json document #${i + 1} (version "${doc.version}") was refused: ${e.message}${e.details ? ' ' + JSON.stringify(e.details) : ''}`);
+        throw new Error(`${where}/${kind}.json document #${i + 1} (version "${doc.version}") was refused: ${e.message}${e.details ? ' ' + JSON.stringify(e.details) : ''}`);
       }
     });
   }
   return result;
 }
 
-module.exports = { loadConfigFiles, configDir };
+module.exports = { loadConfigFiles, configDir, privateConfigDir };

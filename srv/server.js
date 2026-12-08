@@ -9,12 +9,15 @@ process.chdir(path.join(__dirname, '..'));
 // Must run before anything requires '@tss-pricing/*' (see lib/internal-packages.js — Cloud Foundry relocates node_modules).
 require('./lib/internal-packages').install();
 
-const { loadConfigFiles } = require('./lib/config-files');
+const { loadConfigFiles, privateConfigDir } = require('./lib/config-files');
 
 // Config as code: config/<kind>.json (exported from QUA, committed, deployed) is applied on top of the seed.
 const loaded = loadConfigFiles();
 if (!loaded.files.includes('region-config.json')) console.error('[config] WARNING: no region-config.json found in the config folder — NO region can be priced. The region rules live in config/region-config.json (see config/README.md).');
 if (loaded.files.length) console.log(`[config] applied ${loaded.applied} document(s) from config/ (${loaded.skipped} already present): ${loaded.files.join(', ')}`);
+// Private folder (not in git): confidential per-business data, applied on top. Missing folder = nothing to do.
+const privateLoaded = loadConfigFiles(privateConfigDir());
+if (privateLoaded.files.length) console.log(`[config] applied ${privateLoaded.applied} document(s) from the private config folder: ${privateLoaded.files.join(', ')}`);
 
 // Serve the SAPUI5 app (app-c4c/webapp) same-origin at /app-c4c in local dev, so the UI can
 // call /rest/* with no CORS and CAP's mocked basic auth just works in the browser. In CF the
