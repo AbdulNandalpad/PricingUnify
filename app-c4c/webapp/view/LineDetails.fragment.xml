@@ -150,6 +150,8 @@
             <Text text="{vm>cost}"/>
             <Label text="{i18n>colLandedCost}"/>
             <Text text="{path: 'vm>landedCost', formatter: '.formatter.fmt2'}"/>
+            <Label text="{i18n>quotedLeadTime}" visible="{= !!${vm>quotedLeadTime} }"/>
+            <Text text="{vm>quotedLeadTime}" visible="{= !!${vm>quotedLeadTime} }"/>
             <Label text="{i18n>colMargin}" visible="{= !!${vm>marginNote} }"/>
             <Text text="{vm>marginNote}" visible="{= !!${vm>marginNote} }"/>
             <Label text=""/>

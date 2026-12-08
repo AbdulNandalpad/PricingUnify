@@ -175,4 +175,5 @@ function applyConstraint(el, running, ctx) {
   throw new Error(`CONSTRAINT "${el.id}" has unknown kind "${el.kind}".`);
 }
 
-module.exports = { InvalidValueError, toDecimal, ELEMENT_TYPES, applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readPath };
+module.exports = {
+  resolveParam, InvalidValueError, toDecimal, ELEMENT_TYPES, applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readPath };

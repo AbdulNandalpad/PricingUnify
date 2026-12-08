@@ -49,6 +49,42 @@
         }
       }
     },
+    "costMinimum": {
+      "type": "object",
+      "description": "Optional. SUPPLIER MINIMUM ORDER VALUE on the COST: when cost x quantity is below the minimum (in the cost's own currency) the cost per piece is raised to minimum / quantity before anything else runs. `min` is a literal; `minRef` names a supplier/part fact (e.g. 'mov'). A minimum that is not on file is not applied and the trace says so. Distinct from the price-side minimum line value in `constraints`.",
+      "properties": {
+        "min": { "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }] },
+        "minRef": { "type": "string" },
+        "when": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }] }
+      },
+      "oneOf": [{ "required": ["min"] }, { "required": ["minRef"] }],
+      "additionalProperties": false
+    },
+    "leadTime": {
+      "type": "object",
+      "description": "Optional. Quoted LEAD TIME in weeks = the line's supplier lead time (item field `baseField`, default leadTimeWeeks) + the listed additions: a literal `weeks`, a supplier/part fact `weeksRef` (e.g. a per-supplier buffer), or another item field `itemField` (e.g. a tooling lead time); each may carry a `when`. A missing or bad supplier lead time is reported, never invented; an addition that is not on file counts 0 and is marked.",
+      "properties": {
+        "baseField": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+        "baseLabel": { "type": "string" },
+        "roundUp": { "type": "boolean" },
+        "addWeeks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "oneOf": [{ "required": ["weeks"] }, { "required": ["itemField"] }, { "required": ["weeksRef"] }],
+            "properties": {
+              "label": { "type": "string" },
+              "weeks": { "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }] },
+              "itemField": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+              "weeksRef": { "type": "string" },
+              "when": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }] }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "defaultWarehouse": {
       "type": "string",
       "minLength": 1,

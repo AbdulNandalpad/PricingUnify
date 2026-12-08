@@ -151,6 +151,12 @@ sap.ui.define([
               + " (charged once per order)"
             : "per order, ÷ quantity " + s.note.perQuantity;
         }
+        // Options a region can switch on: a supplier minimum order value that raised the cost, and charges added after the margin.
+        if (s.type === "BASE" && s.note && s.note.mov) {
+          if (s.note.mov.applied) { note = (note ? note + "; " : "") + "raised to the supplier minimum order value " + s.note.mov.min + " ÷ " + s.note.mov.quantity + " pcs = " + s.note.mov.to + " per piece (was " + s.note.mov.from + ")"; }
+          else if (s.note.mov.reason === "NOT_ON_FILE") { note = (note ? note + "; " : "") + "no supplier minimum order value on file — not applied"; }
+        }
+        if (s.note && s.note.afterMargin) { note = "added AFTER the margin, not part of the landed cost" + (note ? " — " + note : ""); }
         return {
           id: s.id, type: s.type,
           delta: (s.note && s.note.skipped) ? "" : show(s.delta),

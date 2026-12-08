@@ -3,7 +3,7 @@
  *  Pure: no I/O, no wall-clock, no randomness. Same input -> same output (requirements §5.3). */
 const Decimal = require('decimal.js');
 const { resolveCandidate, resolveAccessSequence, purposeAllows, PURPOSE } = require('./cost');
-const { applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readPath, InvalidValueError, toDecimal } = require('./elements');
+const { applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readPath, resolveParam, InvalidValueError, toDecimal } = require('./elements');
 const trace = require('./trace');
 const { evaluateWhen } = require('./when');
 const { matchRuleTable, describeForRuleTable } = require('./rule-table');
@@ -179,6 +179,26 @@ function priceItem(item, request, facts, config) {
     return { partNumber: item.partNumber, status: 'MISSING', missing: { reason: e.reason, detail: e.detail },
       trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps: [], stockClass: item.stockClass }) };
   }
+  // SUPPLIER MINIMUM ORDER VALUE on the COST (region-config.costMinimum, off unless a region declares it): when cost x quantity is
+  // below the supplier's minimum (in the cost's own currency), the cost per piece is raised to minimum / quantity BEFORE anything
+  // else runs. Distinct from the price-side minimum line value (constraints), which raises the selling price or the quantity.
+  // A minimum that is not on file for the supplier is not applied and says so in the trace — never a silent 0.
+  let movNote = null;
+  const cm = config.costMinimum;
+  if (cm && (!cm.when || evaluateWhen(cm.when, scope))) {
+    const { value: mov, source: movSource } = resolveParam({ id: 'costMinimum', min: cm.min, minRef: cm.minRef }, 'min', 'minRef', itemFacts);
+    if (mov === null) {
+      movNote = { applied: false, reason: 'NOT_ON_FILE', from: movSource };
+    } else {
+      const needed = mov.div(new Decimal(item.quantity));
+      if (baseCost.lt(needed)) {
+        movNote = { applied: true, min: mov.toString(), quantity: String(item.quantity), from: baseCost.toString(), to: needed.toString() };
+        baseCost = needed;
+      } else {
+        movNote = { applied: false, min: mov.toString() };
+      }
+    }
+  }
   // Currency conversion (region-config.fx). The TARGET is the region's fixed currency (`targetCurrency`, China) or a field of the
   // line (`targetItemField`, e.g. "priceCurrency": the currency the line is priced in — owner 2026-12-02: Europe converts from the
   // COST currency to the PRICE currency, not to the document currency). `convertAt: "BASE"` converts the base cost FIRST so the
@@ -220,6 +240,10 @@ function priceItem(item, request, facts, config) {
   }
 
   let running = new Decimal(0);
+  // Charges flagged `afterMargin` (packaging, carriage, pick, tooling ...) are calculated like any ADDER / PER_LINE step but are NOT
+  // part of the landed cost: they are added to the selling price after the margin (price = landed / (1 - margin) + these), i.e. they
+  // are passed through at cost. Off unless a step carries the flag.
+  let afterMarginTotal = new Decimal(0);
   const steps = [];
 
   for (const el of config.buildUp) {
@@ -264,7 +288,7 @@ function priceItem(item, request, facts, config) {
 
     let result;
     switch (el.type) {
-      case 'BASE': result = applyBase(el, ctx); if (baseFx && result.note !== null) result.note = { ...(result.note || {}), fx: baseFx }; break;
+      case 'BASE': result = applyBase(el, ctx); if (baseFx && result.note !== null) result.note = { ...(result.note || {}), fx: baseFx }; if (movNote && result.note !== null) result.note = { ...(result.note || {}), mov: movNote }; break;
       case 'FACTOR': result = applyFactor(stepEl, ctx); if (hitRule && result.note) result.note.rule = { id: hitRule.id || null, when: hitRule.when || null }; else if (el.ruleField && result.note) result.note.rule = ruleTrace; break;
       case 'ADDER': result = applyAdder(el, ctx); break;
       case 'PER_LINE': result = applyPerLine(el, ctx); break;
@@ -282,6 +306,11 @@ function priceItem(item, request, facts, config) {
     }
 
     ctx.stepValues[el.id] = result.delta;
+    if (el.afterMargin) {
+      afterMarginTotal = afterMarginTotal.plus(result.delta);
+      steps.push(trace.step(el.id, el.type, { delta: result.delta, runningTotal: running, note: { ...(result.note || {}), afterMargin: true } }));
+      continue;
+    }
     running = running.plus(result.delta);
     steps.push(trace.step(el.id, el.type, { delta: result.delta, runningTotal: running, note: result.note }));
   }
@@ -316,7 +345,7 @@ function priceItem(item, request, facts, config) {
   try {
     const unit = new Decimal(item.priceUnit === undefined || item.priceUnit === null ? 1 : item.priceUnit);
     if (hasManualPrice) sellPerPiece = new Decimal(item.manualPrice).div(unit);
-    else if (hasMargin) sellPerPiece = running.div(new Decimal(1).minus(new Decimal(item.margin.marginPct).div(100)));
+    else if (hasMargin) sellPerPiece = running.div(new Decimal(1).minus(new Decimal(item.margin.marginPct).div(100))).plus(afterMarginTotal);
   } catch (e) { sellPerPiece = null; }
   for (const c of config.constraints || []) {
     if (c.when && !evaluateWhen(c.when, scope)) continue; // e.g. a MOLV rule that only applies to MTS lines
@@ -366,22 +395,66 @@ function priceItem(item, request, facts, config) {
   running = roundTotal(running.times(priceUnit), roundingForPrice);
 
   // Selling price on top of the landed cost (same per-price-unit basis as `unitPrice`):
-  //   MARGIN: price = landed / (1 - margin%)   (margin is a share of the SELLING price)
-  //   MANUAL: price as typed; the margin it implies = (price - landed) / price
+  //   MARGIN: price = landed / (1 - margin%) + charges added after margin   (margin is a share of the SELLING price)
+  //   MANUAL: price as typed; the margin it implies = (price - charges - landed) / (price - charges)
+  // `effectiveMarginPct` (only when there are after-margin charges) is the margin on the FINAL price, charges counted as cost.
+  const afterUnit = afterMarginTotal.times(priceUnit);
   let selling = null;
   if (hasManualPrice) {
     const p = new Decimal(item.manualPrice);
-    selling = { sellingPrice: p, marginPct: p.minus(running).div(p).times(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP), priceBy: 'MANUAL' };
+    const base = p.minus(afterUnit);
+    if (base.lte(0)) {
+      return { partNumber: item.partNumber, status: 'MISSING', missing: { reason: 'MANUAL_PRICE_BELOW_CHARGES', detail: `price ${p.toString()} does not cover the charges added after margin (${afterUnit.toString()})` },
+        trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass, rule: ruleTrace }) };
+    }
+    selling = { sellingPrice: p, marginPct: base.minus(running).div(base).times(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP), priceBy: 'MANUAL' };
   } else if (hasMargin) {
     const m = new Decimal(item.margin.marginPct);
-    selling = { sellingPrice: roundTotal(running.div(new Decimal(1).minus(m.div(100))), config.rounding), marginPct: m, priceBy: marginRule ? 'DEFAULT_RULE' : 'MARGIN', ...(marginRule ? { marginRule: marginRule.id || null } : {}) };
+    selling = { sellingPrice: roundTotal(running.div(new Decimal(1).minus(m.div(100))).plus(afterUnit), config.rounding), marginPct: m, priceBy: marginRule ? 'DEFAULT_RULE' : 'MARGIN', ...(marginRule ? { marginRule: marginRule.id || null } : {}) };
+  }
+  if (selling && !afterUnit.isZero()) {
+    selling.effectiveMarginPct = selling.sellingPrice.minus(running).minus(afterUnit).div(selling.sellingPrice).times(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  }
+
+  // Quoted LEAD TIME (region-config.leadTime, off unless declared): the supplier lead time of the line plus the configured additions
+  // (a literal, a supplier/part fact such as a per-supplier buffer, or another item field such as a tooling lead time).
+  let leadTime = null;
+  if (config.leadTime) {
+    const lt = config.leadTime;
+    const field = lt.baseField || 'leadTimeWeeks';
+    const rawBase = item[field];
+    if (rawBase === undefined || rawBase === null || String(rawBase).trim() === '') {
+      leadTime = { weeks: null, reason: 'SUPPLIER_LEAD_TIME_MISSING' };
+    } else {
+      let total = null;
+      try { total = toDecimal(String(rawBase).trim().replace(',', '.'), 'FACT_INVALID', `item.${field}`); } catch (e) { total = null; }
+      if (total === null || total.isNegative()) {
+        leadTime = { weeks: null, reason: 'SUPPLIER_LEAD_TIME_INVALID', detail: String(rawBase) };
+      } else {
+        const parts = [{ label: lt.baseLabel || 'Supplier lead time', weeks: total.toString() }];
+        for (const add of lt.addWeeks || []) {
+          if (add.when && !evaluateWhen(add.when, scope)) continue;
+          let w = null;
+          let note;
+          if (add.weeks !== undefined) w = new Decimal(String(add.weeks));
+          else if (add.itemField) { const r = item[add.itemField]; if (r !== undefined && r !== null && String(r).trim() !== '') { try { w = toDecimal(String(r).trim().replace(',', '.'), 'FACT_INVALID', `item.${add.itemField}`); } catch (e) { w = null; note = 'INVALID'; } } else note = 'NOT_ON_FILE'; }
+          else if (add.weeksRef) { const r = readPath(itemFacts.elements, add.weeksRef); if (r !== undefined && r !== null && String(r).trim() !== '') { try { w = toDecimal(r, 'FACT_INVALID', add.weeksRef); } catch (e) { w = null; note = 'INVALID'; } } else note = 'NOT_ON_FILE'; }
+          parts.push({ label: add.label || add.itemField || add.weeksRef || 'Addition', weeks: (w || new Decimal(0)).toString(), ...(note ? { note } : {}) });
+          if (w) total = total.plus(w);
+        }
+        if (lt.roundUp) total = total.toDecimalPlaces(0, Decimal.ROUND_UP);
+        leadTime = { weeks: total.toString(), parts };
+      }
+    }
   }
 
   return {
     partNumber: item.partNumber,
     status: 'PRICED',
     result: { unitPrice: running.toString(), currency: outCurrency, quantity, ...(priceUnit.eq(1) ? {} : { priceUnit: priceUnit.toString() }),
-      ...(selling ? { sellingPrice: selling.sellingPrice.toString(), marginPct: selling.marginPct.toString(), priceBy: selling.priceBy, ...(selling.marginRule !== undefined ? { marginRule: selling.marginRule } : {}) } : {}) },
+      ...(selling ? { sellingPrice: selling.sellingPrice.toString(), marginPct: selling.marginPct.toString(), priceBy: selling.priceBy, ...(selling.marginRule !== undefined ? { marginRule: selling.marginRule } : {}) } : {}),
+      ...(!afterUnit.isZero() ? { afterMarginCharges: roundTotal(afterUnit, config.rounding).toString(), ...(selling ? { effectiveMarginPct: selling.effectiveMarginPct.toString() } : {}) } : {}),
+      ...(leadTime ? { leadTime } : {}) },
     trace: trace.build({ region: config.region, configVersion: config.version, costCandidate: chosen, selectedBy, steps, constraintPasses, constraintSkipped, stockClass: item.stockClass, rule: ruleTrace }),
   };
 }

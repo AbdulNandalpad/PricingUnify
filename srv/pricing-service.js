@@ -31,7 +31,7 @@ const SUPPLIER_WAREHOUSE_ADDER_FIELDS = ['freight', 'duty'];
 // MOQ is deliberately not here — it's a property of the order/part, not the supplier
 // (owner: "MOQ is not based on the supplier, its based on the order"); the MIN_QTY
 // constraint still reads it from the part's own facts, unaffected by this.
-const SUPPLIER_WIDE_ADDER_FIELDS = ['molv'];
+const SUPPLIER_WIDE_ADDER_FIELDS = ['molv', 'mov']; // mov = supplier minimum order value on the COST (read only by a region that declares costMinimum.minRef 'mov')
 
 /**
  * Upper bound on lines (kit components included) per request — an API open to other apps and
@@ -848,7 +848,7 @@ async function runPricing({ payload, userId }) {
     for (const line of result.items) {
       const stripPrice = (l) => {
         if (!l.result) return;
-        const { unitPrice, sellingPrice, marginPct, priceBy, ...rest } = l.result; // an opportunity never carries a price or margin
+        const { unitPrice, sellingPrice, marginPct, priceBy, effectiveMarginPct, afterMarginCharges, ...rest } = l.result; // an opportunity never carries a price, a margin or the price-side charges
         l.result = { landedCost: unitPrice, ...rest };
       };
       stripPrice(line);

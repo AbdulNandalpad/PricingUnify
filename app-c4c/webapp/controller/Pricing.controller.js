@@ -221,7 +221,7 @@ sap.ui.define([
         priceBreak: false, alternativeToLine: "", altInvalid: false, parentItemNo: "", perKitQty: "", fromC4c: false, stale: false, // parentItemNo/perKitQty: a kit COMPONENT row (ZCOM) points at its header (ZKIT) and holds the quantity in ONE kit; // fromC4c: itemNo is C4C's own ItemID; stale: inputs changed after the last calculation
         supplierExternalId: "", supplierName: "",
         sourceErp: "", cost: "", landedCost: "", price: "", marginPct: "", lineValue: "",
-        priceBy: "", marginNote: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", rfq: false, // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
+        priceBy: "", marginNote: "", quotedLeadTime: "", statusNote: "", missingReason: "", costManual: false, stored: null, currency: "", priceCurrency: "", spu: "", spuLarge: "", spuUom: "", spuWarn: "", rfq: false, // stored: what C4C holds as the line's priced cost {landed, flag, qty, clean, flags} — decides hand-back vs fresh cost (see _storedDecision)
          // priceBy: "MARGIN" | "PRICE" = what the user typed last; costManual = a typed cost replaces the fetched one
         // The Excel upload template's remaining columns (shown in the line popup, uploadable, written to C4C item properties)
         easyText: "", quotedLeadTime: "", productSubCategory: "", discountPct: "", mtoFlag: false, mtsMtcFlag: false,
@@ -1006,6 +1006,7 @@ sap.ui.define([
       var picksTyped = String(row.picks === undefined || row.picks === null ? "" : row.picks).trim();
       item.picks = picksTyped === "" ? 0 : Number(picksTyped);
       if (row.stockClassSel) { item.stockClass = row.stockClassSel; }
+      if ((row.leadTime || "").trim()) { item.leadTimeWeeks = row.leadTime.trim(); } // the supplier lead time (weeks): used only by a region that declares a lead-time calculation
       if ((row.supplier || "").trim()) { item.supplier = row.supplier.trim(); }
       if ((row.supplierExternalId || "").trim()) { item.supplierExternalId = row.supplierExternalId.trim(); }
       if ((row.productCategory || "").trim()) { item.productCategory = row.productCategory.trim(); }
@@ -1115,6 +1116,10 @@ sap.ui.define([
         counts.priced = 1;
         var amount = line.result.landedCost !== undefined ? line.result.landedCost : line.result.unitPrice;
         row.landedCost = amount;
+        row.quotedLeadTime = line.result.leadTime
+          ? (line.result.leadTime.weeks !== null ? line.result.leadTime.weeks + " weeks (" + line.result.leadTime.parts.map(function (p) { return p.label + " " + p.weeks; }).join(" + ") + ")"
+            : "not calculated: " + line.result.leadTime.reason)
+          : "";
         row.currency = line.result.currency || row.currency;
         // Line value is ALWAYS selling price x quantity (owner rule) — never cost. No selling
         // price yet (cost only, or an opportunity) = blank. A cost-based line value exists in C4C
@@ -1129,6 +1134,11 @@ sap.ui.define([
           row.price = line.result.sellingPrice;
           row.marginPct = line.result.marginPct;
           row.marginNote = line.result.priceBy === "DEFAULT_RULE" ? ("Predefined margin (region rule " + line.result.marginRule + ")") : "";
+          // Charges added after the margin (a region option): say what the margin is on the FINAL price, not only the nominal one.
+          if (line.result.effectiveMarginPct !== undefined) {
+            row.marginNote = (row.marginNote ? row.marginNote + ". " : "") + "Margin on the final price: " + line.result.effectiveMarginPct + " % (charges added after the margin: "
+              + line.result.afterMarginCharges + ")";
+          }
           counts.withMargin = 1;
         } else if (row.priceBy === "") {
           row.price = ""; row.marginPct = ""; row.marginNote = ""; // nothing typed and no predefined rule: cost only

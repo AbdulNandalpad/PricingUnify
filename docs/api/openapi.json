@@ -599,6 +599,10 @@
             "type": "string",
             "description": "The currency the line is priced in (ISO code). Regions that convert (Europe) convert the COST currency to it before calculating; blank = no conversion, the cost currency stays. The document currency plays no part."
           },
+          "leadTimeWeeks": {
+            "type": "string",
+            "description": "The line's supplier lead time in weeks. Read only by a region that declares a quoted-lead-time calculation (the answer then carries result.leadTime); ignored elsewhere."
+          },
           "picks": {
             "type": "number",
             "description": "Number of picks. The pick charge is per pick (e.g. 21 EUR x 2 picks). Omitted = the region's declared default (1); 0 = no pick charge. Regions without a pick (China) ignore it."

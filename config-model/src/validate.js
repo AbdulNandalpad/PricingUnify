@@ -136,6 +136,20 @@ function checkBusinessRules(config) {
     else if (el.timesDefault !== undefined && el.timesItemField === undefined) errors.push(`build-up element "${el.id}": timesDefault needs timesItemField.`);
   }
   for (const el of config.buildUp || []) {
+    if (el.afterMargin !== undefined && el.type !== 'ADDER' && el.type !== 'PER_LINE') errors.push(`build-up element "${el.id}": afterMargin is only for ADDER / PER_LINE charges.`);
+  }
+  // A step flagged afterMargin is not part of the landed cost, so a factor must not take it as its basis.
+  const afterIds = new Set((config.buildUp || []).filter((el) => el.afterMargin === true).map((el) => el.id));
+  for (const el of config.buildUp || []) {
+    if (el.type === 'FACTOR' && (el.basis || []).some((b) => afterIds.has(b))) errors.push(`FACTOR "${el.id}": its basis includes a charge flagged afterMargin (those are added after the margin, not to the landed cost).`);
+  }
+  if (config.costMinimum) {
+    if (config.costMinimum.when !== undefined) { const bad = checkWhen(config.costMinimum.when); if (bad) errors.push(`costMinimum: ${bad}.`); }
+  }
+  for (const [i, add] of ((config.leadTime && config.leadTime.addWeeks) || []).entries()) {
+    if (add.when !== undefined) { const bad = checkWhen(add.when); if (bad) errors.push(`leadTime addition ${i + 1}: ${bad}.`); }
+  }
+  for (const el of config.buildUp || []) {
     if (el.currency !== undefined && el.type !== 'ADDER' && el.type !== 'PER_LINE') errors.push(`build-up element "${el.id}": currency is only for ADDER / PER_LINE amounts.`);
   }
   // A predefined margin is a share of the SELLING price: 0 <= m < 100 (the kernel refuses anything else).

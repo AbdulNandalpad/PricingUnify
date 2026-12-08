@@ -163,6 +163,7 @@
                     <Column width="8rem"><Text text="{i18n>amountRef}"/></Column>
                     <Column width="12rem"><Text text="{i18n>basis}"/></Column>
                     <Column minWidth="12rem"><Text text="{i18n>when}"/></Column>
+                    <Column width="6rem" hAlign="Center"><Text text="{i18n>afterMarginAdmin}" tooltip="{i18n>afterMarginTip}"/></Column>
                     <Column width="3rem"><Text text=""/></Column>
                   </columns>
                   <items>
@@ -185,12 +186,67 @@
                         <Input value="{vm>amountRef}"/>
                         <Input value="{vm>basisText}"/>
                         <Input value="{vm>whenText}"/>
+                        <CheckBox selected="{vm>afterMargin}" enabled="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }" tooltip="{i18n>afterMarginTip}"/>
                         <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveStep"/>
                       </cells>
                     </ColumnListItem>
                   </items>
                 </Table>
                 <Text text="{i18n>constraintsCarried}: {vm>/sheet/constraintCount}" class="adminHint sapUiSmallMargin"/>
+              </Panel>
+
+              <Panel class="adminCard" width="auto" expandable="true" expanded="false">
+                <headerToolbar><OverflowToolbar><Title text="{i18n>optionsTitle}" level="H5"/></OverflowToolbar></headerToolbar>
+                <Text text="{i18n>optionsHint}" class="adminHint sapUiSmallMargin"/>
+                <VBox class="sapUiSmallMargin">
+                  <Title text="{i18n>costMinTitle}" level="H6"/>
+                  <Text text="{i18n>costMinHint}" class="adminHint"/>
+                  <HBox alignItems="Center" wrap="Wrap" class="sapUiTinyMarginTop sapUiSmallMarginBottom">
+                    <Label text="{i18n>costMinValue}" class="sapUiTinyMarginEnd"/>
+                    <Input value="{vm>/sheet/costMinMin}" width="9rem" class="sapUiSmallMarginEnd"/>
+                    <Label text="{i18n>costMinRef}" class="sapUiTinyMarginEnd"/>
+                    <Input value="{vm>/sheet/costMinRef}" width="9rem" placeholder="mov"/>
+                  </HBox>
+                  <Title text="{i18n>leadTimeTitle}" level="H6"/>
+                  <Text text="{i18n>leadTimeHint}" class="adminHint"/>
+                  <HBox alignItems="Center" wrap="Wrap" class="sapUiTinyMarginTop">
+                    <CheckBox text="{i18n>leadTimeOn}" selected="{vm>/sheet/ltOn}"/>
+                    <Label text="{i18n>leadTimeBaseField}" class="sapUiSmallMarginBegin sapUiTinyMarginEnd"/>
+                    <Input value="{vm>/sheet/ltBaseField}" width="11rem" placeholder="leadTimeWeeks" enabled="{vm>/sheet/ltOn}"/>
+                    <CheckBox text="{i18n>leadTimeRoundUp}" selected="{vm>/sheet/ltRoundUp}" enabled="{vm>/sheet/ltOn}" class="sapUiSmallMarginBegin"/>
+                  </HBox>
+                  <Table items="{vm>/sheet/ltAdds}" inset="false" visible="{vm>/sheet/ltOn}" class="sapUiTinyMarginTop">
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>leadTimeAdds}" level="H6"/>
+                        <ToolbarSpacer/>
+                        <Button icon="sap-icon://add" text="{i18n>leadTimeAddRow}" type="Transparent" press=".onAddLeadTimeRow"/>
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <columns>
+                      <Column width="12rem"><Text text="{i18n>leadTimeAddLabel}"/></Column>
+                      <Column width="12rem"><Text text="{i18n>leadTimeAddKind}"/></Column>
+                      <Column width="12rem"><Text text="{i18n>leadTimeAddValue}"/></Column>
+                      <Column minWidth="12rem"><Text text="{i18n>when}"/></Column>
+                      <Column width="3rem"><Text text=""/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Input value="{vm>label}"/>
+                          <Select selectedKey="{vm>kind}" width="100%">
+                            <core:Item key="weeks" text="{i18n>leadTimeKindWeeks}"/>
+                            <core:Item key="itemField" text="{i18n>leadTimeKindField}"/>
+                            <core:Item key="weeksRef" text="{i18n>leadTimeKindRef}"/>
+                          </Select>
+                          <Input value="{vm>value}"/>
+                          <Input value="{vm>whenText}"/>
+                          <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveLeadTimeRow"/>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                </VBox>
               </Panel>
 
               <Panel class="adminCard" width="auto" expandable="true" expanded="false" visible="{= ${vm>/sheet/ruleTables}.length > 0 }">

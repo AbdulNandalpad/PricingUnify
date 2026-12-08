@@ -52,6 +52,11 @@ curl -s -X POST "$BASE/rest/pricing/price" \
 - **Amounts are decimal strings**, never floats. Do not parse them into binary floating point for math.
 - **`unitPrice` is the landed cost** (cost + the region's configured add-ons). A **selling price** appears only
   when a `margin`, a `manualPrice`, or a region's predefined margin rule applies.
+- **Optional region calculations** (off unless a region's configuration switches them on; most regions use none). A region may mark charges
+  (packaging, carriage, pick, tooling) as *added after the margin*: they are then NOT part of `unitPrice` (the landed cost) and the line carries
+  `afterMarginCharges` and `effectiveMarginPct` (the margin on the final price) next to the selling price (`price = landed ÷ (1 − margin) + charges`).
+  A region may raise the cost per piece to a supplier minimum order value (shown on the BASE step of the trace) and may calculate a quoted
+  `leadTime` (`weeks` + `parts`; send the supplier lead time as `leadTimeWeeks`). An OPPORTUNITY never carries the price-side fields.
 - **Amounts are per `priceUnit` pieces** (C4C uses 100). The engine calculates per piece at full precision and
   scales just before rounding.
 - **`priceCurrency`** = the currency the line is priced in. Europe converts the cost's currency to it (online rates, never a guess; a missing rate is a typed `MISSING(FX_RATE_MISSING)` naming the pair) and then calculates in it; blank = no conversion.

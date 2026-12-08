@@ -47,9 +47,13 @@ function costText({ trace, result, quantity, priceUnit, additionalCost }) {
       ? `${fmt(cc.value)} ${fxNote.from} (Unit Cost) × ${fxNote.rate} (${fxNote.from}/${fxNote.to}${fxNote.asOf ? ` ${fxNote.asOf}` : ''}) = ${fmt(Number(fxNote.original) * Number(fxNote.rate))} ${fxNote.to}`
       : `${fmt(cc.value)} ${cur} (Unit Cost)`);
   }
+  if (baseFx && baseFx.mov && baseFx.mov.applied) {
+    parts.push(`→ raised to the supplier minimum order value ${fmt(baseFx.mov.min)} ÷ ${fmt(baseFx.mov.quantity)} pcs = ${fmt(baseFx.mov.to)}`);
+  }
   for (const s of trace.steps || []) {
     if (s.type === 'BASE') continue;
     if (s.note && s.note.skipped) continue;
+    if (s.note && s.note.afterMargin) continue; // not part of the landed cost: described with the price
     const n = s.note || {};
     if (s.type === 'FACTOR') {
       if (Number(n.rate) === 0) continue; // a 0 % step adds nothing to say
@@ -89,13 +93,17 @@ function priceText({ result }) {
     return `Price entered by the user: ${fmt(result.sellingPrice)} ${cur}${per}; margin derived from the landed cost ${fmt(result.unitPrice)}`;
   }
   const how = result.priceBy === 'DEFAULT_RULE' ? `predefined margin${result.marginRule ? ' ' + result.marginRule : ''}` : 'margin entered by the user';
+  if (result.afterMarginCharges !== undefined) {
+    return `Price = landed cost ${fmt(result.unitPrice)} ÷ (1 − ${fmt(result.marginPct)}%) + ${fmt(result.afterMarginCharges)} charges added after the margin = ${fmt(result.sellingPrice)} ${cur}${per} (${how})`;
+  }
   return `Price = landed cost ${fmt(result.unitPrice)} ÷ (1 − ${fmt(result.marginPct)}%) = ${fmt(result.sellingPrice)} ${cur}${per} (${how})`;
 }
 
 function marginText({ result }) {
   if (!result || result.marginPct === undefined) return '';
   const how = result.priceBy === 'MANUAL' ? 'derived from the typed price' : result.priceBy === 'DEFAULT_RULE' ? 'predefined margin rule' : 'entered by the user';
-  return `Margin ${fmt(result.marginPct)}% of the selling price (${how})`;
+  const eff = result.effectiveMarginPct !== undefined ? `; ${fmt(result.effectiveMarginPct)}% on the final price after the charges added after the margin` : '';
+  return `Margin ${fmt(result.marginPct)}% of the selling price (${how})${eff}`;
 }
 
 /**

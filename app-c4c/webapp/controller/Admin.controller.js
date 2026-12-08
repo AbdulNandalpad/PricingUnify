@@ -489,12 +489,23 @@ sap.ui.define([
                 amountRef: el.amountRef || "",
                 basisText: Array.isArray(el.basis) ? el.basis.join(", ") : (el.basis || ""),
                 whenText: whenToText(el.when),
+                afterMargin: el.afterMargin === true,
                 ruleField: el.ruleField || "",
                 ruleFieldLabel: el.ruleField ? (that.getView().getModel("i18n").getResourceBundle().getText("ruleFromTable") + ": " + ({ landedCostPct: "freight & duty %", markupPct: "markup %", extraFactorPct: "extra factor %" }[el.ruleField] || el.ruleField)) : "",
                 _orig: el
               };
             }),
             // RULE TABLE (decision table): one row = one scenario; blue columns = when it applies, orange = what it gives.
+            // optional calculations a region can switch on (supplier MOV on the cost, quoted lead time)
+            costMinMin: config.costMinimum && config.costMinimum.min !== undefined ? String(config.costMinimum.min) : "",
+            costMinRef: (config.costMinimum && config.costMinimum.minRef) || "",
+            ltOn: !!config.leadTime,
+            ltBaseField: (config.leadTime && config.leadTime.baseField) || "",
+            ltRoundUp: !!(config.leadTime && config.leadTime.roundUp),
+            ltAdds: ((config.leadTime && config.leadTime.addWeeks) || []).map(function (a) {
+              var kind = a.weeks !== undefined ? "weeks" : (a.itemField ? "itemField" : "weeksRef");
+              return { label: a.label || "", kind: kind, value: String(a[kind]), whenText: whenToText(a.when) };
+            }),
             hasRuleTable: !!config.ruleTable,
             // only the result columns the region's steps really read are shown (Europe's freight and duty come from the supplier, so no freight column there)
             showFd: (config.buildUp || []).some(function (el) { return el.ruleField === "landedCostPct"; }),
@@ -595,6 +606,16 @@ sap.ui.define([
       this._vm().setProperty("/sheet/buildUp", buildUp);
     },
 
+    onAddLeadTimeRow: function () {
+      var rows = this._vm().getProperty("/sheet/ltAdds");
+      rows.push({ label: "", kind: "weeks", value: "", whenText: "" });
+      this._vm().setProperty("/sheet/ltAdds", rows);
+    },
+    onRemoveLeadTimeRow: function (oEvent) {
+      var rows = this._vm().getProperty("/sheet/ltAdds");
+      rows.splice(Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop()), 1);
+      this._vm().setProperty("/sheet/ltAdds", rows);
+    },
     onRemoveStep: function (oEvent) {
       var ctx = oEvent.getSource().getBindingContext("vm");
       var index = Number(ctx.getPath().split("/").pop());
@@ -709,6 +730,7 @@ sap.ui.define([
           if (basis) { el.basis = basis; } else { delete el.basis; }
           var when = textToWhen(row.whenText);
           if (when !== undefined) { el.when = when; } else { delete el.when; }
+          if (row.afterMargin && (row.type === "ADDER" || row.type === "PER_LINE")) { el.afterMargin = true; } else { delete el.afterMargin; }
           // A step with a rules table takes its rate from the rows (the single rate cell stays empty).
           var table = (sheet.ruleTables || []).filter(function (t) { return t.stepId === row.id; })[0];
           if (table) {
@@ -726,6 +748,23 @@ sap.ui.define([
           return el;
         })
       });
+      // optional calculations (off = the field is left out again)
+      var cmMin = String(sheet.costMinMin || "").trim();
+      var cmRef = String(sheet.costMinRef || "").trim();
+      if (cmMin || cmRef) { doc.costMinimum = cmMin ? { min: cmMin } : { minRef: cmRef }; } else { delete doc.costMinimum; }
+      if (sheet.ltOn) {
+        var lt = { addWeeks: (sheet.ltAdds || []).filter(function (a) { return String(a.value || "").trim(); }).map(function (a) {
+          var add = {};
+          if ((a.label || "").trim()) { add.label = a.label.trim(); }
+          add[a.kind] = String(a.value).trim();
+          var w = textToWhen(a.whenText);
+          if (w !== undefined) { add.when = w; }
+          return add;
+        }) };
+        if ((sheet.ltBaseField || "").trim()) { lt.baseField = sheet.ltBaseField.trim(); }
+        if (sheet.ltRoundUp) { lt.roundUp = true; }
+        doc.leadTime = lt;
+      } else { delete doc.leadTime; }
       // order rules: carried forward, with their MOLV rows as edited here
       doc.constraints = (loaded.constraints || []).map(function (k) {
         var table = (sheet.molvTables || []).filter(function (t) { return t.stepId === k.id; })[0];
