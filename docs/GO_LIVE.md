@@ -4,7 +4,8 @@ Collected from the decision log. Nothing here blocks QUA testing; everything her
 Owner decision 2026-12-01: first make the app work well (performance), then login and the rest below.
 
 ## 1. Login and access (decided to do later)
-- [ ] **Entra ID as the trusted identity provider** in the BTP subaccount (Security → Trust Configuration); turn the default SAP ID Service off for logon so users go straight to company sign-in; users created on first login.
+- [ ] **Sign-in without the identity-provider chooser** (built 2026-12-08, opt-in): Entra reaches BTP through the IAS tenants (QUA `arrafqybq`, PROD `aocwuiqnu`), already trusted in the subaccount Extension Suite TSS. Set `TSS_IDP_ORIGIN` on the approuter (QUA `arrafqybq.accounts.ondemand.com`, PROD `sap.custom`) once the IAS check (`docs/COWORK_IAS_CHECK.md`) confirms Entra is the default sign-in there. SAP ID Service stays available at subaccount level (other apps use it): decide separately whether to switch it off.
+- [ ] (superseded by the line above, kept for reference) Entra ID as the trusted identity provider in the BTP subaccount (Security → Trust Configuration); turn the default SAP ID Service off for logon so users go straight to company sign-in; users created on first login.
 - [ ] Admin access: assign `TSS_Pricing_Admin` by user email or map it from an Entra group. Viewer needs nothing (`TSS_VIEWER_FOR_ALL`).
 - [ ] Test the Sign in popup inside the C4C tab with a user who has no session, in Edge and Chrome (and a strict third-party-cookie browser: if it fails, add the Storage Access API step).
 - [ ] Machine access for API/MCP consumers: XSUAA client-credentials grant carrying the pricing scope; consumer apps declared in `xs-security.json`; decide a dedicated scope for the C4C facade (server-to-server).

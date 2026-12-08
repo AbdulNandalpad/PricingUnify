@@ -16,3 +16,12 @@ modules:
       C4C_PASSWORD: "<C4C password>"
       # Write-back runs as the technical user _C4C_DEV_ODA (C4C skips its heavy AfterModify logic for it). Its password:
       C4C_WRITE_PASSWORD: "<password of _C4C_DEV_ODA>"
+
+  # Single sign-on without the identity-provider chooser (OPT-IN: leave commented until the IAS check is done,
+  # docs/COWORK_IAS_CHECK.md). The value is the ORIGIN KEY of the BTP trust configuration:
+  #   QUA  IAS tenant arrafqybq  -> arrafqybq.accounts.ondemand.com
+  #   PROD IAS tenant aocwuiqnu  -> sap.custom
+  # Unset = users still see SAP's chooser. A wrong value = nobody can sign in to this app (redeploy without it to undo).
+  # - name: tss-pricing-approuter
+  #   properties:
+  #     TSS_IDP_ORIGIN: arrafqybq.accounts.ondemand.com

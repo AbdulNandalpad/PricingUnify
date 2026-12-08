@@ -18,5 +18,21 @@ SAP approuter in front of the pricing backend and the SAPUI5 UI:
 `csrfProtection` is off on the REST route for now — the UI does not fetch/replay
 x-csrf-tokens yet; harden when the app goes beyond pilot use.
 
+## Single sign-on without the identity-provider chooser (optional)
+
+`start.js` is the approuter entry point. When the environment variable `TSS_IDP_ORIGIN` is set
+(per environment, in the MTA extension descriptor), every xsuaa login route of `xs-app.json`
+gets `identityProvider: <origin key>` before the approuter starts, so XSUAA sends users straight
+to that trust configuration (our IAS tenant, which signs in with Entra) instead of showing its
+chooser (SAP ID Service, the IAS tenants). The open UI route is not touched. Unset = unchanged.
+
+| Environment | IAS tenant | `TSS_IDP_ORIGIN` |
+|---|---|---|
+| QUA | arrafqybq | `arrafqybq.accounts.ondemand.com` |
+| PROD | aocwuiqnu | `sap.custom` |
+
+The origin key is shown in BTP cockpit > Security > Trust Configuration. Only this app is
+affected; the other apps in the subaccount keep their own login. Tests: `npm test` here.
+
 Not exercised against a real CF org from the sandbox (no cf CLI/credentials here) — same
 status as the rest of the deployment artifacts, see `docs/DEPLOYMENT.md`.
