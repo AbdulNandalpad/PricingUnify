@@ -57,12 +57,13 @@
                 <ObjectStatus class="sapUiSmallMarginBegin" state="Success" icon="sap-icon://sys-enter-2"
                   text="{i18n>activeVersion}: {vm>/sheet/loaded/version} · {i18n>validFrom} {vm>/sheet/loaded/validFrom}"
                   visible="{= !!${vm>/sheet/loaded} }"/>
+                <Link text="{i18n>historyLink}" class="sapUiSmallMarginBegin" press=".onShowVersions" visible="{= !!${vm>/sheet/loaded} }"/>
               </HBox>
 
               <Panel headerText="{i18n>costSources}" class="adminCard" width="auto">
                 <VBox class="sapUiSmallMargin">
                   <HBox wrap="Wrap" class="adminFields">
-                    <VBox class="adminField">
+                    <VBox class="adminField" visible="{= !!${vm>/sheet/seqDefault} || ( !${vm>/sheet/seqMTS} &amp;&amp; !${vm>/sheet/seqNonMTS} ) }">
                       <Label text="{i18n>seqDefault}"/>
                       <Input value="{vm>/sheet/seqDefault}" width="20rem"/>
                     </VBox>
@@ -173,40 +174,21 @@
                 </headerToolbar>
                 <Table items="{vm>/sheet/buildUp}" inset="false" class="adminTable">
                   <columns>
-                    <Column width="12rem"><Text text="{i18n>stepId}"/></Column>
-                    <Column width="9rem"><Text text="{i18n>stepType}"/></Column>
-                    <Column width="6rem" hAlign="End"><Text text="{i18n>rate}"/></Column>
-                    <Column width="9rem"><Text text="{i18n>rateHint}"/></Column>
-                    <Column width="8rem"><Text text="{i18n>rateRef}"/></Column>
-                    <Column width="6rem" hAlign="End"><Text text="{i18n>amount}"/></Column>
-                    <Column width="8rem"><Text text="{i18n>amountRef}"/></Column>
-                    <Column width="12rem"><Text text="{i18n>basis}"/></Column>
-                    <Column minWidth="12rem"><Text text="{i18n>when}"/></Column>
-                    <Column width="6rem" hAlign="Center"><Text text="{i18n>afterMarginAdmin}" tooltip="{i18n>afterMarginTip}"/></Column>
-                    <Column width="3rem"><Text text=""/></Column>
+                    <Column width="16rem"><Text text="{i18n>stepId}"/></Column>
+                    <Column width="10rem"><Text text="{i18n>stepType}"/></Column>
+                    <Column><Text text="{i18n>stepValue}"/></Column>
+                    <Column width="7rem"><Text text=""/></Column>
                   </columns>
                   <items>
                     <ColumnListItem>
                       <cells>
-                        <Input value="{vm>id}"/>
-                        <Select selectedKey="{vm>type}" width="100%">
-                          <core:Item key="BASE" text="{i18n>typeBase}"/>
-                          <core:Item key="FACTOR" text="{i18n>typeFactor}"/>
-                          <core:Item key="ADDER" text="{i18n>typeAdder}"/>
-                          <core:Item key="PER_LINE" text="{i18n>typePerLine}"/>
-                        </Select>
-                        <Input value="{vm>rate}" textAlign="End" editable="{= !${vm>ruleField} }"/>
-                        <VBox>
-                          <Text text="{path: 'vm>rate', formatter: '.formatter.ratePct'}" visible="{= !${vm>ruleField} }"/>
-                          <ObjectStatus text="{vm>ruleFieldLabel}" state="Information" visible="{= !!${vm>ruleField} }"/>
-                        </VBox>
-                        <Input value="{vm>rateRef}" editable="{= !${vm>ruleField} }"/>
-                        <Input value="{vm>amount}" textAlign="End"/>
-                        <Input value="{vm>amountRef}"/>
-                        <Input value="{vm>basisText}"/>
-                        <Input value="{vm>whenText}"/>
-                        <CheckBox selected="{vm>afterMargin}" enabled="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }" tooltip="{i18n>afterMarginTip}"/>
-                        <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveStep"/>
+                        <ObjectIdentifier title="{path: 'vm>id', formatter: '.formatStepName'}"/>
+                        <Text text="{path: 'vm>type', formatter: '.formatStepType'}"/>
+                        <Text text="{parts: ['vm>type','vm>rate','vm>rateRef','vm>amount','vm>amountRef','vm>ruleFieldLabel','vm>basisText'], formatter: '.formatStepValue'}"/>
+                        <HBox>
+                          <Button icon="sap-icon://edit" type="Transparent" tooltip="{i18n>stepEdit}" press=".onEditStep"/>
+                          <Button icon="sap-icon://decline" type="Transparent" tooltip="{i18n>removeStep}" press=".onRemoveStep"/>
+                        </HBox>
                       </cells>
                     </ColumnListItem>
                   </items>
@@ -447,31 +429,6 @@
                 </VBox>
               </Panel>
 
-              <Panel headerText="{i18n>versionHistory}" class="adminCard" width="auto" expandable="true" expanded="false">
-                <Table items="{vm>/versions}" inset="false" noDataText="{i18n>noVersions}">
-                  <columns>
-                    <Column><Text text="{i18n>version}"/></Column>
-                    <Column><Text text="{i18n>status}"/></Column>
-                    <Column><Text text="{i18n>validFrom}"/></Column>
-                    <Column><Text text="{i18n>validTo}"/></Column>
-                    <Column><Text text="{i18n>authoredBy}"/></Column>
-                    <Column><Text text="{i18n>authoredAt}"/></Column>
-                  </columns>
-                  <items>
-                    <ColumnListItem>
-                      <cells>
-                        <ObjectIdentifier title="{vm>version}"/>
-                        <ObjectStatus text="{vm>status}" state="{= ${vm>status} === 'ACTIVE' ? 'Success' : 'None' }"/>
-                        <Text text="{vm>validFrom}"/>
-                        <Text text="{= ${vm>validTo} || '—' }"/>
-                        <Text text="{vm>authoredBy}"/>
-                        <Text text="{vm>authoredAt}"/>
-                      </cells>
-                    </ColumnListItem>
-                  </items>
-                </Table>
-              </Panel>
-
                 </VBox>
               </Panel>
 
@@ -506,7 +463,7 @@
                   <Column width="9rem"><Text text="{i18n>colWarehouse}"/></Column>
                   <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}" tooltip="{i18n>ratesTip}"/></Column>
                   <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
-                  <Column width="3rem"><Text text=""/></Column>
+                  <Column width="6rem"><Text text=""/></Column>
                 </columns>
                 <items>
                   <ColumnListItem>
@@ -516,43 +473,10 @@
                       <Input value="{vm>warehouse}" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
                       <Input value="{vm>freightPct}" type="Number" textAlign="End" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
                       <Input value="{vm>dutyPct}" type="Number" textAlign="End" liveChange=".onTermEdited" editable="{session>/configEditable}"/>
-                      <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveTermRow" enabled="{session>/configEditable}"/>
-                    </cells>
-                  </ColumnListItem>
-                </items>
-              </Table>
-            </VBox>
-          </IconTabFilter>
-
-          <!-- Suppliers: a searchable table; a row opens a dialog with the supplier's rates per warehouse -->
-          <IconTabFilter text="{i18n>tabSuppliers}" key="suppliers" icon="sap-icon://supplier">
-            <VBox class="adminBody">
-              <Table id="suppliersTable" items="{vm>/suppliers/list}" growing="true" growingThreshold="50" growingScrollToLoad="false"
-                     inset="false" noDataText="{i18n>suppliersNone}" sticky="ColumnHeaders,HeaderToolbar" mode="None">
-                <headerToolbar>
-                  <OverflowToolbar>
-                    <Title text="{i18n>suppliersTitle}"/>
-                    <Text text="{parts: ['i18n>suppliersCount', 'vm>/suppliers/list/length'], formatter: '.formatSuppliersCount'}" class="adminHint"/>
-                    <ToolbarSpacer/>
-                    <SearchField width="16rem" placeholder="{i18n>suppliersSearch}" liveChange=".onSupplierSearch" search=".onSupplierSearch"/>
-                    <Button text="{i18n>newSupplier}" icon="sap-icon://add" type="Emphasized" press=".onNewSupplier"/>
-                  </OverflowToolbar>
-                </headerToolbar>
-                <columns>
-                  <Column width="10rem"><Text text="{i18n>supplierId}"/></Column>
-                  <Column width="8rem"><Text text="{i18n>supplierCountry}"/></Column>
-                  <Column width="9rem" hAlign="End"><Text text="{i18n>supplierMolv}"/></Column>
-                  <Column width="8rem" hAlign="End"><Text text="{i18n>supplierWhCount}"/></Column>
-                  <Column minWidth="14rem"><Text text="{i18n>supplierWarehousesShort}"/></Column>
-                </columns>
-                <items>
-                  <ColumnListItem type="Navigation" press=".onSupplierSelect">
-                    <cells>
-                      <ObjectIdentifier title="{vm>supplier}"/>
-                      <Text text="{vm>supplierCountry}"/>
-                      <Text text="{vm>molv}"/>
-                      <ObjectNumber number="{vm>warehouseCount}" emphasized="false"/>
-                      <Text text="{vm>warehouseText}" wrapping="false" maxLines="1"/>
+                      <HBox>
+                        <Button icon="sap-icon://edit" type="Transparent" tooltip="{i18n>supplierEditTip}" press=".onOpenSupplierFromTerm"/>
+                        <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveTermRow" enabled="{session>/configEditable}"/>
+                      </HBox>
                     </cells>
                   </ColumnListItem>
                 </items>
@@ -582,8 +506,7 @@
                       <Input value="{vm>/connections/api6/baseUrl}" width="26rem" placeholder="https://wso2.example.com"/>
                     </VBox>
                   </HBox>
-                  <ObjectStatus class="sapUiTinyMarginBottom"
-                    text="{= ${vm>/connections/api6/credentialsConfigured} ? ${i18n>connApi6CredsSet} : ${i18n>connApi6CredsMissing} }"
+                  <ObjectStatus class="sapUiTinyMarginBottom" icon="sap-icon://circle-task-2" text="{i18n>loginStatus}" tooltip="{i18n>connApi6CredsMissing}"
                     state="{= ${vm>/connections/api6/credentialsConfigured} ? 'Success' : 'Warning' }"/>
                   <Label text="{i18n>connCostSources}" design="Bold" class="sapUiTinyMarginBottom" tooltip="{i18n>connCostSourcesHint}"/>
                   <Table items="{vm>/connections/api6/sourceRows}" inset="false" noDataText="{i18n>connCostSourcesEmpty}">
@@ -670,13 +593,9 @@
               <Panel headerText="{i18n>connC4c}" class="sapUiTinyMarginBottom" expandable="true" expanded="true">
                 <VBox class="sapUiSmallMargin">
                   <HBox alignItems="Center" class="sapUiTinyMarginBottom" wrap="Wrap">
-                    <Label text="{i18n>connDestination}:" class="sapUiTinyMarginEnd"/>
-                    <Text text="{vm>/connections/c4c/destinationName}" class="sapUiTinyMarginEnd"/>
-                    <ObjectStatus class="sapUiTinyMarginEnd"
-                      text="{= ${vm>/connections/c4c/urlConfigured} ? ${i18n>connUrlSet} : ${i18n>connUrlMissing} }"
+                    <ObjectStatus class="sapUiMediumMarginEnd" icon="sap-icon://circle-task-2" text="{i18n>urlStatus}"
                       state="{= ${vm>/connections/c4c/urlConfigured} ? 'Success' : 'Warning' }"/>
-                    <ObjectStatus
-                      text="{= ${vm>/connections/c4c/credentialsConfigured} ? ${i18n>connCredsSet} : ${i18n>connCredsMissing} }"
+                    <ObjectStatus icon="sap-icon://circle-task-2" text="{i18n>loginStatus}" tooltip="{i18n>connCredsMissing}"
                       state="{= ${vm>/connections/c4c/credentialsConfigured} ? 'Success' : 'Warning' }"/>
                   </HBox>
                   <HBox alignItems="Center" class="sapUiTinyMarginBottom">

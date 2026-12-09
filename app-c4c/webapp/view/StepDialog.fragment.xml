@@ -1,0 +1,36 @@
+<core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
+  <Dialog id="stepDialog" contentWidth="34rem" draggable="true" title="{i18n>stepDialogTitle}">
+    <content>
+      <VBox class="sapUiSmallMargin">
+        <Label text="{i18n>stepId}"/>
+        <Input value="{vm>id}"/>
+        <Label text="{i18n>stepType}" class="sapUiSmallMarginTop"/>
+        <Select selectedKey="{vm>type}" width="100%">
+          <core:Item key="BASE" text="{i18n>typeBase}"/>
+          <core:Item key="FACTOR" text="{i18n>typeFactor}"/>
+          <core:Item key="ADDER" text="{i18n>typeAdder}"/>
+          <core:Item key="PER_LINE" text="{i18n>typePerLine}"/>
+        </Select>
+        <ObjectStatus text="{vm>ruleFieldLabel}" state="Information" visible="{= !!${vm>ruleField} }" class="sapUiSmallMarginTop"/>
+        <Label text="{i18n>rate}" class="sapUiSmallMarginTop" visible="{= ${vm>type} === 'FACTOR' &amp;&amp; !${vm>ruleField} }"/>
+        <HBox alignItems="Center" visible="{= ${vm>type} === 'FACTOR' &amp;&amp; !${vm>ruleField} }">
+          <Input value="{vm>rate}" width="9rem" textAlign="End"/>
+          <Text text="{path: 'vm>rate', formatter: '.formatter.ratePct'}" class="sapUiSmallMarginBegin"/>
+        </HBox>
+        <Label text="{i18n>rateRef}" class="sapUiSmallMarginTop" visible="{= ${vm>type} === 'FACTOR' &amp;&amp; !${vm>ruleField} }"/>
+        <Input value="{vm>rateRef}" visible="{= ${vm>type} === 'FACTOR' &amp;&amp; !${vm>ruleField} }"/>
+        <Label text="{i18n>amount}" class="sapUiSmallMarginTop" visible="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }"/>
+        <Input value="{vm>amount}" width="9rem" textAlign="End" visible="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }"/>
+        <Label text="{i18n>amountRef}" class="sapUiSmallMarginTop" visible="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }"/>
+        <Input value="{vm>amountRef}" visible="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }"/>
+        <Label text="{i18n>basis}" class="sapUiSmallMarginTop" visible="{= ${vm>type} === 'FACTOR' }"/>
+        <Input value="{vm>basisText}" visible="{= ${vm>type} === 'FACTOR' }"/>
+        <Label text="{i18n>when}" class="sapUiSmallMarginTop"/>
+        <Input value="{vm>whenText}"/>
+        <CheckBox text="{i18n>afterMarginAdmin}" selected="{vm>afterMargin}" tooltip="{i18n>afterMarginTip}" class="sapUiSmallMarginTop"
+          visible="{= ${vm>type} === 'ADDER' || ${vm>type} === 'PER_LINE' }"/>
+      </VBox>
+    </content>
+    <beginButton><Button text="{i18n>close}" type="Emphasized" press=".onCloseStepDialog"/></beginButton>
+  </Dialog>
+</core:FragmentDefinition>

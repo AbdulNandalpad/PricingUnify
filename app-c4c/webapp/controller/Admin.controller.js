@@ -196,7 +196,7 @@ sap.ui.define([
         .then(function (saved) {
           that._message(that.getView().getModel("i18n").getResourceBundle().getText("supplierSaved", [id, saved.version]), "Success");
           that.onCloseSupplierDialog();
-          return that._loadSuppliers();
+          return Promise.all([that._loadSuppliers(), that._loadTerms()]);
         })
         .catch(function (err) { that._message(String(err.message || err), "Error"); })
         .finally(function () { vm.setProperty("/busy", false); });
@@ -632,6 +632,54 @@ sap.ui.define([
       var buildUp = this._vm().getProperty("/sheet/buildUp");
       buildUp.push({ id: "", type: "ADDER", rate: "", rateRef: "", amount: "", amountRef: "", basisText: "", whenText: "", _orig: null });
       this._vm().setProperty("/sheet/buildUp", buildUp);
+      this._openStep("/sheet/buildUp/" + (buildUp.length - 1));
+    },
+
+    // ---- charges: a read-only list; the editor opens in a dialog ----
+    _text: function (key, args) { return this.getView().getModel("i18n").getResourceBundle().getText(key, args); },
+    formatStepName: function (id) { return String(id || "").replace(/_/g, " "); },
+    formatStepType: function (type) {
+      return this._text({ BASE: "typeBase", FACTOR: "typeFactor", ADDER: "typeAdder", PER_LINE: "typePerLine" }[type] || "typeBase");
+    },
+    formatStepValue: function (type, rate, rateRef, amount, amountRef, ruleLabel, basis) {
+      if (type === "BASE") { return this._text("stepValCost"); }
+      var pctText = "";
+      if (ruleLabel) { pctText = ruleLabel; }
+      else if (rate !== "" && rate !== undefined && Number.isFinite(Number(rate))) { pctText = String(parseFloat((Number(rate) * 100).toPrecision(10))) + " %"; }
+      else if (rateRef) { pctText = this._text("stepValField", [rateRef]); }
+      var amtText = "";
+      if (amount !== "" && amount !== undefined) { amtText = String(amount); }
+      else if (amountRef) { amtText = this._text("stepValField", [amountRef]); }
+      if (type === "FACTOR") { return basis && pctText ? this._text("stepOfBasis", [pctText, String(basis).replace(/_/g, " ")]) : pctText; }
+      return amtText ? this._text(type === "PER_LINE" ? "stepPerOrder" : "stepPerPiece", [amtText]) : "";
+    },
+    _openStep: function (path) {
+      var view = this.getView();
+      if (!this._stepDialogPromise) {
+        this._stepDialogPromise = Fragment.load({ id: view.getId(), name: "com.tss.pricing.c4c.view.StepDialog", controller: this })
+          .then(function (d) { view.addDependent(d); return d; });
+      }
+      return this._stepDialogPromise.then(function (d) { d.bindElement({ path: path, model: "vm" }); d.open(); });
+    },
+    onEditStep: function (oEvent) { this._openStep(oEvent.getSource().getBindingContext("vm").getPath()); },
+    onCloseStepDialog: function () { this._stepDialogPromise.then(function (d) { d.close(); }); },
+
+    // ---- version history: a dialog, not a card ----
+    onShowVersions: function () {
+      var view = this.getView();
+      if (!this._versionDialogPromise) {
+        this._versionDialogPromise = Fragment.load({ id: view.getId(), name: "com.tss.pricing.c4c.view.VersionDialog", controller: this })
+          .then(function (d) { view.addDependent(d); return d; });
+      }
+      return this._versionDialogPromise.then(function (d) { d.open(); });
+    },
+    onCloseVersionDialog: function () { this._versionDialogPromise.then(function (d) { d.close(); }); },
+
+    // ---- Freight/duty rows open the supplier's details (minimum order value, country, remove warehouses) ----
+    onOpenSupplierFromTerm: function (oEvent) {
+      var row = oEvent.getSource().getBindingContext("vm").getObject();
+      var id = String(row.supplier || "").trim();
+      if (id) { this._openSupplier(id); }
     },
 
     onAddLeadTimeRow: function () {
