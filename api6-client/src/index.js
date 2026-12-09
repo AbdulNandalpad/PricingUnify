@@ -120,7 +120,12 @@ function createApi6Client({
       if (connector.mode === 'recorded') {
         return { status: 'RECORDED_MODE', name, endpoint: source.endpoint, results: lines.map((_, index) => ({ index, asked: false, found: false, note: 'recorded mode: no outbound call' })) };
       }
-      const requestorId = ctx.requestorId || kitRequestorId;
+      // Who the question is asked as: the row's own setting (a fixed id, or {user} = the logged-in user), else the default requestor.
+      // {user} without a known user is never replaced by the default: the ERP would refuse it, so the line is simply not asked.
+      if (source.requestorId === '{user}' && !ctx.userId) {
+        return { status: 'OK', name, endpoint: source.endpoint, kind: source.kind, results: lines.map((_, index) => ({ index, asked: false, found: false, note: 'not asked: this source is asked as the logged-in user and no user is known' })) };
+      }
+      const requestorId = source.requestorId === '{user}' ? String(ctx.userId) : (source.requestorId || ctx.requestorId || kitRequestorId);
       const plan = kind.plan(lines, source, { ...ctx, requestorId });
       const results = lines.map((_, index) => ({ index, asked: false, found: false, note: 'not asked' }));
       for (const n of plan.notAsked) results[n.index] = { index: n.index, asked: false, found: false, note: n.note };

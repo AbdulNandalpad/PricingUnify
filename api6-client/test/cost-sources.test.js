@@ -108,3 +108,18 @@ test('an unlisted source is NOT_CONFIGURED and recorded mode makes no call', asy
   const rec = createApi6Client({ mode: 'recorded', costSources: SAP });
   assert.equal((await rec.fetchSourceCosts({ name: 'ERP', lines: [{ partNumber: 'A' }] })).status, 'RECORDED_MODE');
 });
+
+test('requestorId: blank = the default (FS); a fixed id is sent as is; {user} = the logged-in user; {user} with no user known is not asked and never falls back to FS', async () => {
+  const ask = async (requestorId, ctx) => {
+    const calls = [];
+    const c = live({ ERP: { ...SAP.ERP, ...(requestorId ? { requestorId } : {}) } }, fake(calls, itemCosts([row('A', '1', 1)])));
+    const res = await c.fetchSourceCosts({ name: 'ERP', lines: [{ partNumber: 'A', quantity: 1, warehouse: '1020', ood: 'SAP' }], ctx });
+    return { calls, res };
+  };
+  assert.equal((await ask('', { userId: 'jane.doe' })).calls[0].body.requestorId, 'FS');
+  assert.equal((await ask('SVC1', { userId: 'jane.doe' })).calls[0].body.requestorId, 'SVC1');
+  assert.equal((await ask('{user}', { userId: 'jane.doe' })).calls[0].body.requestorId, 'jane.doe');
+  const none = await ask('{user}', {});
+  assert.equal(none.calls.length, 0);
+  assert.match(none.res.results[0].note, /logged-in user/);
+});
