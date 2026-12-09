@@ -163,3 +163,11 @@ test('China cost source order (owner 2026-12-02): MTS = C4C > JDE China > SAP ER
   assert.deepEqual(non.trace.costRouting.sequence, ['C4C', 'CCD', 'CCP']);
   assert.equal(non.trace.costCandidate.source.system, 'CCD');
 });
+
+test('pick is a common option: China carries the PICK_CHARGE step too, switched off by its rules (price unchanged)', async () => {
+  const line = await price({ partNumber: 'CN-T100', ood: 'CN', picks: 3 });
+  assert.equal(line.result.unitPrice, '103.7');
+  const step = line.trace.steps.find((s) => s.id === 'PICK_CHARGE');
+  assert.ok(step, 'the step exists in the China configuration');
+  assert.equal(step.note.skipped, true);
+});
