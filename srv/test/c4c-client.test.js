@@ -1256,8 +1256,9 @@ test('write-back marks a calculated line priced and clean in C4C terms — only 
   assert.equal(res2.status, 'OK');
   const body2 = bare.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
   assert.equal(body2.ZIsPriceFetch_WRONG, undefined);
-  assert.match(res2.warning, /price state/);
-  assert.match(res2.warning, /ZIsPriceFetch_WRONG/);
+  assert.equal(res2.warning, undefined);                  // nothing the user can act on is shown to them
+  assert.match(res2.markerNote, /price state/);           // the maintainer still gets it, in the answer and the log
+  assert.match(res2.markerNote, /ZIsPriceFetch_WRONG/);
 });
 
 test('a line that was NOT calculated leaves C4C\'s price state alone', async () => {

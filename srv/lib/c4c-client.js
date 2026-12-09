@@ -1119,8 +1119,11 @@ function createC4cClient({
       const noCostNote = noCostCount > 0
         ? `${noCostCount} line(s) have no cost. In C4C check "Create RFQ" on ${noCostCount === 1 ? 'that line' : 'those lines'} and raise an RFQ.`
         : '';
-      const finalWarning = [warning, slowNote.trim(), numberNote, markerNote].filter(Boolean).join(' ');
-      return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(noCostCount > 0 ? { noCost: noCostCount, noCostNote } : {}), ...(finalWarning ? { warning: finalWarning } : {}) };
+      // The missing price-state fields are a setup detail for the maintainer, not something a user can act on: they travel as `markerNote`
+      // (visible in the answer and the log), not in the warning the screen shows.
+      if (markerNote) console.warn(`[c4c] ${markerNote}`);
+      const finalWarning = [warning, slowNote.trim(), numberNote].filter(Boolean).join(' ');
+      return { status: 'OK', written, created: createdCount, items: itemIds, objectId, writtenAs: destination.username, ...(noCostCount > 0 ? { noCost: noCostCount, noCostNote } : {}), ...(markerNote ? { markerNote } : {}), ...(finalWarning ? { warning: finalWarning } : {}) };
     } catch (err) {
       return { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }
