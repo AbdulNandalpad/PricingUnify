@@ -179,7 +179,10 @@
                   "markupPct": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }, { "type": "null" }], "description": "Markup % (SCM / LCS / LCA handling)." },
                   "extraFactorPct": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" }, { "type": "null" }], "description": "Additional factor % (LCE markup, India transport, anticipated cost increase)." },
                   "extraFactorLabel": { "type": "string" },
-                  "pick": { "type": ["boolean", "null"], "description": "true = the pick charge applies (PICK_COST_FLG 1)." }
+                  "pick": { "type": ["boolean", "null"], "description": "true = the pick charge applies (PICK_COST_FLG 1)." },
+                  "freight": { "type": ["boolean", "null"], "description": "true = the freight step applies (its rate comes from the supplier terms or the rate service; the step reads this switch through `rule.freight === true`)." },
+                  "duty": { "type": ["boolean", "null"], "description": "true = the duty step applies (same as freight)." },
+                  "tariff": { "type": ["boolean", "null"], "description": "true = the tariff step applies (same as freight)." }
                 }
               },
               "provenance": { "$ref": "provenance.schema.json" }

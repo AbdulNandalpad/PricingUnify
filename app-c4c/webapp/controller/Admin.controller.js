@@ -540,6 +540,9 @@ sap.ui.define([
             showMarkup: (config.buildUp || []).some(function (el) { return el.ruleField === "markupPct"; }),
             showExtra: (config.buildUp || []).some(function (el) { return el.ruleField === "extraFactorPct"; }),
             showPick: (config.buildUp || []).some(function (el) { return JSON.stringify(el.when || "").indexOf("rule.pick") >= 0; }),
+            showFreight: (config.buildUp || []).some(function (el) { return JSON.stringify(el.when || "").indexOf("rule.freight") >= 0; }),
+            showDuty: (config.buildUp || []).some(function (el) { return JSON.stringify(el.when || "").indexOf("rule.duty") >= 0; }),
+            showTariff: (config.buildUp || []).some(function (el) { return JSON.stringify(el.when || "").indexOf("rule.tariff") >= 0; }),
             ruleRows: ((config.ruleTable && config.ruleTable.rows) || []).map(function (r) {
               var w = r.when || {};
               var res = r.result || {};
@@ -550,7 +553,8 @@ sap.ui.define([
                 supplier: w.supplier || "", salesTerritory: w.salesTerritory || "", productCategory: w.productCategory || "",
                 segment: w.segment || "", salesOrg: w.salesOrg || "",
                 landedCostPct: pct(res.landedCostPct), markupPct: pct(res.markupPct), extraFactorPct: pct(res.extraFactorPct),
-                extraFactorLabel: res.extraFactorLabel || "", pick: res.pick === true
+                extraFactorLabel: res.extraFactorLabel || "", pick: res.pick === true,
+                freight: res.freight === true, duty: res.duty === true, tariff: res.tariff === true
               };
             }),
             // RULES TABLES: a factor whose rate depends on conditions lists rows; the first row that holds decides the rate.
@@ -714,7 +718,7 @@ sap.ui.define([
       // the system gives every new rule the next number nobody uses in this region (the number is never typed, so it can never be used twice)
       var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
       rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "", segment: "", salesOrg: "",
-        landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false });
+        landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false, freight: false, duty: false, tariff: false });
       this._vm().setProperty("/sheet/ruleRows", rows);
     },
     onCopyRuleRow: function (oEvent) {
@@ -894,6 +898,7 @@ sap.ui.define([
           });
           if ((r.extraFactorLabel || "").trim()) { result.extraFactorLabel = r.extraFactorLabel.trim(); }
           result.pick = !!r.pick;
+          result.freight = !!r.freight; result.duty = !!r.duty; result.tariff = !!r.tariff;
           var out = { no: Number(no), description: (r.description || "").trim() || ("Rule " + no), when: when, result: result };
           if (!r.active) { out.active = false; }
           rows.push(out);

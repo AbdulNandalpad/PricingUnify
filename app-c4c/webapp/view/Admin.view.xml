@@ -125,6 +125,9 @@
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtra}"/></Column>
                       <Column width="12rem" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtraName}"/></Column>
                       <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showPick}"><Text text="{i18n>ruleColPick}"/></Column>
+                      <Column width="4rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showFreight}"><Text text="{i18n>ruleColFreight}"/></Column>
+                      <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showDuty}"><Text text="{i18n>ruleColDuty}"/></Column>
+                      <Column width="3.5rem" hAlign="Center" styleClass="ruleResCol" visible="{vm>/sheet/showTariff}"><Text text="{i18n>ruleColTariff}"/></Column>
                       <Column width="11rem"><Text text=""/></Column>
                     </columns>
                     <items>
@@ -151,6 +154,9 @@
                           <Input value="{vm>extraFactorPct}" textAlign="End"/>
                           <Input value="{vm>extraFactorLabel}"/>
                           <CheckBox selected="{vm>pick}"/>
+                          <CheckBox selected="{vm>freight}"/>
+                          <CheckBox selected="{vm>duty}"/>
+                          <CheckBox selected="{vm>tariff}"/>
                           <HBox>
                             <Button icon="sap-icon://duplicate" type="Transparent" tooltip="{i18n>ruleCopy}" press=".onCopyRuleRow"/>
                             <Button icon="sap-icon://navigation-up-arrow" type="Transparent" tooltip="{i18n>ruleMoveUp}" press=".onMoveRuleRowUp"/>
