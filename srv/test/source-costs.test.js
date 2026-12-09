@@ -162,3 +162,28 @@ test('a PRICE_CALL source (the old price call standing in for a service API6 has
   assert.equal(facts.costs.A.candidates[0].source.system, 'CCD');
   assert.equal(found.size, 1);
 });
+
+test('appliesTo: a source for MTS lines only is skipped for a Non-MTS line even when that line\'s order lists it, and the trace says why; a source for both is asked either way', async () => {
+  const sources = { FS: { kind: 'ITEM_COSTS', endpoint: '/items', originOfData: 'IN', appliesTo: 'MTS' }, ERP: { kind: 'ITEM_COSTS', endpoint: '/items', originOfData: 'SAP' } };
+  const cfg = { costAccessSequence: { MTS: ['C4C', 'FS', 'ERP'], NonMTS: ['C4C', 'FS', 'ERP'] } };
+  const api6 = fakeApi6(sources, { FS: { A: { value: '1', currency: 'INR' } }, ERP: { A: { value: '2', currency: 'EUR' } } });
+  const facts = { costs: {} };
+  const mts = { partNumber: 'A', quantity: 1, stockClass: 'MTS', factsKey: 'A1' };
+  const non = { partNumber: 'A', quantity: 1, stockClass: 'NonMTS', factsKey: 'A2' };
+  const { routing } = await applySourceCosts({ facts, items: [mts, non], config: cfg, api6, context: {} });
+  assert.equal(facts.costs.A1.candidates[0].source.system, 'FS');   // MTS line: FS answers
+  assert.equal(facts.costs.A2.candidates[0].source.system, 'ERP');  // Non-MTS line: FS skipped, ERP (both) answers
+  assert.deepEqual(api6.calls.map((c) => [c.name, c.lines.length]), [['FS', 1], ['ERP', 1]]);
+  const calls = routing.get(non)[0].calls;
+  assert.deepEqual(calls.map((c) => [c.system, c.found]), [['FS', false], ['ERP', true]]);
+  assert.match(calls[0].note, /FS is for MTS lines only \(this line is NonMTS\)/);
+});
+
+test('the real connection settings: the MTS-only item-cost services (JDE E1, Fourth Shift, JDE China) are marked MTS, SAP ERP, CCP and the price list serve both', () => {
+  const { loadConfigFiles, configDir } = require('../lib/config-files');
+  loadConfigFiles(configDir());
+  const { store } = require('../lib/store');
+  const src = store.getEffectiveConnectionConfig(new Date().toISOString().slice(0, 10)).api6.costSources;
+  for (const k of ['JDE_E1', 'FS', 'JDE_CHINA']) assert.equal(src[k].appliesTo, 'MTS', k);
+  for (const k of ['ERP', 'CCP', 'PRICE_LIST', 'CCD']) assert.equal(src[k].appliesTo, undefined, k);
+});

@@ -15,6 +15,8 @@
 **The source name is the word used in a region's cost source order** (Region rules → cost source order, e.g. Europe MTS:
 `C4C, ERP, CCP, PRICE_LIST`). The order stays pricing config; the table only says *how to reach* each name.
 
+**Applies to.** A row can be limited to one stock type (MTS / Non-MTS; blank = both). `JDE_E1`, `FS` and `JDE_CHINA` are MTS-only (the item-cost service API6 delivered is the MTS one), so a Non-MTS line whose order lists them (India Non-MTS lists `FS`) skips them and the trace says why. `ERP` (SAP), `CCP`, `PRICE_LIST` and `CCD` serve both. When API6 delivers a Non-MTS service, add a row for it with `Non-MTS`.
+
 ## Types (the shape of the request/answer)
 
 - **Item cost** — API6 `getListItemCosts`. SAP, JDE E1, Fourth Shift and JDE China are the **same service**; only the Origin of Data differs, so they are four rows with the same path. The line's article, warehouse and quantity go in; `cost.cost` and `cost.currency.code` come out. (The answer also carries freight/duty/obsolescence; they are shown in the trace but not used — rates come from the region rules / supplier table / API6 rate service.)

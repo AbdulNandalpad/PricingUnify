@@ -536,6 +536,7 @@
                       <Column width="11rem"><Text text="{i18n>connSourceType}"/></Column>
                       <Column><Text text="{i18n>connEndpointPath}"/></Column>
                       <Column width="7rem"><Text text="{i18n>connKitOod}"/></Column>
+                      <Column width="8rem"><Text text="{i18n>connAppliesTo}"/></Column>
                       <Column width="3rem"><Text text=""/></Column>
                     </columns>
                     <items>
@@ -550,6 +551,11 @@
                           </Select>
                           <Input value="{vm>path}" placeholder="/core/item/rest/v1/getListItemCosts" enabled="{= ${vm>kind} !== 'PRICE_CALL' }"/>
                           <Input value="{vm>ood}" placeholder="SAP" enabled="{= ${vm>kind} === 'ITEM_COSTS' }"/>
+                          <Select selectedKey="{vm>appliesTo}" width="100%">
+                            <core:Item key="" text="{i18n>connAppliesBoth}"/>
+                            <core:Item key="MTS" text="MTS"/>
+                            <core:Item key="NonMTS" text="Non-MTS"/>
+                          </Select>
                           <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveSource"/>
                         </cells>
                       </ColumnListItem>

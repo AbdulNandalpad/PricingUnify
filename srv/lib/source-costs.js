@@ -43,9 +43,17 @@ async function applySourceCosts({ facts, items, config, api6, context, origin, p
   for (const item of items) {
     const sequence = resolveAccessSequence(config.costAccessSequence, item.stockClass);
     if (!Array.isArray(sequence)) continue;
-    const configured = sequence.filter((s) => sources[s]);
+    // A source row may be for one stock type only (`appliesTo`): a source for MTS lines is not asked for a Non-MTS line, even when
+    // that line's order lists it (an MTS item-cost service would answer an MTS cost for a Non-MTS part). The trace says it was skipped.
+    const skipped = [];
+    const configured = sequence.filter((s) => {
+      if (!sources[s]) return false;
+      const only = sources[s].appliesTo;
+      if (only && item.stockClass !== only) { skipped.push({ system: s, found: false, skipped: true, note: `not asked: ${s} is for ${only === 'MTS' ? 'MTS' : 'Non-MTS'} lines only${item.stockClass ? ` (this line is ${item.stockClass})` : ' (this line has no stock type)'}` }); return false; }
+      return true;
+    });
     if (!configured.length) continue;
-    const entry = { item, configured, pos: 0, calls: [], sequence, done: false };
+    const entry = { item, configured, pos: 0, calls: [...skipped], sequence, done: false };
     state.push(entry);
     routing.set(item, [{ sequence, calls: entry.calls }]);
   }

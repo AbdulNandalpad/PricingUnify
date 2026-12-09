@@ -384,7 +384,7 @@ sap.ui.define([
         .then(function (conn) {
           conn.api6.sourceRows = Object.keys(conn.api6.costSources || {}).map(function (system) {
             var src = conn.api6.costSources[system];
-            return { system: system, kind: src.kind, path: src.endpoint, ood: src.originOfData || "", currency: src.currency || "" };
+            return { system: system, kind: src.kind, path: src.endpoint || "", ood: src.originOfData || "", currency: src.currency || "", appliesTo: src.appliesTo || "" };
           });
           conn.api6.kitRows = Object.keys(conn.api6.kitEndpoints || {}).map(function (ood) {
             return { ood: ood, path: conn.api6.kitEndpoints[ood] };
@@ -400,7 +400,7 @@ sap.ui.define([
 
     onAddSource: function () {
       var rows = this._vm().getProperty("/connections/api6/sourceRows") || [];
-      rows.push({ system: "", kind: "ITEM_COSTS", path: "", ood: "", currency: "" });
+      rows.push({ system: "", kind: "ITEM_COSTS", path: "", ood: "", currency: "", appliesTo: "" });
       this._vm().setProperty("/connections/api6/sourceRows", rows);
     },
 
@@ -442,6 +442,7 @@ sap.ui.define([
         if (!isCall) { src.endpoint = row.path.trim(); }
         if (src.kind === "ITEM_COSTS" && (row.ood || "").trim()) { src.originOfData = row.ood.trim(); }
         if ((row.currency || "").trim()) { src.currency = row.currency.trim().toUpperCase(); }
+        if (row.appliesTo === "MTS" || row.appliesTo === "NonMTS") { src.appliesTo = row.appliesTo; }
         costSources[name] = src;
       });
       var kitEndpoints = {};

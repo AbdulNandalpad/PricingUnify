@@ -35,6 +35,7 @@
               "kind": { "enum": ["ITEM_COSTS", "CCP", "PRICE_LIST_DB", "PRICE_CALL"], "description": "PRICE_CALL = the older API6 getPriceList call (its own endpoint setting; no path here): lets a source name such as CCD be answered by it until API6 delivers the real service — then change the row's type and path. ITEM_COSTS = API6 getListItemCosts (SAP, JDE E1, Fourth Shift, JDE China: same service, different Origin of Data); CCP = central cost platform costcalculator; PRICE_LIST_DB = supplier price list in Databricks." },
               "endpoint": { "type": "string", "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$", "description": "Required for every type except PRICE_CALL." },
               "originOfData": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]{1,10}$", "description": "ITEM_COSTS only: the Origin of Data sent to the service (SAP, SMA, IN, CN ...). Blank = each line's own." },
+              "appliesTo": { "enum": ["MTS", "NonMTS", null], "description": "Which lines may ask this source: MTS lines only, Non-MTS lines only, or (blank) both. A restricted source is skipped for the other stock type — the trace says so — even when that stock type's cost source order lists it." },
               "currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$", "description": "Used only when the answer gives a symbol instead of a currency code." }
             }
           }
