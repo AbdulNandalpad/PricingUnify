@@ -173,8 +173,8 @@ const DEFAULT_FIELD_MAP = {
   // A line with no cost: C4C's RFQ checkbox (`QuoteRFQ`) is a TRANSIENT field — not in OData, so it cannot be ticked from here (owner 2026-12-02).
   // Instead the line's cost description (below) carries this text, and the write result tells the user to create the RFQ in C4C. Blank = off.
   noCostText: 'No cost found - check "Create RFQ" and raise an RFQ.',
-  lastPrice: 'ZLastPrice_KUTContent_KUT', // TO CONFIRM (Amount type: <name>Content_KUT / <name>CurrencyCode_KUT, like ZRecommendPrice_KUT)
-  lastPriceCurrency: 'ZLastPrice_KUTCurrencyCode_KUT',
+  lastPrice: 'ZLastPrice_KUTcontent', // the ABSL's ZLastPrice_KUT.content (owner-confirmed base name); the spelling on the feed decides (see `known` in writeBack)
+  lastPriceCurrency: 'ZLastPrice_KUTcurrencyCode',
   cost: '', // the fetched base cost has no C4C home
   // The Excel upload template's remaining item columns (TSS's own Excel->C4C iFlow "Quote_Item_creation_4", mapping Mapc4c.mmap):
   // key = the line field the app carries, value = the C4C item property (QUOTE only; an OPPORTUNITY item has none of these).
@@ -830,16 +830,27 @@ function createC4cClient({
         }
         // Price state: this line was just priced here, so it is "priced and clean" in C4C's own terms (see the field map).
         if (kind === 'QUOTE' && line.trace && line.result) {
-          const known = (name) => (name && KNOWN_ITEM_PROPS.has(name) ? name : '');
+          // A name is used only if the item feed really shows it. An amount field of an extension appears under a flattened name
+          // (the ABSL's `ZLastPrice_KUT.content` is `ZLastPrice_KUTcontent` in OData, in this tenant's own spelling), so when the
+          // configured spelling is not on the feed, the feed's own property that starts with the same stem (and has 'content' / 'currency') is used.
+          const known = (name, part) => {
+            if (!name) return '';
+            if (KNOWN_ITEM_PROPS.has(name)) return name;
+            const stem = String(name).replace(/(content|currencycode|unitcode).*$/i, '').toLowerCase();
+            if (!stem) return '';
+            for (const k of KNOWN_ITEM_PROPS) if (k.toLowerCase().startsWith(stem) && (!part || k.toLowerCase().includes(part))) return k;
+            return '';
+          };
           const wanted = [fields.priceClean, fields.priceFlags, fields.priceCalled, has(line.price) ? fields.lastPrice : ''].filter(Boolean);
-          const missing = wanted.filter((n) => !known(n));
+          const missing = wanted.filter((n) => !known(n, n === fields.lastPrice ? 'content' : ''));
           if (missing.length) markerMissing.add(missing.join(', '));
-          if (known(fields.priceClean)) body[fields.priceClean] = true;
-          if (known(fields.priceFlags)) body[fields.priceFlags] = '';
-          if (known(fields.priceCalled)) body[fields.priceCalled] = true;
-          if (has(line.price) && known(fields.lastPrice)) {
-            body[fields.lastPrice] = String(line.price);
-            if (known(fields.lastPriceCurrency) && cur) body[fields.lastPriceCurrency] = cur;
+          if (known(fields.priceClean)) body[known(fields.priceClean)] = true;
+          if (known(fields.priceFlags)) body[known(fields.priceFlags)] = '';
+          if (known(fields.priceCalled)) body[known(fields.priceCalled)] = true;
+          if (has(line.price) && known(fields.lastPrice, 'content')) {
+            body[known(fields.lastPrice, 'content')] = String(line.price);
+            const curName = known(fields.lastPriceCurrency, 'currency');
+            if (curName && cur) body[curName] = cur;
           }
         }
         // Line totals (C4C derives them itself on a normal edit; the write user skips that logic, so they are written):

@@ -1317,3 +1317,18 @@ test('No cost: QuoteRFQ is transient (not in OData) — the line carries a text 
   assert.equal(r3.noCost, 1);
   assert.equal(blank.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body.Cdesc_SDK, undefined);
 });
+
+test('the last-price marker is written under the spelling the item feed actually shows (ZLastPrice_KUT.content -> the feed\'s own flattened name)', async () => {
+  const line = { partNumber: 'EU-T100', itemNo: '10', quantity: 10, landedCost: '100', price: '150.00', currency: 'EUR', priceUnit: 1,
+    result: { unitPrice: '100', sellingPrice: '150.00', currency: 'EUR', quantity: 10 }, trace: { steps: [] } };
+  const items = [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', ZIsPriceFetch_KUT: false, ZPriceFlags_KUT: 'Q', ZPCalled_KUT: false, ZLastPrice_KUTcontent: '0', ZLastPrice_KUTcurrencyCode: 'EUR', __metadata: { etag: 'W/"1"' } }];
+  const f = fakeC4c({ items });
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: f.fetchImpl });
+  const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [line] });
+  assert.equal(res.status, 'OK');
+  const body = f.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  assert.equal(body.ZLastPrice_KUTcontent, '150.00');
+  assert.equal(body.ZLastPrice_KUTcurrencyCode, 'EUR');
+  assert.equal(body.ZPriceFlags_KUT, '');
+  assert.equal(res.markerNote, undefined);
+});
