@@ -23,6 +23,23 @@
           "additionalProperties": { "type": "string", "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$" },
           "description": "Cost source system -> endpoint path (e.g. CCD -> /costs/ccd). The ORDER they are called in stays pricing config (region-config.costAccessSequence)."
         },
+        "costSources": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9_]{1,20}$" },
+          "description": "The real per-system API6 cost services, keyed by the SOURCE NAME used in a region's cost source order (e.g. ERP, JDE_E1, CCP, PRICE_LIST). One row = one service: its type (the request/answer shape), its endpoint path, and optionally the Origin of Data it answers for. The ORDER stays pricing config (region-config.costAccessSequence).",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["kind", "endpoint"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["ITEM_COSTS", "CCP", "PRICE_LIST_DB"], "description": "ITEM_COSTS = API6 getListItemCosts (SAP, JDE E1, Fourth Shift, JDE China: same service, different Origin of Data); CCP = central cost platform costcalculator; PRICE_LIST_DB = supplier price list in Databricks." },
+              "endpoint": { "type": "string", "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$" },
+              "originOfData": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]{1,10}$", "description": "ITEM_COSTS only: the Origin of Data sent to the service (SAP, SMA, IN, CN ...). Blank = each line's own." },
+              "currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$", "description": "Used only when the answer gives a symbol instead of a currency code." }
+            }
+          }
+        },
+        "legacyPriceCall": { "type": ["boolean", "null"], "description": "Also use the older API6 getPriceList call for a line that none of the cost sources had a cost for (default true). Switch off once every source the regions need is listed." },
         "priceListEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$" },
         "kitEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$", "description": "COMMON kit-components endpoint (API6 getKitComponents, default /core/item/rest/v1/getKitComponents): one endpoint for every Origin of Data, API6 routes to the right ERP." },
         "landedCostEndpoint": { "type": ["string", "null"], "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9_./~-]*$", "description": "API6 endpoint that answers freight / duty / tariff rates per supplier and receiving plant (default /core/item/rest/v1/getLandedCostRates; draft contract in docs/API6_LANDED_COST_RATES_REQUEST.md)." },

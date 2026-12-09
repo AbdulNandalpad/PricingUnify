@@ -378,8 +378,9 @@ sap.ui.define([
       var that = this;
       this.callRest("/rest/config/getConnections")
         .then(function (conn) {
-          conn.api6.endpointRows = Object.keys(conn.api6.costSourceEndpoints || {}).map(function (system) {
-            return { system: system, path: conn.api6.costSourceEndpoints[system] };
+          conn.api6.sourceRows = Object.keys(conn.api6.costSources || {}).map(function (system) {
+            var src = conn.api6.costSources[system];
+            return { system: system, kind: src.kind, path: src.endpoint, ood: src.originOfData || "", currency: src.currency || "" };
           });
           conn.api6.kitRows = Object.keys(conn.api6.kitEndpoints || {}).map(function (ood) {
             return { ood: ood, path: conn.api6.kitEndpoints[ood] };
@@ -391,6 +392,19 @@ sap.ui.define([
           that._vm().setProperty("/connections", conn);
         })
         .catch(function () { /* non-admin or backend down — tab simply stays empty */ });
+    },
+
+    onAddSource: function () {
+      var rows = this._vm().getProperty("/connections/api6/sourceRows") || [];
+      rows.push({ system: "", kind: "ITEM_COSTS", path: "", ood: "", currency: "" });
+      this._vm().setProperty("/connections/api6/sourceRows", rows);
+    },
+
+    onRemoveSource: function (oEvent) {
+      var index = Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop());
+      var rows = this._vm().getProperty("/connections/api6/sourceRows");
+      rows.splice(index, 1);
+      this._vm().setProperty("/connections/api6/sourceRows", rows);
     },
 
     onAddKitEndpoint: function () {
@@ -415,9 +429,14 @@ sap.ui.define([
       var conn = vm.getProperty("/connections");
       if (!conn) { return; }
 
-      var costSourceEndpoints = {};
-      (conn.api6.endpointRows || []).forEach(function (row) {
-        if ((row.path || "").trim()) { costSourceEndpoints[row.system] = row.path.trim(); }
+      var costSources = {};
+      (conn.api6.sourceRows || []).forEach(function (row) {
+        var name = (row.system || "").trim();
+        if (!name || !(row.path || "").trim()) { return; }
+        var src = { kind: row.kind || "ITEM_COSTS", endpoint: row.path.trim() };
+        if (src.kind === "ITEM_COSTS" && (row.ood || "").trim()) { src.originOfData = row.ood.trim(); }
+        if ((row.currency || "").trim()) { src.currency = row.currency.trim().toUpperCase(); }
+        costSources[name] = src;
       });
       var kitEndpoints = {};
       (conn.api6.kitRows || []).forEach(function (row) {
@@ -433,7 +452,8 @@ sap.ui.define([
         api6: {
           mode: conn.api6.mode || "recorded",
           baseUrl: (conn.api6.baseUrl || "").trim() || null,
-          costSourceEndpoints: costSourceEndpoints,
+          costSources: costSources,
+          legacyPriceCall: conn.api6.legacyPriceCall !== false,
           kitEndpoint: (conn.api6.kitEndpoint || "").trim() || null,
           kitRequestorId: (conn.api6.kitRequestorId || "").trim() || null,
           kitEndpoints: kitEndpoints,

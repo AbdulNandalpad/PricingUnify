@@ -56,6 +56,7 @@ function current() {
         ...(unset ? { fetchImpl: async () => { throw new Error(`The API6 base URL is not set for environment ${environment.name()} — set API6_BASE_URL_${environment.name()} or the Connections tab.`); } } : {}),
         auth: envAuth(),
         costSourceEndpoints: a.costSourceEndpoints || {},
+        costSources: a.costSources || {},
         kitEndpoints: a.kitEndpoints || {},
         ...(a.kitEndpoint ? { kitEndpoint: a.kitEndpoint } : {}),
         ...(a.kitRequestorId ? { kitRequestorId: a.kitRequestorId } : {}),
@@ -76,6 +77,9 @@ const api6 = {
   get mode() { return current().mode; },
   get authType() { return current().authType; },
   get costSourceEndpoints() { return current().costSourceEndpoints; },
+  get costSources() { return current().costSources; },
+  // the older getPriceList call as a last resort for lines no listed source had a cost for (default ON)
+  get legacyPriceCall() { return usable(store.getEffectiveConnectionConfig(todayIso())).legacyPriceCall; },
   get priceListEndpoint() { return current().priceListEndpoint; },
   get kitEndpoints() { return current().kitEndpoints; },
   get kitEndpoint() { return current().kitEndpoint; },
@@ -85,6 +89,7 @@ const api6 = {
   // Each outbound call is timed under the current request's collector (lib/timing.js): where the time goes is measured.
   getPricingFacts: (args) => record('API6 pricing facts', () => current().getPricingFacts(args)),
   fetchCostsBySequence: (args) => record('API6 cost by source order', () => current().fetchCostsBySequence(args)),
+  fetchSourceCosts: (args) => record(`API6 cost source ${args.name}`, () => current().fetchSourceCosts(args)),
   fetchPriceListCost: (args) => record('API6 price list', () => current().fetchPriceListCost(args)),
   fetchLandedCostRates: (args) => record('API6 getLandedCostRates', () => current().fetchLandedCostRates(args)),
   fetchKitComponents: (args) => record('API6 getKitComponents', () => current().fetchKitComponents(args)),

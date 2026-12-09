@@ -571,21 +571,39 @@
                     state="{= ${vm>/connections/api6/credentialsConfigured} ? 'Success' : 'Warning' }"/>
                   <MessageStrip text="{i18n>connRecordedNote}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom"
                     visible="{= ${vm>/connections/api6/mode} !== 'live' }"/>
-                  <Label text="{i18n>connCostEndpoints}" design="Bold" class="sapUiTinyMarginBottom"/>
-                  <Table items="{vm>/connections/api6/endpointRows}" inset="false">
+                  <Label text="{i18n>connCostSources}" design="Bold" class="sapUiTinyMarginBottom"/>
+                  <Text text="{i18n>connCostSourcesHint}" class="adminHint sapUiTinyMarginBottom"/>
+                  <Table items="{vm>/connections/api6/sourceRows}" inset="false" noDataText="{i18n>connCostSourcesEmpty}">
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <ToolbarSpacer/>
+                        <Button icon="sap-icon://add" text="{i18n>connAddSource}" type="Transparent" press=".onAddSource"/>
+                      </OverflowToolbar>
+                    </headerToolbar>
                     <columns>
                       <Column width="9rem"><Text text="{i18n>connSystem}"/></Column>
+                      <Column width="11rem"><Text text="{i18n>connSourceType}"/></Column>
                       <Column><Text text="{i18n>connEndpointPath}"/></Column>
+                      <Column width="7rem"><Text text="{i18n>connKitOod}"/></Column>
+                      <Column width="3rem"><Text text=""/></Column>
                     </columns>
                     <items>
                       <ColumnListItem>
                         <cells>
-                          <ObjectIdentifier title="{vm>system}"/>
-                          <Input value="{vm>path}"/>
+                          <Input value="{vm>system}" placeholder="ERP"/>
+                          <Select selectedKey="{vm>kind}" width="100%">
+                            <core:Item key="ITEM_COSTS" text="{i18n>connTypeItemCosts}"/>
+                            <core:Item key="CCP" text="{i18n>connTypeCcp}"/>
+                            <core:Item key="PRICE_LIST_DB" text="{i18n>connTypePriceList}"/>
+                          </Select>
+                          <Input value="{vm>path}" placeholder="/core/item/rest/v1/getListItemCosts"/>
+                          <Input value="{vm>ood}" placeholder="SAP" enabled="{= ${vm>kind} === 'ITEM_COSTS' }"/>
+                          <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveSource"/>
                         </cells>
                       </ColumnListItem>
                     </items>
                   </Table>
+                  <CheckBox selected="{vm>/connections/api6/legacyPriceCall}" text="{i18n>connLegacyCall}" tooltip="{i18n>connLegacyCallTip}"/>
                   <Label text="{i18n>connKitCommon}" design="Bold" class="sapUiSmallMarginTop sapUiTinyMarginBottom"/>
                   <Text text="{i18n>connKitCommonHint}" class="adminHint sapUiTinyMarginBottom"/>
                   <HBox alignItems="Center" class="sapUiTinyMarginBottom">

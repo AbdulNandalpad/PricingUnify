@@ -1013,6 +1013,8 @@ sap.ui.define([
       if ((row.productCategory || "").trim()) { item.productCategory = row.productCategory.trim(); }
       if ((row.ood || "").trim()) { item.ood = row.ood.trim(); }
       if ((row.warehouse || "").trim()) { item.warehouse = row.warehouse.trim(); }
+      var spec = this._specOf(row); // dimensions and material: read by the cost services that need them (CCP)
+      if (Object.keys(spec).length) { item.spec = spec; }
       if ((row.additionalCost || "").trim() !== "") { item.additionalCost = decision.handBack ? "0" : String(row.additionalCost).trim(); } // the line KEEPS its flag; "0" only goes out when nothing is to be added again
       return item;
     },

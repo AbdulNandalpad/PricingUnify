@@ -19,6 +19,7 @@ and apply only there. Set `TSS_CONFIG_DIR` to read another folder.
 |---|---|
 | `region-config.json` | EUROPE, CHINA, INDIA and AMERICAS (three effective-dated versions) — rules tables, rates, stock-class rules, default warehouses, Additional Cost map, order rules (MOLV), currency. **A region missing here cannot be priced; the service logs a loud warning at boot if the file is absent.** |
 | `region-route.json` | Origin of Data (SAP, SMA, CN, IN) -> pricing region and legal entity |
+| `connection-config.json` | the API6 cost sources (source name -> service type, endpoint path, Origin of Data). **Add a row here (or on the Connections tab) when API6 delivers the next endpoint** — see `docs/COST_SOURCES.md`. No URL, mode or credentials in it |
 | `supplier-config.json` | the 158 SAP suppliers' freight/duty percentages (placeholders until live rates come from API6), built by `scripts/build-supplier-terms.py` |
 
 The tests run against copies of `region-config.json` and `region-route.json` only (not the supplier file), so pinned prices do not depend on the placeholder rates.

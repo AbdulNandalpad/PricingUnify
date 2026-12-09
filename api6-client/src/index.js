@@ -22,6 +22,8 @@ const DEFAULT_COST_SOURCE_ENDPOINTS = {
   CCD: '/costs/ccd',
   CCP: '/costs/ccp',
 };
+const { KINDS } = require('./cost-sources');
+const { envelopeError } = require('./cost-sources');
 const { buildBiPriceRequest, parseBiPriceResponse, DEFAULT_REQUEST_MAPPING } = require('./bi-price-request');
 const DEFAULT_BI_PRICE_LIST_ENDPOINT = '/core/price/rest/v1/getPriceList';
 const DEFAULT_PRICE_LIST_ENDPOINT = '/costs/price-list';
@@ -50,6 +52,7 @@ function createApi6Client({
   auth = noAuth(),
   recordedDir = path.join(__dirname, '..', 'recorded'),
   costSourceEndpoints = {},
+  costSources = {},
   priceListEndpoint = DEFAULT_PRICE_LIST_ENDPOINT,
   kitEndpoints = {},
   kitEndpoint = DEFAULT_KIT_ENDPOINT,
@@ -72,6 +75,7 @@ function createApi6Client({
     authType: connector.authType,
     // Exposed for the admin "Connections" view — which endpoint each cost source routes to.
     costSourceEndpoints: endpoints,
+    costSources,
     priceListEndpoint,
     kitEndpoints: kitEndpoints_,
     kitEndpoint,
@@ -98,6 +102,38 @@ function createApi6Client({
       } catch (err) {
         return { status: 'FAILED', endpoint: biPriceListEndpoint, context, request: body, message: err.message, lines: [] };
       }
+    },
+
+    /**
+     * COST SOURCES — the real per-system API6 services (see cost-sources.js). Asks ONE configured source about a set of
+     * lines (`lines`: partNumber, quantity, warehouse, ood, supplier, spec) and answers one result per line, in order:
+     * { asked, found, value, currency, basis, note, fetched, sent, answered }. `ctx` carries what some services want
+     * about the order (customerId, quoteId/opportunityId, userId). Never throws: a failed call marks every line it
+     * covered as not found with the reason. Recorded mode makes no call (`RECORDED_MODE`).
+     */
+    async fetchSourceCosts({ name, lines, ctx = {} }) {
+      const source = costSources[name];
+      if (!source) return { status: 'NOT_CONFIGURED', name, results: lines.map((_, index) => ({ index, asked: false, found: false, note: `no endpoint configured for source ${name}` })) };
+      const kind = KINDS[source.kind];
+      if (!kind) return { status: 'FAILED', name, endpoint: source.endpoint, results: lines.map((_, index) => ({ index, asked: false, found: false, note: `unknown source type ${source.kind}` })) };
+      if (connector.mode === 'recorded') {
+        return { status: 'RECORDED_MODE', name, endpoint: source.endpoint, results: lines.map((_, index) => ({ index, asked: false, found: false, note: 'recorded mode: no outbound call' })) };
+      }
+      const requestorId = ctx.requestorId || kitRequestorId;
+      const plan = kind.plan(lines, source, { ...ctx, requestorId });
+      const results = lines.map((_, index) => ({ index, asked: false, found: false, note: 'not asked' }));
+      for (const n of plan.notAsked) results[n.index] = { index: n.index, asked: false, found: false, note: n.note };
+      await Promise.all(plan.calls.map(async (call) => {
+        try {
+          const res = await connector.call(null, { method: 'POST', path: source.endpoint, body: call.body });
+          const err = (kind.envelope || envelopeError)(res);
+          if (err) throw new Error(err);
+          for (const r of kind.read(res, call, lines, source)) results[r.index] = r;
+        } catch (e) {
+          call.lines.forEach((index) => { results[index] = { index, asked: true, found: false, note: e.message, sent: call.body, answered: null }; });
+        }
+      }));
+      return { status: 'OK', name, endpoint: source.endpoint, kind: source.kind, results };
     },
 
     /**

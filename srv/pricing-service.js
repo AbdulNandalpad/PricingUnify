@@ -4,6 +4,7 @@ const { resolveProductStockClass } = require('./lib/product-stock-class');
 const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
+const { applySourceCosts } = require('./lib/source-costs');
 const { applyFxRates } = require('./lib/fx');
 const { resolveSupplierId } = require('./lib/supplier-id');
 const { factsKeyOf, materializeLineFacts } = require('./lib/line-facts');
@@ -457,9 +458,14 @@ async function applyPriceListFallback(facts, items, config, { region, salesOrg, 
     const existing = facts.costs[key];
     if (existing && Array.isArray(existing.candidates) && existing.candidates.length > 0) continue; // an earlier source had a cost
     if (!item.supplier && !item.productCategory) continue;
-    const { entry, matchedBy } = await api6.fetchPriceListCost({
-      region, salesOrg, partNumber: item.partNumber, supplier: item.supplier, productCategory: item.productCategory, quantity: item.quantity, priceDate,
-    });
+    if (api6.mode === 'live' && api6.costSources && api6.costSources[PRICE_LIST_SYSTEM]) continue; // already asked as a listed cost source
+    let found;
+    try {
+      found = await api6.fetchPriceListCost({
+        region, salesOrg, partNumber: item.partNumber, supplier: item.supplier, productCategory: item.productCategory, quantity: item.quantity, priceDate,
+      });
+    } catch (_err) { continue; } // an unreachable price list means "no cost from it" for this line — never a failed request
+    const { entry, matchedBy } = found;
     if (!entry) continue;
     facts.costs[key] = {
       default: null,
@@ -551,6 +557,8 @@ async function applySequenceRouting(facts, items, config, { region, salesOrg }) 
 const MAX_REPRICE_PASSES = 3; // upper bound for the re-pricing loop (each pass can only raise the quantity)
 
 async function priceWithKits({ region, salesOrg, priceDate, facts, config, request, biContext }) {
+  const isOpp = (request.context && request.context.hostObjectType) === 'OPPORTUNITY';
+  const sourceContext = { customerId: biContext.customerId, userId: biContext.userId, ...(isOpp ? { opportunityId: biContext.hostObjectId } : { quoteId: biContext.hostObjectId }) };
   const items = request.items;
   const kitIndices = [];
   items.forEach((it, i) => { if (isKitHeader(it)) kitIndices.push(i); });
@@ -654,11 +662,17 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     // mode; in recorded mode nothing changes.
     const biRouting = new Map();
     if (api6.mode === 'live') {
-      const forBi = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
+      const eligible = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
         && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
+      // 1. The real per-system services named in the connection setting `costSources`, in each line's own source order.
+      const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext });
+      for (const [item, routing] of sourced.routing) biRouting.set(item, routing);
+      // 2. A line that found no cost from the listed sources goes to the older getPriceList call — until that is switched off
+      //    (Connections: "Also use the old Price list call"), so nothing stops working while some endpoints are still missing.
+      const forBi = api6.legacyPriceCall === false ? [] : eligible.filter((it) => !sourced.found.has(it));
       if (forBi.length) {
         const bi = await api6.fetchBiCosts(buildBiBody({ items: forBi, ...biContext }));
-        for (const [item, routing] of applyBiCandidates(passFacts, forBi, bi)) biRouting.set(item, routing);
+        for (const [item, routing] of applyBiCandidates(passFacts, forBi, bi)) biRouting.set(item, [...(biRouting.get(item) || []), ...routing]);
       }
     }
     const routingByItem = api6.mode === 'live' ? new Map() : await applySequenceRouting(passFacts, passItems, config, { region, salesOrg });
