@@ -187,3 +187,11 @@ test('the real connection settings: the MTS-only item-cost services (JDE E1, Fou
   for (const k of ['JDE_E1', 'FS', 'JDE_CHINA']) assert.equal(src[k].appliesTo, 'MTS', k);
   for (const k of ['ERP', 'CCP', 'PRICE_LIST', 'CCD']) assert.equal(src[k].appliesTo, undefined, k);
 });
+
+test('the real connection settings: every item-cost service (SAP, JDE E1, Fourth Shift, JDE China) is asked as the logged-in user', () => {
+  const { loadConfigFiles, configDir } = require('../lib/config-files');
+  loadConfigFiles(configDir());
+  const { store } = require('../lib/store');
+  const src = store.getEffectiveConnectionConfig(new Date().toISOString().slice(0, 10)).api6.costSources;
+  for (const k of ['ERP', 'JDE_E1', 'FS', 'JDE_CHINA']) assert.equal(src[k].requestorId, '{user}', k);
+});

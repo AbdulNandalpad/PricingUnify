@@ -194,5 +194,60 @@
       "authoredBy": "owner@tss.example",
       "authoredAt": "2026-12-09T00:00:00Z"
     }
+  },
+  {
+    "name": "GLOBAL",
+    "version": "2026-12-09-all-erps-as-user",
+    "status": "ACTIVE",
+    "validFrom": "2026-12-09",
+    "validTo": null,
+    "api6": {
+      "costSources": {
+        "ERP": {
+          "kind": "ITEM_COSTS",
+          "endpoint": "/core/item/rest/v1/getListItemCosts",
+          "originOfData": "SAP",
+          "requestorId": "{user}"
+        },
+        "JDE_E1": {
+          "kind": "ITEM_COSTS",
+          "endpoint": "/core/item/rest/v1/getListItemCosts",
+          "originOfData": "SMA",
+          "appliesTo": "MTS",
+          "requestorId": "{user}"
+        },
+        "FS": {
+          "kind": "ITEM_COSTS",
+          "endpoint": "/core/item/rest/v1/getListItemCosts",
+          "originOfData": "IN",
+          "appliesTo": "MTS",
+          "requestorId": "{user}"
+        },
+        "JDE_CHINA": {
+          "kind": "ITEM_COSTS",
+          "endpoint": "/core/item/rest/v1/getListItemCosts",
+          "originOfData": "CN",
+          "appliesTo": "MTS",
+          "requestorId": "{user}"
+        },
+        "CCD": {
+          "kind": "PRICE_CALL"
+        },
+        "CCP": {
+          "kind": "CCP",
+          "endpoint": "/backend/costcalculator/v1"
+        },
+        "PRICE_LIST": {
+          "kind": "PRICE_LIST_DB",
+          "endpoint": "/backend/supplier_price_list/v1/api/2.0/workspace/2628582047160288/rest/databricks_postgres/prices/rpc/get_price"
+        }
+      }
+    },
+    "c4c": {},
+    "provenance": {
+      "source": "HUMAN",
+      "authoredBy": "owner@tss.example",
+      "authoredAt": "2026-12-09T00:00:00Z"
+    }
   }
 ]

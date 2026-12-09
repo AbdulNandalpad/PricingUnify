@@ -119,6 +119,7 @@ test('requestorId: blank = the default (FS); a fixed id is sent as is; {user} = 
   assert.equal((await ask('', { userId: 'jane.doe' })).calls[0].body.requestorId, 'FS');
   assert.equal((await ask('SVC1', { userId: 'jane.doe' })).calls[0].body.requestorId, 'SVC1');
   assert.equal((await ask('{user}', { userId: 'jane.doe' })).calls[0].body.requestorId, 'jane.doe');
+  assert.equal((await ask('{user}', { userId: 'jane.doe@tss.example.com' })).calls[0].body.requestorId, 'jane.doe'); // the e-mail domain is dropped
   const none = await ask('{user}', {});
   assert.equal(none.calls.length, 0);
   assert.match(none.res.results[0].note, /logged-in user/);
