@@ -546,8 +546,9 @@
                             <core:Item key="ITEM_COSTS" text="{i18n>connTypeItemCosts}"/>
                             <core:Item key="CCP" text="{i18n>connTypeCcp}"/>
                             <core:Item key="PRICE_LIST_DB" text="{i18n>connTypePriceList}"/>
+                            <core:Item key="PRICE_CALL" text="{i18n>connTypePriceCall}"/>
                           </Select>
-                          <Input value="{vm>path}" placeholder="/core/item/rest/v1/getListItemCosts"/>
+                          <Input value="{vm>path}" placeholder="/core/item/rest/v1/getListItemCosts" enabled="{= ${vm>kind} !== 'PRICE_CALL' }"/>
                           <Input value="{vm>ood}" placeholder="SAP" enabled="{= ${vm>kind} === 'ITEM_COSTS' }"/>
                           <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveSource"/>
                         </cells>

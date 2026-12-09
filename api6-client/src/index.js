@@ -114,6 +114,7 @@ function createApi6Client({
     async fetchSourceCosts({ name, lines, ctx = {} }) {
       const source = costSources[name];
       if (!source) return { status: 'NOT_CONFIGURED', name, results: lines.map((_, index) => ({ index, asked: false, found: false, note: `no endpoint configured for source ${name}` })) };
+      if (source.kind === 'PRICE_CALL') return { status: 'NOT_CONFIGURED', name, results: lines.map((_, index) => ({ index, asked: false, found: false, note: 'a PRICE_CALL source is answered by the price call, not by fetchSourceCosts' })) };
       const kind = KINDS[source.kind];
       if (!kind) return { status: 'FAILED', name, endpoint: source.endpoint, results: lines.map((_, index) => ({ index, asked: false, found: false, note: `unknown source type ${source.kind}` })) };
       if (connector.mode === 'recorded') {

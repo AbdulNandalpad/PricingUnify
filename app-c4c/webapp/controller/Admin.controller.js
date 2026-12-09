@@ -436,8 +436,10 @@ sap.ui.define([
       var costSources = {};
       (conn.api6.sourceRows || []).forEach(function (row) {
         var name = (row.system || "").trim();
-        if (!name || !(row.path || "").trim()) { return; }
-        var src = { kind: row.kind || "ITEM_COSTS", endpoint: row.path.trim() };
+        var isCall = row.kind === "PRICE_CALL"; // answered by the older price call: no path of its own
+        if (!name || (!isCall && !(row.path || "").trim())) { return; }
+        var src = { kind: row.kind || "ITEM_COSTS" };
+        if (!isCall) { src.endpoint = row.path.trim(); }
         if (src.kind === "ITEM_COSTS" && (row.ood || "").trim()) { src.originOfData = row.ood.trim(); }
         if ((row.currency || "").trim()) { src.currency = row.currency.trim().toUpperCase(); }
         costSources[name] = src;

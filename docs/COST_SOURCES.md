@@ -8,6 +8,7 @@
 | `JDE_E1` | Item cost (ERP) | `/core/item/rest/v1/getListItemCosts` | `SMA` |
 | `FS` | Item cost (ERP) | `/core/item/rest/v1/getListItemCosts` | `IN` |
 | `JDE_CHINA` | Item cost (ERP) | `/core/item/rest/v1/getListItemCosts` | `CN` |
+| `CCD` | Old price call (getPriceList) | *(its own endpoint setting)* | — |
 | `CCP` | Cost calculator (CCP) | `/backend/costcalculator/v1` | — |
 | `PRICE_LIST` | Supplier price list | `/backend/supplier_price_list/v1/.../get_price` | — |
 
@@ -17,6 +18,7 @@
 ## Types (the shape of the request/answer)
 
 - **Item cost** — API6 `getListItemCosts`. SAP, JDE E1, Fourth Shift and JDE China are the **same service**; only the Origin of Data differs, so they are four rows with the same path. The line's article, warehouse and quantity go in; `cost.cost` and `cost.currency.code` come out. (The answer also carries freight/duty/obsolescence; they are shown in the trace but not used — rates come from the region rules / supplier table / API6 rate service.)
+- **Old price call (getPriceList)** — a stand-in: the row `CCD` of this type keeps the old call (which returns the CCD cost) in CCD's place in the Non-MTS order (`C4C, CCD, CCP, PRICE_LIST`) until API6 delivers the real CCD service. It has no path of its own (the price call's endpoint is its own setting). A line that asked it as CCD is not asked again as the general fallback; the trace says `CCD` answered, and the old call's own label (C4C / CCD / BI) is kept in the call's detail. When the real service exists: change that row's type and path, nothing else.
 - **Cost calculator (CCP)** — `costcalculator`: supplier, article, quantity and the dimensions/material typed in the line popup (MORE panel). If the answer gives a currency *symbol* (₹), only ₹ € £ are understood; set the row's currency otherwise.
 - **Supplier price list** — Databricks `get_price`: supplier, article, quantity → `unit_price` + `currency` (its `proposed_qty` / `molv` are shown in the trace; our own MOLV rules decide quantities).
 

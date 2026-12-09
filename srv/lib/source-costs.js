@@ -26,11 +26,14 @@ const zeros = (v) => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase
  *     rules all see the new origin; `item.repointed` records from / to / which source / whether the class was checked.
  * Without `origin` (or without a source Origin of Data) nothing moves, exactly as before.
  *
+ * `priceCall(lines)` answers a source row of type PRICE_CALL (the older getPriceList call standing in for a service API6 has not
+ * delivered yet): same answer shape as `api6.fetchSourceCosts`, so the walk treats it like any other source.
+ *
  * @param {{ warehouseFor: (ood: string) => (string|null), classify: (lines: object[]) => Promise<Map> }} [origin]
  * @returns {Promise<{ found: Set, routing: Map, moved: Set }>} found = lines that got a cost candidate here;
  *   routing = per line that was asked at least once, the trace entry [{ sequence, calls[] }]; moved = lines re-pointed.
  */
-async function applySourceCosts({ facts, items, config, api6, context, origin }) {
+async function applySourceCosts({ facts, items, config, api6, context, origin, priceCall }) {
   const sources = api6.costSources || {};
   const found = new Set();
   const routing = new Map();
@@ -64,7 +67,9 @@ async function applySourceCosts({ facts, items, config, api6, context, origin })
         m.move = { ood: rowOod, warehouse: (origin.warehouseFor && origin.warehouseFor(rowOod, m.item)) || '' };
         return { ...m.item, ood: m.move.ood, warehouse: m.move.warehouse, spec: m.item.spec };
       });
-      const answer = await api6.fetchSourceCosts({ name, lines: views, ctx: context });
+      const answer = sources[name].kind === 'PRICE_CALL' && priceCall
+        ? await priceCall(views)
+        : await api6.fetchSourceCosts({ name, lines: views, ctx: context });
       // Lines that moved and found a cost: classify the part at the new origin (one lookup for the group).
       const classes = new Map();
       const movedFound = members.filter((m, k) => m.move && answer.results && answer.results[k] && answer.results[k].found);
@@ -118,7 +123,7 @@ async function applySourceCosts({ facts, items, config, api6, context, origin })
             candidates: [...existing.candidates, {
               value: r.value, currency: r.currency, basis: r.basis,
               source: { system: name, table: answer.endpoint, field: answer.kind, key },
-              confidence: 'EXACT',
+              confidence: r.confidence || 'EXACT',
               ...(r.fetched ? { fetched: r.fetched } : {}),
             }],
           };

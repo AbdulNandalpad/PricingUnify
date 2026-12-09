@@ -687,13 +687,30 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
       const eligible = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
         && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
       // 1. The real per-system services named in the connection setting `costSources`, in each line's own source order.
-      const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext, origin: originHooks });
+      // A source row of type PRICE_CALL (e.g. CCD until API6 delivers its own service) is answered by the older getPriceList call.
+      const priceCall = async (lines) => {
+        const bi = await api6.fetchBiCosts(buildBiBody({ items: lines, ...biContext }));
+        const results = lines.map((_, i) => {
+          const lineId = String(i + 1);
+          const cand = bi.candidates && bi.candidates[lineId];
+          const sent = bi.request && Array.isArray(bi.request.item) ? bi.request.item.find((x) => String(x.lineId) === lineId) : null;
+          const answered = bi.raw && Array.isArray(bi.raw.calculatedPriceList) ? bi.raw.calculatedPriceList.find((x) => String(x.lineId) === lineId) : null;
+          const base = { index: i, asked: true, sent: { customer: bi.request ? bi.request.customer : null, item: sent }, answered: answered || (bi.raw && bi.raw.status) || null };
+          if (bi.status !== 'OK') return { ...base, found: false, note: `${bi.status}${bi.message ? `: ${bi.message}` : ''}` };
+          if (!cand || !cand.found) return { ...base, found: false, note: (cand && cand.note) || 'no cost returned' };
+          return { ...base, found: true, value: String(cand.value), currency: cand.currency, basis: cand.basis, confidence: cand.confidence, fetched: { answeredAs: cand.source && cand.source.system, fromGetPriceList: true } };
+        });
+        return { status: bi.status === 'OK' ? 'OK' : bi.status, endpoint: bi.endpoint, kind: 'PRICE_CALL', results };
+      };
+      const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext, origin: originHooks, priceCall });
       for (const [item, routing] of sourced.routing) biRouting.set(item, routing);
       // A line that fell back to another origin (China -> SAP) now has that origin's warehouse: its supplier terms are looked up again.
       if (sourced.moved.size) applySupplierOverrides(passFacts, [...sourced.moved], priceDate);
       // 2. A line that found no cost from the listed sources goes to the older getPriceList call — until that is switched off
       //    (Connections: "Also use the old Price list call"), so nothing stops working while some endpoints are still missing.
-      const forBi = api6.legacyPriceCall === false ? [] : eligible.filter((it) => !sourced.found.has(it));
+      // A line that already asked the price call as one of its sources (a PRICE_CALL row such as CCD) is not asked a second time.
+      const askedPriceCall = (it) => (sourced.routing.get(it) || []).some((w) => w.calls.some((c) => (api6.costSources[c.system] || {}).kind === 'PRICE_CALL'));
+      const forBi = api6.legacyPriceCall === false ? [] : eligible.filter((it) => !sourced.found.has(it) && !askedPriceCall(it));
       if (forBi.length) {
         const bi = await api6.fetchBiCosts(buildBiBody({ items: forBi, ...biContext }));
         for (const [item, routing] of applyBiCandidates(passFacts, forBi, bi)) biRouting.set(item, [...(biRouting.get(item) || []), ...routing]);

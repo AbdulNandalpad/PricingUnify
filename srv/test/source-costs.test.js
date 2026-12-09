@@ -148,3 +148,17 @@ test('the real region rules: every region whose MTS lines buy from a local ERP l
   assert.deepEqual(mts('AMERICAS').filter((s) => s !== 'C4C').slice(0, 2), ['JDE_E1', 'ERP']);
   assert.equal(mts('EUROPE').indexOf('ERP') >= 0 && mts('EUROPE').filter((s) => ['JDE_E1', 'FS', 'JDE_CHINA'].includes(s)).length, 0); // SAP is the last ERP: nothing after it
 });
+
+test('a PRICE_CALL source (the old price call standing in for a service API6 has not delivered) is answered by priceCall and wins in its place in the order', async () => {
+  const sources = { CCD: { kind: 'PRICE_CALL' }, CCP: { kind: 'CCP', endpoint: '/ccp' } };
+  const api6 = fakeApi6(sources, { CCP: { A: { value: '9', currency: 'EUR' } } });
+  const calls = [];
+  const priceCall = async (lines) => { calls.push(lines.map((l) => l.partNumber)); return { status: 'OK', endpoint: '/price', kind: 'PRICE_CALL', results: lines.map((l, index) => (l.partNumber === 'A' ? { index, asked: true, found: true, value: '4', currency: 'EUR', basis: 'SUPPLIER_CATALOG', fetched: { answeredAs: 'CCD' } } : { index, asked: true, found: false, note: 'no cost returned' })) }; };
+  const facts = { costs: {} };
+  const items = [line('A', 'NonMTS'), line('B', 'NonMTS')];
+  const { found } = await applySourceCosts({ facts, items, config, api6, context: {}, priceCall });
+  assert.deepEqual(calls, [['A', 'B']]);                  // both Non-MTS lines in ONE call, CCD comes before CCP in their order
+  assert.deepEqual(api6.calls.map((c) => [c.name, c.lines.join(',')]), [['CCP', 'B']]); // A found at CCD, only B goes on to CCP
+  assert.equal(facts.costs.A.candidates[0].source.system, 'CCD');
+  assert.equal(found.size, 1);
+});
