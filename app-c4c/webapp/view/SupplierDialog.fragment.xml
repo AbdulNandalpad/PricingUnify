@@ -31,6 +31,7 @@
               <Column width="8rem"><Text text="{i18n>colWarehouse}"/></Column>
               <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
               <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
+              <Column width="8rem" hAlign="End"><Text text="{i18n>tariffPct}"/></Column>
               <Column width="3rem"><Text text=""/></Column>
             </columns>
             <items>
@@ -39,6 +40,7 @@
                   <Input value="{vm>code}"/>
                   <Input value="{vm>freightPct}" type="Number" textAlign="End"/>
                   <Input value="{vm>dutyPct}" type="Number" textAlign="End"/>
+                  <Input value="{vm>tariffPct}" type="Number" textAlign="End"/>
                   <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveWarehouse"/>
                 </cells>
               </ColumnListItem>

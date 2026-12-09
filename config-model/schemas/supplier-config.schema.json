@@ -23,7 +23,8 @@
         "type": "object",
         "properties": {
           "freight": { "type": ["string", "number", "null"] },
-          "duty": { "type": ["string", "number", "null"] }
+          "duty": { "type": ["string", "number", "null"] },
+          "tariff": { "type": ["string", "number", "null"], "description": "Optional tariff rate (a ratio, 0.08 = 8 %). Read by the region's TARIFF step when its rule switches it on; absent = no tariff on file for this supplier and warehouse (the step then reports RATE_MISSING, never a silent 0)." }
         },
         "additionalProperties": false
       }

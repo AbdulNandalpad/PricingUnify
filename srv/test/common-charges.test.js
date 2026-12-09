@@ -90,3 +90,28 @@ test('a switched-on charge with no rate behind it is a typed MISSING, never a si
   assert.equal(line.status, 'MISSING');
   assert.equal(line.missing.reason, 'RATE_MISSING');
 });
+
+test('tariff has the same rate source as freight and duty in every region: the supplier terms (all three switched on by the rule alone)', async () => {
+  // a supplier with all three rates to one warehouse (saved through the normal config action); the rule switches decide
+  const doc = { supplier: 'ALLCHG', version: 'a1', validFrom: '2026-01-01', supplierCountry: 'DE', warehouses: { W9: { freight: '0.10', duty: '0.05', tariff: '0.08' } } };
+  const saved = await fetch(`${BASE}/rest/config/saveSupplierConfig`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: as('bob') }, body: JSON.stringify({ payload: doc }) });
+  assert.equal(saved.status, 200);
+  const item = { supplier: 'ALLCHG', warehouse: 'W9' };
+  // INDIA, local line (rule 8): markup none, freight + duty + tariff of 100 -> 100 x (1 + 0.10 + 0.05 + 0.08) = 123
+  assert.equal((await price('INDIA', { partNumber: 'IN-T100', ood: 'IN', ...item })).result.unitPrice, '100');
+  const { priceDate } = await save('INDIA', 'T-ALL', (cfg) => turnOn(cfg, 'freight', 'duty', 'tariff'));
+  const on = await price('INDIA', { partNumber: 'IN-T100', ood: 'IN', ...item }, { priceDate });
+  assert.equal(on.status, 'PRICED', JSON.stringify(on.missing));
+  assert.equal(on.result.unitPrice, '123');
+  const t = on.trace.steps.find((s) => s.id === 'TARIFF');
+  assert.equal(t.delta, '8');
+});
+
+test('stock class is decided by the rules, not hard-coded in the step: Europe Non-MTS rules carry freight and duty, the MTS rules do not', async () => {
+  const cfg = await effective('EUROPE');
+  for (const id of ['FREIGHT', 'DUTY', 'TARIFF']) assert.ok(!JSON.stringify(step(cfg, id).when).includes('stockClass'), `${id} has no stock-class condition of its own`);
+  const nonMts = cfg.ruleTable.rows.filter((r) => r.when && r.when.stockClass === 'NonMTS');
+  assert.ok(nonMts.length > 0);
+  for (const r of nonMts) { assert.equal(r.result.freight, true); assert.equal(r.result.duty, true); }
+  for (const r of cfg.ruleTable.rows.filter((x) => !(x.when && x.when.stockClass))) { assert.equal(r.result.freight, false); assert.equal(r.result.duty, false); }
+});

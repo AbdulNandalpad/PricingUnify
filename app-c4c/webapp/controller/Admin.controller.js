@@ -151,7 +151,7 @@ sap.ui.define([
           currentVersion: d.version, version: today + "-r" + n, validFrom: today,
           warehouses: Object.keys(d.warehouses || {}).map(function (code) {
             var w = d.warehouses[code] || {};
-            return { code: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty) };
+            return { code: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty), tariffPct: that._ratioToPct(w.tariff) };
           })
         });
         return that._showSupplierDialog();
@@ -161,13 +161,13 @@ sap.ui.define([
       var vm = this._vm();
       var today = new Date().toISOString().slice(0, 10);
       vm.setProperty("/suppliers/isNew", true);
-      vm.setProperty("/suppliers/doc", { supplier: "", supplierCountry: "", molv: "", currentVersion: "", version: today + "-r1", validFrom: today, warehouses: [{ code: "", freightPct: "", dutyPct: "" }] });
+      vm.setProperty("/suppliers/doc", { supplier: "", supplierCountry: "", molv: "", currentVersion: "", version: today + "-r1", validFrom: today, warehouses: [{ code: "", freightPct: "", dutyPct: "", tariffPct: "" }] });
       this._showSupplierDialog();
     },
     onAddWarehouse: function () {
       var vm = this._vm();
       var rows = vm.getProperty("/suppliers/doc/warehouses");
-      rows.push({ code: "", freightPct: "", dutyPct: "" });
+      rows.push({ code: "", freightPct: "", dutyPct: "", tariffPct: "" });
       vm.setProperty("/suppliers/doc/warehouses", rows);
     },
     onRemoveWarehouse: function (oEvent) {
@@ -188,6 +188,8 @@ sap.ui.define([
         var code = String(w.code || "").trim();
         if (!code) { return; }
         warehouses[code] = { freight: that._pctToRatio(w.freightPct), duty: that._pctToRatio(w.dutyPct) };
+        var tariff = that._pctToRatio(w.tariffPct);
+        if (tariff !== null && tariff !== undefined && tariff !== "") { warehouses[code].tariff = tariff; }
       });
       var payload = { supplier: id, version: d.version, validFrom: d.validFrom || undefined, supplierCountry: String(d.supplierCountry || "").trim() || null,
         molv: String(d.molv || "").trim() || null, warehouses: warehouses };
@@ -208,7 +210,7 @@ sap.ui.define([
     // saved until Save) and exported as CSV. Save sends the whole table: a supplier whose rows changed gets a new effective-dated
     // version, an unchanged one is left alone (server: importSupplierTerms).
     _termKey: function (r) { return String(r.supplier || "").trim() + "\u0001" + String(r.warehouse || "").trim(); },
-    _termSig: function (r) { return [r.supplierCountry, r.freightPct, r.dutyPct].map(function (v) { return String(v === undefined || v === null ? "" : v).trim(); }).join("|"); },
+    _termSig: function (r) { return [r.supplierCountry, r.freightPct, r.dutyPct, r.tariffPct].map(function (v) { return String(v === undefined || v === null ? "" : v).trim(); }).join("|"); },
 
     _loadTerms: function () {
       var that = this;
@@ -217,10 +219,10 @@ sap.ui.define([
         var rows = [];
         (res.suppliers || []).forEach(function (d) {
           var codes = Object.keys(d.warehouses || {});
-          if (codes.length === 0) { rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: "", freightPct: "", dutyPct: "" }); }
+          if (codes.length === 0) { rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: "", freightPct: "", dutyPct: "", tariffPct: "" }); }
           codes.forEach(function (code) {
             var w = d.warehouses[code] || {};
-            rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty) });
+            rows.push({ supplier: d.supplier, supplierCountry: d.supplierCountry || "", warehouse: code, freightPct: that._ratioToPct(w.freight), dutyPct: that._ratioToPct(w.duty), tariffPct: that._ratioToPct(w.tariff) });
           });
         });
         rows.sort(function (a, b) { return a.supplier.localeCompare(b.supplier) || a.warehouse.localeCompare(b.warehouse); });
@@ -265,7 +267,7 @@ sap.ui.define([
     onAddTermRow: function () {
       var vm = this._vm();
       var rows = vm.getProperty("/terms/rows");
-      rows.unshift({ supplier: "", supplierCountry: "", warehouse: "", freightPct: "", dutyPct: "" });
+      rows.unshift({ supplier: "", supplierCountry: "", warehouse: "", freightPct: "", dutyPct: "", tariffPct: "" });
       vm.setProperty("/terms/rows", rows);
       this._countTerms();
     },
@@ -280,8 +282,8 @@ sap.ui.define([
     },
 
     onExportTerms: function () {
-      var rows = [["Supplier", "Supplier country", "Warehouse", "Freight %", "Duty %"]].concat((this._vm().getProperty("/terms/rows") || []).map(function (r) {
-        return [r.supplier, r.supplierCountry, r.warehouse, r.freightPct, r.dutyPct];
+      var rows = [["Supplier", "Supplier country", "Warehouse", "Freight %", "Duty %", "Tariff %"]].concat((this._vm().getProperty("/terms/rows") || []).map(function (r) {
+        return [r.supplier, r.supplierCountry, r.warehouse, r.freightPct, r.dutyPct, r.tariffPct];
       }));
       var blob = new Blob(["﻿" + Tabular.toCsv(rows)], { type: "text/csv;charset=utf-8" });
       var a = document.createElement("a");
@@ -332,7 +334,7 @@ sap.ui.define([
         return -1;
       };
       var cSup = col("supplier", "supplierid"), cCountry = col("suppliercountry", "country"), cWh = col("warehouse", "warehouseid", "warehousecode");
-      var cF = col("freight", "freightpct", "freightpercent"), cD = col("duty", "dutypct", "dutypercent");
+      var cF = col("freight", "freightpct", "freightpercent"), cD = col("duty", "dutypct", "dutypercent"), cT = col("tariff", "tariffpct", "tariffpercent");
       if (cSup < 0 || cWh < 0 || cF < 0 || cD < 0) { this._message(bundle.getText("termsNoColumns"), "Warning"); return; }
       var rows = vm.getProperty("/terms/rows") || [];
       var byKey = {};
@@ -344,13 +346,15 @@ sap.ui.define([
         if (!supplier) { return; }
         read++;
         var incoming = { supplier: supplier, supplierCountry: cCountry >= 0 ? String(c[cCountry] === undefined ? "" : c[cCountry]).trim() : "",
-          warehouse: String(c[cWh] === undefined ? "" : c[cWh]).trim(), freightPct: String(c[cF] === undefined ? "" : c[cF]).trim(), dutyPct: String(c[cD] === undefined ? "" : c[cD]).trim() };
+          warehouse: String(c[cWh] === undefined ? "" : c[cWh]).trim(), freightPct: String(c[cF] === undefined ? "" : c[cF]).trim(), dutyPct: String(c[cD] === undefined ? "" : c[cD]).trim(),
+          tariffPct: cT >= 0 ? String(c[cT] === undefined ? "" : c[cT]).trim() : undefined };
         var key = that._termKey(incoming);
         var hit = byKey[key];
-        if (!hit) { rows.push(incoming); byKey[key] = incoming; added++; return; }
+        if (!hit) { if (incoming.tariffPct === undefined) { incoming.tariffPct = ""; } rows.push(incoming); byKey[key] = incoming; added++; return; }
         if (!incoming.supplierCountry) { incoming.supplierCountry = hit.supplierCountry; }
+        if (incoming.tariffPct === undefined) { incoming.tariffPct = hit.tariffPct; } // a sheet without a tariff column leaves tariffs alone
         if (that._termSig(hit) === that._termSig(incoming)) { same++; return; }
-        hit.supplierCountry = incoming.supplierCountry; hit.freightPct = incoming.freightPct; hit.dutyPct = incoming.dutyPct;
+        hit.supplierCountry = incoming.supplierCountry; hit.freightPct = incoming.freightPct; hit.dutyPct = incoming.dutyPct; hit.tariffPct = incoming.tariffPct;
         changed++;
       });
       vm.setProperty("/terms/rows", rows);

@@ -28,7 +28,7 @@ const { translateCustomerPriceListRequest, renderCalculatedPriceList, buildPrice
 // margin to calculate selling price."
 const PRICING_TYPES = ['COST_PLUS', 'PRICE_LIST'];
 
-const SUPPLIER_WAREHOUSE_ADDER_FIELDS = ['freight', 'duty'];
+const SUPPLIER_WAREHOUSE_ADDER_FIELDS = ['freight', 'duty', 'tariff'];
 // MOQ is deliberately not here — it's a property of the order/part, not the supplier
 // (owner: "MOQ is not based on the supplier, its based on the order"); the MIN_QTY
 // constraint still reads it from the part's own facts, unaffected by this.
@@ -146,7 +146,7 @@ function applySupplierOverrides(facts, items, priceDate) {
 function configReadsStockClass(config) {
   const seq = config.costAccessSequence;
   if (seq && !Array.isArray(seq)) return true;
-  return JSON.stringify([config.buildUp || [], config.constraints || []]).includes('stockClass');
+  return JSON.stringify([config.buildUp || [], config.constraints || [], (config.ruleTable && config.ruleTable.rows) || []]).includes('stockClass');
 }
 
 /**

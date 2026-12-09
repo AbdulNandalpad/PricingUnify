@@ -109,10 +109,21 @@ test('one bad row writes nothing: empty supplier, non-numeric / >= 100 %, a repe
   assert.equal((await get('getEffectiveSupplierConfig?supplier=GOOD1')).status, 404);
 });
 
-test('empty input and oversized input are refused; a tariff column is no longer part of the supplier document', async () => {
+test('empty input is refused; tariff is an optional rate beside freight and duty (a sheet without a tariff column leaves tariffs alone)', async () => {
   assert.equal((await post('importSupplierTerms', 'bob', { payload: { rows: [] } })).status, 400);
-  const withTariff = await post('saveSupplierConfig', 'bob', { payload: { supplier: 'T', version: 't1', warehouses: { W: { freight: '0.1', duty: '0.1', tariff: '0.1' } } } });
-  assert.equal(withTariff.status, 422);
+  const withTariff = await post('saveSupplierConfig', 'bob', { payload: { supplier: 'TARFY', version: 't1', validFrom: '2026-01-01', warehouses: { W: { freight: '0.1', duty: '0.1', tariff: '0.08' } } } });
+  assert.equal(withTariff.status, 200);
+  assert.equal((await withTariff.json()).warehouses.W.tariff, '0.08');
+  // the import takes a Tariff % column ...
+  const ok = await post('importSupplierTerms', 'bob', { payload: { rows: [{ supplier: 'TARFY', warehouse: 'W', freightPct: '10', dutyPct: '10', tariffPct: '9' }] } });
+  assert.equal(ok.status, 200);
+  assert.equal((await (await get('getEffectiveSupplierConfig?supplier=TARFY')).json()).warehouses.W.tariff, '0.09');
+  // ... and a caller that sends no tariffs (an older sheet) does not erase the one on file
+  const same = await post('importSupplierTerms', 'bob', { payload: { rows: [{ supplier: 'TARFY', warehouse: 'W', freightPct: '12', dutyPct: '10' }] } });
+  assert.equal(same.status, 200);
+  const cfg = await (await get('getEffectiveSupplierConfig?supplier=TARFY')).json();
+  assert.equal(cfg.warehouses.W.freight, '0.12');
+  assert.equal(cfg.warehouses.W.tariff, '0.09');
 });
 
 test('SAP-scoped supplier terms (originOfData) apply to SAP-origin lines only; other origins keep their own logic; a new version keeps the scope', async () => {

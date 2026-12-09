@@ -274,15 +274,16 @@ module.exports = (srv) => {
       if (!wh) return;
       const freight = pctToRatio(r.freightPct, 'freight %', line);
       const duty = pctToRatio(r.dutyPct, 'duty %', line);
+      const tariff = r.tariffPct === undefined ? undefined : pctToRatio(r.tariffPct, 'tariff %', line); // undefined = this caller does not send tariffs: keep what is on file
       const prior = entry.warehouses.get(wh);
       if (prior) {
         // Two long ids that shorten to the same C4C supplier are one row when their terms agree; if they differ, say so.
         const eq = (a, b) => (a === null || a === undefined ? null : new Decimal(String(a)).toFixed()) === (b === null || b === undefined ? null : new Decimal(String(b)).toFixed());
-        if (prior.rawSupplier !== rawSupplier && eq(prior.freight, freight) && eq(prior.duty, duty)) return;
+        if (prior.rawSupplier !== rawSupplier && eq(prior.freight, freight) && eq(prior.duty, duty) && eq(prior.tariff, tariff)) return;
         const why = prior.rawSupplier !== rawSupplier ? `${prior.rawSupplier} and ${rawSupplier} both become ${supplier} (C4C holds 5 characters) with different terms` : `${supplier} / ${wh} appears twice`;
         problems.push(`row ${line}: ${why}`); return;
       }
-      entry.warehouses.set(wh, { freight, duty, rawSupplier });
+      entry.warehouses.set(wh, { freight, duty, tariff, rawSupplier });
     });
     if (problems.length) return req.reject(422, `Nothing was saved: ${problems.slice(0, 8).join('; ')}${problems.length > 8 ? ` (+${problems.length - 8} more)` : ''}.`);
 
@@ -295,12 +296,16 @@ module.exports = (srv) => {
     for (const [supplier, entry] of bySupplier) {
       const current = store.getEffectiveSupplierConfig(supplier, today);
       const replaces = entry.warehouses.size > 0;
-      const warehouses = replaces ? Object.fromEntries([...entry.warehouses].map(([w, t]) => [w, { freight: t.freight, duty: t.duty }])) : ((current && current.warehouses) || {});
+      const onFile = (current && current.warehouses) || {};
+      const warehouses = replaces ? Object.fromEntries([...entry.warehouses].map(([w, t]) => {
+        const tariff = t.tariff === undefined ? (onFile[w] && onFile[w].tariff) : t.tariff;
+        return [w, { freight: t.freight, duty: t.duty, ...(tariff !== undefined && tariff !== null ? { tariff } : {}) }];
+      })) : onFile;
       const country = entry.country !== undefined ? entry.country : ((current && current.supplierCountry) || null);
       if (current) {
         const cw = current.warehouses || {};
         const codes = new Set([...Object.keys(cw), ...Object.keys(warehouses)]);
-        const termsSame = [...codes].every((c) => cw[c] && warehouses[c] && same(cw[c].freight, warehouses[c].freight) && same(cw[c].duty, warehouses[c].duty));
+        const termsSame = [...codes].every((c) => cw[c] && warehouses[c] && same(cw[c].freight, warehouses[c].freight) && same(cw[c].duty, warehouses[c].duty) && same(cw[c].tariff, warehouses[c].tariff));
         if (termsSame && (current.supplierCountry || null) === country) { unchanged.push(supplier); continue; }
       }
       const n = store.listSupplierConfigVersions(supplier).length + 1;
