@@ -75,7 +75,8 @@ const KINDS = {
       const used = new Set();
       return call.lines.map((index, k) => {
         const line = lines[index];
-        const sent = call.body.itemWarehouseList.itemWarehouse[k];
+        // What the trace shows as 'sent': the line AND the request's own fields (origin, who it was asked as), so nothing sent is hidden.
+        const sent = { ...call.body.itemWarehouseList.itemWarehouse[k], originOfData: call.body.originOfData, requestorId: call.body.requestorId };
         // Match by article (and quantity when the same article is asked at several quantities); never by position alone.
         const pick = rows.findIndex((r, i) => !used.has(i) && str(r.tssArticleNumber) === str(line.partNumber) && num(r.quantity) === num(line.quantity));
         const at = pick >= 0 ? pick : rows.findIndex((r, i) => !used.has(i) && str(r.tssArticleNumber) === str(line.partNumber));

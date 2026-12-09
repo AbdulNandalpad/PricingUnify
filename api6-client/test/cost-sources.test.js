@@ -124,3 +124,10 @@ test('requestorId: blank = the default (FS); a fixed id is sent as is; {user} = 
   assert.equal(none.calls.length, 0);
   assert.match(none.res.results[0].note, /logged-in user/);
 });
+
+test('the trace shows what was sent in full: the line AND the origin and the requestor the question was asked as', async () => {
+  const calls = [];
+  const c = live({ ERP: { ...SAP.ERP, requestorId: '{user}' } }, fake(calls, itemCosts([row('A', '1', 1)])));
+  const res = await c.fetchSourceCosts({ name: 'ERP', lines: [{ partNumber: 'A', quantity: 1, warehouse: '1020', ood: 'SAP' }], ctx: { userId: 'abdul.nandalpad@tss.example.com' } });
+  assert.deepEqual(res.results[0].sent, { tssArticleNumber: 'A', warehouseCode: '1020', quantity: '1', originOfData: 'SAP', requestorId: 'abdul.nandalpad' });
+});
