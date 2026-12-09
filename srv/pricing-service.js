@@ -641,6 +641,28 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
   const pristine = repriceEnabled ? flatItems.map((it) => structuredClone(it)) : null;
   const baseFacts = repriceEnabled ? structuredClone(facts) : null;
 
+  // Fallback to another origin in the cost source walk (lib/source-costs.js): the default warehouse of the origin the source
+  // belongs to (config: region-config.defaultWarehouse of the region that owns that origin) and the part's stock type there
+  // (the same lookup and rules as the line's own: C4C Origin of Data record -> that origin's stock class rules / raw class).
+  const originHooks = {
+    warehouseFor: (ood) => defaultWarehouseForOod({ store, ood, pricingDefault: null, date: todayIso() }),
+    classify: async (lines) => {
+      const out = new Map();
+      const fail = (note) => lines.forEach((l) => out.set(l.partNumber, { note: `NOT_CHECKED:${note}` }));
+      try {
+        const rows = await currentC4c().fetchOriginOfDataRows({ partNumbers: lines.map((l) => l.partNumber) });
+        if (rows.status !== 'OK') { fail(rows.status); return out; }
+        const map = config.stockClassMap || null;
+        for (const l of lines) {
+          const picked = pickOriginOfData(rows, l, { knownStockClasses: map ? new Set(Object.keys(map)) : null });
+          const sc = stockClassFromPicked(picked, map, { rules: stockClassRulesForOod({ store, ood: l.ood, pricingRules: config.stockClassRules, date: todayIso() }), ood: l.ood });
+          out.set(l.partNumber, sc.stockClass ? { stockClass: sc.stockClass, by: sc.stockClassBy || 'RAW_CLASS' } : { note: `NOT_CHECKED:${sc.note || 'NO_STOCK_CLASS_AT_ORIGIN'}` });
+        }
+      } catch (e) { fail('LOOKUP_FAILED'); }
+      return out;
+    },
+  };
+
   // One full pass over a set of lines: facts per line, supplier terms, stock class, cost candidates (quantity breaks, price
   // list, BI endpoint in live mode, per-source walk), exchange rates, then the engine.
   const runPass = async (passItems, passFacts, prefix) => {
@@ -665,8 +687,10 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
       const eligible = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
         && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
       // 1. The real per-system services named in the connection setting `costSources`, in each line's own source order.
-      const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext });
+      const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext, origin: originHooks });
       for (const [item, routing] of sourced.routing) biRouting.set(item, routing);
+      // A line that fell back to another origin (China -> SAP) now has that origin's warehouse: its supplier terms are looked up again.
+      if (sourced.moved.size) applySupplierOverrides(passFacts, [...sourced.moved], priceDate);
       // 2. A line that found no cost from the listed sources goes to the older getPriceList call — until that is switched off
       //    (Connections: "Also use the old Price list call"), so nothing stops working while some endpoints are still missing.
       const forBi = api6.legacyPriceCall === false ? [] : eligible.filter((it) => !sourced.found.has(it));
@@ -685,6 +709,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     out.items.forEach((line, i) => {
       const walks = biRouting.get(passItems[i]) || routingByItem.get(passItems[i]);
       if (walks && line.trace) line.trace.costRouting = walks.length === 1 ? walks[0] : walks;
+      if (passItems[i].repointed && line.trace) line.trace.repointed = passItems[i].repointed;
       const landed = landedByItem.get(passItems[i]);
       if (landed && line.trace) line.trace.landedCostRates = landed;
     });

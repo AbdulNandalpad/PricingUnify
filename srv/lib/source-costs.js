@@ -13,14 +13,28 @@
 const { resolveAccessSequence } = require('@tss-pricing/engine-core');
 const { factsKeyOf } = require('./line-facts');
 
+const zeros = (v) => String(v || '').trim().replace(/^0+(?=\d)/, '').toUpperCase();
+
 /**
- * @returns {Promise<{ found: Set, routing: Map }>} found = lines that got a cost candidate here;
- *   routing = per line that was asked at least once, the trace entry [{ sequence, calls[] }].
+ * FALLBACK TO ANOTHER ORIGIN (all in config, no region code): a source row carries an Origin of Data (`ERP` = SAP). When a line
+ * whose own Origin of Data is different (China buying from SAP because JDE China has no cost) reaches such a row, the question is
+ * asked with that origin's default warehouse, never with the line's own (which that ERP does not know). If the source answers:
+ *   - the part is classified again at the new origin (`origin.classify`: that origin's stock-class rules / raw class);
+ *   - the cost is kept only if the new class would list this source in its own order (SAP says MTO and the MTS order is what
+ *     brought us here -> the SAP cost does not apply, the line carries on down its order);
+ *   - kept: the line itself is moved (Origin of Data, warehouse, stock type) so the rules table, supplier terms and stock
+ *     rules all see the new origin; `item.repointed` records from / to / which source / whether the class was checked.
+ * Without `origin` (or without a source Origin of Data) nothing moves, exactly as before.
+ *
+ * @param {{ warehouseFor: (ood: string) => (string|null), classify: (lines: object[]) => Promise<Map> }} [origin]
+ * @returns {Promise<{ found: Set, routing: Map, moved: Set }>} found = lines that got a cost candidate here;
+ *   routing = per line that was asked at least once, the trace entry [{ sequence, calls[] }]; moved = lines re-pointed.
  */
-async function applySourceCosts({ facts, items, config, api6, context }) {
+async function applySourceCosts({ facts, items, config, api6, context, origin }) {
   const sources = api6.costSources || {};
   const found = new Set();
   const routing = new Map();
+  const moved = new Set();
   const state = [];
 
   for (const item of items) {
@@ -43,15 +57,59 @@ async function applySourceCosts({ facts, items, config, api6, context }) {
       groups.get(name).push(s);
     }
     await Promise.all([...groups].map(async ([name, members]) => {
-      const lines = members.map((m) => ({ ...m.item, spec: m.item.spec }));
-      const answer = await api6.fetchSourceCosts({ name, lines, ctx: context });
+      const rowOod = sources[name].originOfData ? String(sources[name].originOfData) : '';
+      // A line from another origin is asked at THIS origin: its own warehouse would mean nothing to that ERP.
+      const views = members.map((m) => {
+        if (!origin || !rowOod || !zeros(m.item.ood) || zeros(m.item.ood) === zeros(rowOod)) return { ...m.item, spec: m.item.spec };
+        m.move = { ood: rowOod, warehouse: (origin.warehouseFor && origin.warehouseFor(rowOod, m.item)) || '' };
+        return { ...m.item, ood: m.move.ood, warehouse: m.move.warehouse, spec: m.item.spec };
+      });
+      const answer = await api6.fetchSourceCosts({ name, lines: views, ctx: context });
+      // Lines that moved and found a cost: classify the part at the new origin (one lookup for the group).
+      const classes = new Map();
+      const movedFound = members.filter((m, k) => m.move && answer.results && answer.results[k] && answer.results[k].found);
+      if (movedFound.length && origin && origin.classify) {
+        const res = await origin.classify(movedFound.map((m) => ({ partNumber: m.item.partNumber, ood: m.move.ood, warehouse: m.move.warehouse })));
+        movedFound.forEach((m) => classes.set(m, (res && res.get && res.get(m.item.partNumber)) || { note: 'NOT_CHECKED:no answer' }));
+      }
       members.forEach((m, k) => {
         const r = (answer.results && answer.results[k]) || { found: false, note: 'no result' };
         const note = { system: name, endpoint: answer.endpoint || null, found: Boolean(r.found) };
         if (!r.found) note.note = r.note || answer.status;
         if (r.sent || r.answered) note.payload = { request: r.sent || null, answer: r.answered || null };
         m.calls.push(note);
-        if (r.found) {
+        const move = m.move;
+        m.move = null;
+        if (move) note.askedAt = { ood: move.ood, warehouse: move.warehouse || null, was: { ood: m.item.ood, warehouse: m.item.warehouse || null } };
+
+        let keep = Boolean(r.found);
+        let newClass = null;
+        if (keep && move) {
+          const cls = classes.get(m) || {};
+          newClass = cls.stockClass || null;
+          if (newClass) {
+            const seq = resolveAccessSequence(config.costAccessSequence, newClass);
+            if (!(Array.isArray(seq) && seq.includes(name))) {
+              keep = false;
+              note.found = false;
+              note.note = `${move.ood} classifies the part as ${newClass}${cls.by ? ` (${cls.by})` : ''}; ${name} is not in the cost source order of ${newClass}, so this cost does not apply`;
+            }
+          }
+          if (keep) {
+            m.item.repointed = {
+              source: name,
+              from: { ood: m.item.ood || null, warehouse: m.item.warehouse || null, stockClass: m.item.stockClass || null },
+              to: { ood: move.ood, warehouse: move.warehouse || null, stockClass: newClass || m.item.stockClass || null },
+              stockClassCheck: newClass ? `CHECKED${cls.by ? `:${cls.by}` : ''}` : `NOT_CHECKED${cls.note ? `:${String(cls.note).replace(/^NOT_CHECKED:?/, '')}` : ''}`,
+            };
+            note.repointed = m.item.repointed;
+            m.item.ood = move.ood;
+            m.item.warehouse = move.warehouse || m.item.warehouse;
+            if (newClass) m.item.stockClass = newClass;
+            moved.add(m.item);
+          }
+        }
+        if (keep) {
           const key = `SRC_${name}_${m.item.partNumber}_${k}_${step}`;
           const fid = factsKeyOf(m.item);
           const existing = facts.costs[fid] || { default: null, candidates: [] };
@@ -72,7 +130,7 @@ async function applySourceCosts({ facts, items, config, api6, context }) {
       });
     }));
   }
-  return { found, routing };
+  return { found, routing, moved };
 }
 
 module.exports = { applySourceCosts };

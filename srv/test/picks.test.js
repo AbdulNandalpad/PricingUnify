@@ -92,10 +92,10 @@ test('Americas: a Non-MTS line the service has no record for is a typed MISSING 
   assert.equal(l.missing.elementId, 'FREIGHT');
 });
 
-test('Americas cost source order (JDE E1 says MTS -> JDE cost; MTO / MTC -> the SAP cost): MTS = C4C > JDE E1 > CCP > price list; Non-MTS = C4C > SAP ERP > CCP > price list', async () => {
+test('Americas cost source order (JDE E1 says MTS -> JDE cost; MTO / MTC -> the SAP cost): MTS = C4C > JDE E1 > SAP ERP (fallback) > CCP > price list; Non-MTS = C4C > SAP ERP > CCP > price list', async () => {
   const mts = await price('AMERICAS', { partNumber: 'US-P001', quantity: 10, picks: 1 });
   assert.equal(mts.trace.costCandidate.source.system, 'JDE_E1');
-  assert.deepEqual(mts.trace.costRouting.sequence, ['C4C', 'JDE_E1', 'CCP']);
+  assert.deepEqual(mts.trace.costRouting.sequence, ['C4C', 'JDE_E1', 'ERP', 'CCP']);
   const non = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1 });
   assert.equal(non.trace.costCandidate.source.system, 'ERP');
   assert.deepEqual(non.trace.costRouting.sequence, ['C4C', 'ERP', 'CCP']);

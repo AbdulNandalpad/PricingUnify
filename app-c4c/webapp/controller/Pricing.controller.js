@@ -1099,7 +1099,7 @@ sap.ui.define([
     /** Fill one grid row from one engine line (an ordinary line, a kit header, or a kit component). Returns
      *  { priced, withMargin } so the caller can summarize. Display only — every number comes from the engine. */
     _applyLine: function (row, line) {
-      var counts = { priced: 0, withMargin: 0, qtyRaised: 0 };
+      var counts = { priced: 0, withMargin: 0, qtyRaised: 0, moved: 0 };
       row.line = line;
       row.status = line.status;
       row.missingReason = line.status === "PRICED" ? "" : (line.missing ? (line.missing.reason || "") + (line.missing.element ? " — step " + line.missing.element + (line.missing.from ? " needs \"" + line.missing.from + "\"" : "") : "") + (line.missing.detail ? " — " + line.missing.detail : "") : "");
@@ -1115,6 +1115,15 @@ sap.ui.define([
       // The cost candidate is per piece; show it per price unit, like the landed cost / price.
       row.cost = cc ? (rowUnit === 1 ? cc.value : String(parseFloat((Number(cc.value) * rowUnit).toPrecision(12)))) : "";
       if (line.trace && line.trace.stockClass && !row.stockClassSel) { row.stockClassSel = line.trace.stockClass; row.stockClassHow = "Resolved by the calculation"; }
+      // Cost found at ANOTHER origin (a fallback such as JDE China -> SAP): the line now belongs to that origin, so the cells show it
+      // (the rules, the supplier terms and the stock-type rules were applied for it). Never silent: the trace names the source.
+      var moved = line.trace && line.trace.repointed;
+      if (moved) {
+        row.ood = moved.to.ood || row.ood;
+        row.warehouse = moved.to.warehouse || row.warehouse;
+        if (moved.to.stockClass) { row.stockClassSel = moved.to.stockClass; row.stockClassHow = "Cost found at " + moved.to.ood + " (" + moved.source + "): stock type decided there"; }
+        counts.moved = 1;
+      }
       if (line.status === "PRICED") {
         counts.priced = 1;
         var amount = line.result.landedCost !== undefined ? line.result.landedCost : line.result.unitPrice;
@@ -1234,6 +1243,7 @@ sap.ui.define([
           var priced = 0;
           var pricedWithMargin = 0;
           var qtyRaised = 0;
+          var movedCount = 0;
           // A region that always quotes per one unit (aerospace) overrides the unit the screen sent: show the lines per that unit too.
           var fixedUnit = res.config && res.config.fixedPriceUnit;
           if (fixedUnit) { rows.forEach(function (r) { if (r.partNumber) { r.priceUnit = String(fixedUnit); } }); }
@@ -1244,6 +1254,7 @@ sap.ui.define([
             priced += counts.priced;
             pricedWithMargin += counts.withMargin;
             qtyRaised += counts.qtyRaised;
+            movedCount += counts.moved;
             if (row.itemType === "ZKIT") {
               // The header shows the roll-up of its components; each component row shows its own result.
               var comps = (line.trace && line.trace.components) || [];
@@ -1263,6 +1274,7 @@ sap.ui.define([
           var recorded = res.api6Mode === "recorded";
           if (priced > 0 && pricedWithMargin === 0) { summary += " " + bundle.getText("enterMarginHint"); }
           if (qtyRaised > 0) { summary += " " + bundle.getText("qtyRaisedSummary", [qtyRaised]); }
+          if (movedCount > 0) { summary += " " + bundle.getText("movedSummary", [movedCount]); }
           var rfqLines = vm.getProperty("/items").filter(function (r) { return r.rfq; }).length;
           if (rfqLines > 0) { summary += " " + bundle.getText("rfqSummary", [rfqLines]); }
           var spuLines = vm.getProperty("/items").filter(function (r) { return !!r.spuWarn; }).length;

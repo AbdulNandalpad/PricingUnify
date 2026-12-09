@@ -64,3 +64,87 @@ test('a line with no cost anywhere is reported with every call and the reason, f
   assert.equal(found.has(items[0]), false);
   assert.deepEqual(routing.get(items[0])[0].calls.map((c) => c.found), [false, false]);
 });
+
+// ---- fallback to another origin (China / Americas / India -> SAP) ----------------------------------------------------------
+function fakeApi6Asked(costSources, answers) {
+  const api6 = fakeApi6(costSources, answers);
+  const inner = api6.fetchSourceCosts;
+  api6.asked = [];
+  api6.fetchSourceCosts = async (args) => { api6.asked.push(args.lines.map((l) => ({ name: args.name, part: l.partNumber, ood: l.ood, warehouse: l.warehouse }))); return inner(args); };
+  return api6;
+}
+const FB_SOURCES = {
+  JDE_CHINA: { kind: 'ITEM_COSTS', endpoint: '/items', originOfData: 'CN' },
+  ERP: { kind: 'ITEM_COSTS', endpoint: '/items', originOfData: 'SAP' },
+  CCP: { kind: 'CCP', endpoint: '/ccp' },
+};
+const FB_CONFIG = { costAccessSequence: { MTS: ['C4C', 'JDE_CHINA', 'ERP', 'CCP'], NonMTS: ['C4C', 'CCD', 'CCP'] } };
+const WH = { SAP: '1020', CN: 'CNSHS1' };
+const hooks = (classes) => ({
+  warehouseFor: (ood) => WH[ood] || null,
+  classify: async (lines) => new Map(lines.map((l) => [l.partNumber, classes[l.partNumber] || { note: 'NOT_CHECKED:no record' }])),
+});
+const cnLine = (partNumber) => ({ partNumber, quantity: 1, stockClass: 'MTS', ood: 'CN', warehouse: 'CNSHS1', factsKey: partNumber });
+
+test('fallback: no cost in JDE China -> the line is asked at SAP with SAP\'s default warehouse, then moved to SAP (origin, warehouse, stock type) and says so', async () => {
+  const api6 = fakeApi6Asked(FB_SOURCES, { ERP: { A: { value: '5', currency: 'EUR' } } });
+  const facts = { costs: {} };
+  const items = [cnLine('A')];
+  const { found, moved, routing } = await applySourceCosts({ facts, items, config: FB_CONFIG, api6, context: {}, origin: hooks({ A: { stockClass: 'MTS', by: 'RULE:SAP/Z4' } }) });
+  // JDE China is asked with the line's own origin/warehouse; ERP (SAP) with SAP and 1020 — never with CNSHS1
+  assert.deepEqual(api6.asked.map((a) => [a[0].name, a[0].ood, a[0].warehouse]), [['JDE_CHINA', 'CN', 'CNSHS1'], ['ERP', 'SAP', '1020']]);
+  assert.equal(found.has(items[0]), true);
+  assert.equal(moved.has(items[0]), true);
+  assert.deepEqual([items[0].ood, items[0].warehouse, items[0].stockClass], ['SAP', '1020', 'MTS']);
+  assert.deepEqual(items[0].repointed, { source: 'ERP', from: { ood: 'CN', warehouse: 'CNSHS1', stockClass: 'MTS' }, to: { ood: 'SAP', warehouse: '1020', stockClass: 'MTS' }, stockClassCheck: 'CHECKED:RULE:SAP/Z4' });
+  assert.equal(facts.costs.A.candidates[0].source.system, 'ERP');
+  const calls = routing.get(items[0])[0].calls;
+  assert.equal(calls[1].repointed.to.ood, 'SAP');
+  assert.deepEqual(calls[1].askedAt, { ood: 'SAP', warehouse: '1020', was: { ood: 'CN', warehouse: 'CNSHS1' } });
+});
+
+test('fallback: SAP classes the part differently (Non-MTS) and ERP is not in that order -> the SAP cost does not apply, the line stays as it was and carries on down its order', async () => {
+  const api6 = fakeApi6Asked(FB_SOURCES, { ERP: { A: { value: '5', currency: 'EUR' } }, CCP: { A: { value: '7', currency: 'EUR' } } });
+  const facts = { costs: {} };
+  const items = [cnLine('A')];
+  await applySourceCosts({ facts, items, config: FB_CONFIG, api6, context: {}, origin: hooks({ A: { stockClass: 'NonMTS', by: 'RULE:DEFAULT' } }) });
+  assert.deepEqual([items[0].ood, items[0].warehouse, items[0].stockClass, items[0].repointed], ['CN', 'CNSHS1', 'MTS', undefined]);
+  assert.deepEqual(facts.costs.A.candidates.map((c) => c.source.system), ['CCP']); // the SAP cost was dropped, CCP answered next
+});
+
+test('fallback: a line already at SAP is not moved; a source without an Origin of Data (CCP) moves nothing; no hooks = exactly the old behaviour', async () => {
+  const api6 = fakeApi6Asked(FB_SOURCES, { ERP: { A: { value: '5', currency: 'EUR' } }, CCP: { B: { value: '7', currency: 'EUR' } } });
+  const sap = { partNumber: 'A', quantity: 1, stockClass: 'MTS', ood: 'SAP', warehouse: '1020', factsKey: 'A' };
+  const ccp = cnLine('B');
+  const r = await applySourceCosts({ facts: { costs: {} }, items: [sap, ccp], config: FB_CONFIG, api6, context: {}, origin: hooks({ B: { stockClass: 'MTS' } }) });
+  assert.equal(sap.repointed, undefined);
+  assert.equal(ccp.repointed, undefined);
+  assert.equal(ccp.ood, 'CN');
+  assert.equal(r.moved.size, 0);
+  // without hooks the ERP row is asked with the line's own warehouse, nothing moves
+  const bare = fakeApi6Asked(FB_SOURCES, { ERP: { A: { value: '5', currency: 'EUR' } } });
+  const item = cnLine('A');
+  const r2 = await applySourceCosts({ facts: { costs: {} }, items: [item], config: FB_CONFIG, api6: bare, context: {} });
+  assert.equal(r2.moved.size, 0);
+  assert.deepEqual([item.ood, item.warehouse], ['CN', 'CNSHS1']);
+});
+
+test('fallback: the stock type at SAP could not be looked up -> the cost is kept, the line is moved, and the trace says "not checked" with the reason', async () => {
+  const api6 = fakeApi6Asked(FB_SOURCES, { ERP: { A: { value: '5', currency: 'EUR' } } });
+  const items = [cnLine('A')];
+  await applySourceCosts({ facts: { costs: {} }, items, config: FB_CONFIG, api6, context: {}, origin: hooks({ A: { note: 'NOT_CHECKED:C4C_CREDENTIALS_MISSING' } }) });
+  assert.equal(items[0].ood, 'SAP');
+  assert.equal(items[0].stockClass, 'MTS'); // unchanged: nothing to base a change on
+  assert.equal(items[0].repointed.stockClassCheck, 'NOT_CHECKED:C4C_CREDENTIALS_MISSING');
+});
+
+test('the real region rules: every region whose MTS lines buy from a local ERP lists ERP (SAP) after it as the fallback; SAP-origin Europe does not', () => {
+  const { loadConfigFiles, configDir } = require('../lib/config-files');
+  loadConfigFiles(configDir());
+  const { store } = require('../lib/store');
+  const mts = (region) => store.getEffectiveAsOf(region, '*', new Date().toISOString().slice(0, 10)).costAccessSequence.MTS;
+  assert.deepEqual(mts('CHINA').filter((s) => s !== 'C4C').slice(0, 2), ['JDE_CHINA', 'ERP']);
+  assert.deepEqual(mts('INDIA').filter((s) => s !== 'C4C').slice(0, 2), ['FS', 'ERP']);
+  assert.deepEqual(mts('AMERICAS').filter((s) => s !== 'C4C').slice(0, 2), ['JDE_E1', 'ERP']);
+  assert.equal(mts('EUROPE').indexOf('ERP') >= 0 && mts('EUROPE').filter((s) => ['JDE_E1', 'FS', 'JDE_CHINA'].includes(s)).length, 0); // SAP is the last ERP: nothing after it
+});

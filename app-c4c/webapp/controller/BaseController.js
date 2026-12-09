@@ -169,7 +169,16 @@ sap.ui.define([
         : null;
       if (finalRow && unit !== 1) { steps.push(finalRow); }
       var routing = trace.costRouting ? [].concat(trace.costRouting) : [];
-      var routingCalls = routing.length && routing[0].calls ? routing[0].calls : [];
+      var routingCalls = (routing.length && routing[0].calls ? routing[0].calls : []).map(function (c) {
+        var parts = [];
+        if (c.askedAt) { parts.push("asked at origin " + c.askedAt.ood + ", warehouse " + (c.askedAt.warehouse || "none") + " (the line was " + (c.askedAt.was.ood || "?") + " / " + (c.askedAt.was.warehouse || "no warehouse") + ")"); }
+        if (c.repointed) {
+          parts.push("line moved to " + c.repointed.to.ood + " / " + (c.repointed.to.warehouse || "no warehouse") + (c.repointed.to.stockClass ? ", stock type " + c.repointed.to.stockClass : "")
+            + " — stock type check: " + c.repointed.stockClassCheck);
+        }
+        if (c.note) { parts.push(c.note); }
+        return Object.assign({}, c, { desc: parts.join(". ") });
+      });
       var model = new JSONModel({
         partNumber: line.partNumber,
         status: line.status,
