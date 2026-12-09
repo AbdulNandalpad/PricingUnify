@@ -7,6 +7,7 @@ const { applyBase, applyFactor, applyAdder, applyPerLine, applyConstraint, readP
 const trace = require('./trace');
 const { evaluateWhen } = require('./when');
 const { matchRuleTable, describeForRuleTable } = require('./rule-table');
+const { hoistExceptions } = require('./exceptions');
 
 const ROUNDING_MODES = {
   HALF_UP: Decimal.ROUND_HALF_UP,
@@ -491,7 +492,8 @@ function priceItem(item, request, facts, config) {
 }
 
 function price(input) {
-  const { request, facts, config } = input || {};
+  const { request, facts } = input || {};
+  const config = input && input.config ? hoistExceptions(input.config) : input && input.config; // a region's `exceptions` group is merged in here
   if (!request || !facts || !config) {
     throw new Error('price() requires { request, facts, config }. See docs/PRICING_ENGINE_REQUIREMENTS.md §7.');
   }

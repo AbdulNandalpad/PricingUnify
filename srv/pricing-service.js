@@ -9,7 +9,7 @@ const { applyFxRates } = require('./lib/fx');
 const { resolveSupplierId } = require('./lib/supplier-id');
 const { factsKeyOf, materializeLineFacts } = require('./lib/line-facts');
 const { isKitHeader, numberKitComponents, rollUp } = require('./lib/kit');
-const { price, resolveAccessSequence, roundTotal } = require('@tss-pricing/engine-core');
+const { price, resolveAccessSequence, roundTotal, hoistExceptions } = require('@tss-pricing/engine-core');
 const { store } = require('./lib/store');
 const { api6 } = require('./lib/api6');
 const { currentC4c } = require('./lib/c4c');
@@ -834,7 +834,7 @@ async function runPricing({ payload, userId }) {
     return { error: { status: 400, message: `payload.region is required (or provide customerId/customerOod that resolves via region-route) — ${regionUnresolvedReason}.` } };
   }
 
-  const config = store.getEffectiveAsOf(region, salesOrg, priceDate);
+  const config = hoistExceptions(store.getEffectiveAsOf(region, salesOrg, priceDate)); // a region's `exceptions` group is merged in
   if (!config) {
     return { error: { status: 422, message: `No effective config for region "${region}" / salesOrg "${salesOrg}" as of ${priceDate}.` } };
   }
@@ -1212,7 +1212,7 @@ module.exports = (srv) => {
       return req.reject(400, `payload.region is required (or provide customerId/customerOod that resolves via region-route) — ${regionUnresolvedReason}.`);
     }
 
-    const config = store.getEffectiveAsOf(region, salesOrg, priceDate);
+    const config = hoistExceptions(store.getEffectiveAsOf(region, salesOrg, priceDate)); // a region's `exceptions` group is merged in
     if (!config) {
       return req.reject(422, `No effective config for region "${region}" / salesOrg "${salesOrg}" as of ${priceDate}.`);
     }

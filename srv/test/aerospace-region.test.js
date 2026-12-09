@@ -20,24 +20,40 @@ let privateDir;
 const prov = { source: 'IMPORTED', authoredBy: 'test', authoredAt: '2026-12-04T00:00:00Z' };
 const withProv = (el) => ({ ...el, provenance: prov });
 const notTooling = "item.itemType !== 'ZTOL'";
+// Same shape as every other region: the common charge steps + a rules table. Only what aerospace alone needs sits in `exceptions`.
+const common = (id, type, extra) => withProv({ id, type, ...extra });
 const doc = {
   region: 'AEROSPACE', salesOrg: '*', version: 'test.1', status: 'ACTIVE', validFrom: '2026-01-01', validTo: null, supersedes: null,
-  rounding: { mode: 'HALF_UP', decimalPlaces: 2 }, resolution: [], fixedPriceUnit: 1,
+  rounding: { mode: 'HALF_UP', decimalPlaces: 2 }, resolution: [],
   fx: { targetItemField: 'priceCurrency', convertAt: 'BASE' },
-  costMinimum: { minRef: 'mov' },
-  marginRules: [withProv({ id: 'NRC', when: "item.itemType === 'ZTOL'", marginPct: '25' })],
-  leadTime: { baseField: 'leadTimeWeeks', roundUp: true, addWeeks: [
-    { label: 'Buffer', weeksRef: 'leadBuffer', when: notTooling }, { label: 'NRC buffer', weeks: '1', when: "item.itemType === 'ZTOL'" }] },
   buildUp: [
-    { id: 'BASE_COST', type: 'BASE' },
-    { id: 'SCM', type: 'FACTOR', basis: ['BASE_COST'], rate: '0.04' },
-    { id: 'FREIGHT_DUTY', type: 'FACTOR', basis: ['BASE_COST'], rateRef: 'freightDuty' },
-    { id: 'PACKAGING', type: 'ADDER', amount: '0.30', currency: 'GBP', afterMargin: true, when: [notTooling] },
-    { id: 'CARRIAGE', type: 'PER_LINE', amount: '12', currency: 'GBP', afterMargin: true, when: [notTooling, 'item.incoterm in DAP,DDP'] },
-    { id: 'PICK_CHARGE', type: 'PER_LINE', amount: '30', currency: 'EUR', afterMargin: true, timesItemField: 'picks', timesDefault: '1', when: [notTooling] },
-  ].map(withProv),
-  constraints: [withProv({ id: 'MLV', type: 'CONSTRAINT', kind: 'FLOOR', mode: 'PRICE', on: 'SELL_PRICE', minRef: 'mlv' })],
-  supplierTerms: [{ supplier: 'Testsup - 11', aliases: ['Testsup', '11'], terms: { mov: '200', freightDuty: '0.02', leadBuffer: '4', mlv: { GBP: '1000', USD: '1250' } } }],
+    common('BASE_COST', 'BASE'),
+    common('MARKUP', 'FACTOR', { basis: ['BASE_COST'], ruleField: 'markupPct' }),
+    common('FREIGHT_DUTY', 'FACTOR', { basis: ['BASE_COST'], composite: true, allocatable: false, ruleField: 'landedCostPct' }),
+    common('FREIGHT', 'FACTOR', { basis: ['BASE_COST'], rateRef: 'freight', when: ['rule.freight === true'] }),
+    common('DUTY', 'FACTOR', { basis: ['BASE_COST'], rateRef: 'duty', when: ['rule.duty === true'] }),
+    common('TARIFF', 'FACTOR', { basis: ['BASE_COST'], rateRef: 'tariff', when: ['rule.tariff === true'] }),
+    common('ANTICIPATED_COST_INCREASE', 'FACTOR', { basis: ['BASE_COST', 'MARKUP'], ruleField: 'extraFactorPct' }),
+    common('PICK_CHARGE', 'PER_LINE', { amount: '30', currency: 'EUR', afterMargin: true, timesItemField: 'picks', timesDefault: '1', when: ['rule.pick === true'] }),
+  ],
+  ruleTable: { rows: [
+    { no: 1, description: 'Tooling / NRC lines: no pick', when: { itemType: 'ZTOL' }, result: { markupPct: '4', pick: false, freight: false, duty: false, tariff: false } },
+    { no: 2, description: 'Every other line', when: {}, result: { markupPct: '4', pick: true, freight: false, duty: false, tariff: false } },
+  ] },
+  exceptions: {
+    fixedPriceUnit: 1,
+    costMinimum: { minRef: 'mov' },
+    marginRules: [withProv({ id: 'NRC', when: "item.itemType === 'ZTOL'", marginPct: '25' })],
+    leadTime: { baseField: 'leadTimeWeeks', roundUp: true, addWeeks: [
+      { label: 'Buffer', weeksRef: 'leadBuffer', when: notTooling }, { label: 'NRC buffer', weeks: '1', when: "item.itemType === 'ZTOL'" }] },
+    steps: [
+      common('SUPPLIER_FREIGHT_DUTY', 'FACTOR', { basis: ['BASE_COST'], rateRef: 'freightDuty' }),
+      common('PACKAGING', 'ADDER', { amount: '0.30', currency: 'GBP', afterMargin: true, when: [notTooling] }),
+      common('CARRIAGE', 'PER_LINE', { amount: '12', currency: 'GBP', afterMargin: true, when: [notTooling, 'item.incoterm in DAP,DDP'] }),
+    ],
+    constraints: [withProv({ id: 'MLV', type: 'CONSTRAINT', kind: 'FLOOR', mode: 'PRICE', on: 'SELL_PRICE', minRef: 'mlv' })],
+    supplierTerms: [{ supplier: 'Testsup - 11', aliases: ['Testsup', '11'], terms: { mov: '200', freightDuty: '0.02', leadBuffer: '4', mlv: { GBP: '1000', USD: '1250' } } }],
+  },
   provenance: prov,
 };
 const price = async (item, extra = {}) => {
@@ -76,7 +92,7 @@ test('a supplier is found by its full name or by an alias; one that is not on fi
   const none = (await price({ margin: { marginPct: 50 }, supplier: 'Nobody' })).line;
   assert.equal(none.status, 'MISSING');
   assert.equal(none.missing.reason, 'RATE_MISSING');
-  assert.equal(none.missing.elementId, 'FREIGHT_DUTY');
+  assert.equal(none.missing.elementId, 'SUPPLIER_FREIGHT_DUTY');
 });
 
 test('carriage follows the incoterm (none given = no carriage)', async () => {

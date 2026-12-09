@@ -168,7 +168,7 @@
               "active": { "type": "boolean", "description": "false = the row is kept but never used. Absent = active." },
               "when": {
                 "type": "object",
-                "propertyNames": { "enum": ["ood", "warehouse", "stockClass", "supplier", "supplierCountry", "productCategory", "salesTerritory", "segment", "salesOrg"] },
+                "propertyNames": { "enum": ["ood", "warehouse", "stockClass", "supplier", "supplierCountry", "productCategory", "salesTerritory", "segment", "salesOrg", "itemType"] },
                 "additionalProperties": { "type": "string" }
               },
               "result": {
@@ -189,6 +189,20 @@
             }
           }
         }
+      }
+    },
+    "exceptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Everything that only ONE business needs (e.g. aerospace), kept in one group so the region's main structure — the common charge steps and the rules table — looks the same everywhere. `steps` are appended to the build-up, `constraints` and `marginRules` to the region's own lists; fixedPriceUnit, costMinimum, leadTime and supplierTerms work as if declared at the top (an exception wins). Empty or absent for every region that has no exceptions.",
+      "properties": {
+        "steps": { "type": "array", "items": { "$ref": "build-up-element.schema.json" } },
+        "constraints": { "type": "array", "items": { "$ref": "constraint.schema.json" } },
+        "marginRules": { "$ref": "#/properties/marginRules" },
+        "fixedPriceUnit": { "$ref": "#/properties/fixedPriceUnit" },
+        "costMinimum": { "$ref": "#/properties/costMinimum" },
+        "leadTime": { "$ref": "#/properties/leadTime" },
+        "supplierTerms": { "$ref": "#/properties/supplierTerms" }
       }
     },
     "buildUp": {

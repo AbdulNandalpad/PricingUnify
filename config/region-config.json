@@ -8461,5 +8461,1807 @@
         }
       ]
     }
+  },
+  {
+    "region": "EUROPE",
+    "salesOrg": "*",
+    "version": "2026.12.6",
+    "status": "ACTIVE",
+    "validTo": null,
+    "supersedes": "2026.12.5",
+    "validFrom": "2026-12-09",
+    "costAccessSequence": {
+      "MTS": [
+        "C4C",
+        "ERP",
+        "CCP",
+        "PRICE_LIST"
+      ],
+      "NonMTS": [
+        "C4C",
+        "CCD",
+        "CCP",
+        "PRICE_LIST"
+      ]
+    },
+    "stockClassMap": {
+      "MTS": "MTS",
+      "MTS-Z": "MTS",
+      "MTS-2C": "MTS",
+      "OMT": "NonMTS",
+      "SMT": "NonMTS",
+      "CMT": "NonMTS",
+      "MTO": "NonMTS",
+      "MTC": "NonMTS"
+    },
+    "stockClassRules": {
+      "rules": [
+        {
+          "ood": "SAP",
+          "strategyCode": "Z4",
+          "stockClass": "MTS"
+        }
+      ],
+      "default": "NonMTS"
+    },
+    "defaultWarehouse": "1020",
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "SCM_MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "markupPct"
+      },
+      {
+        "id": "FREIGHT_DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "SCM_MARKUP"
+        ],
+        "composite": true,
+        "allocatable": false,
+        "when": "item.includeLandedCost !== false",
+        "ruleField": "landedCostPct",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "FREIGHT",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "SCM_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.freight === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rateRef": "freight"
+      },
+      {
+        "id": "DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "SCM_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.duty === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rateRef": "duty"
+      },
+      {
+        "id": "TARIFF",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "SCM_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "item.includeTariff !== false",
+          "rule.tariff === true"
+        ],
+        "rateRef": "tariff",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "ANTICIPATED_COST_INCREASE",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "SCM_MARKUP",
+          "FREIGHT_DUTY",
+          "FREIGHT",
+          "DUTY",
+          "TARIFF"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "extraFactorPct"
+      },
+      {
+        "id": "PICK_CHARGE",
+        "type": "PER_LINE",
+        "amount": 21,
+        "when": [
+          "item.includePick !== false",
+          "rule.pick === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "timesItemField": "picks",
+        "timesDefault": 1,
+        "currency": "EUR"
+      }
+    ],
+    "constraints": [
+      {
+        "id": "MOLV",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "minRef": "molv",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "MOQ",
+        "type": "CONSTRAINT",
+        "kind": "MIN_QTY",
+        "minRef": "moq",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "in-house-rules-sheet",
+      "authoredAt": "2026-12-03T00:00:00Z"
+    },
+    "resolution": [],
+    "fx": {
+      "targetItemField": "priceCurrency",
+      "convertAt": "BASE"
+    },
+    "ruleTable": {
+      "rows": [
+        {
+          "no": 1,
+          "description": "Customer: Europe / Warehouse: Europe / Supplier: India \u2014 Non-MTS",
+          "when": {
+            "ood": "SAP",
+            "supplierCountry": "IN",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 8,
+            "extraFactorLabel": "Anticipated cost increase (supplier in India)",
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": false
+          }
+        },
+        {
+          "no": 2,
+          "description": "Customer: Europe / Warehouse: Europe / Supplier: not India \u2014 Non-MTS",
+          "when": {
+            "ood": "SAP",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "Anticipated cost increase",
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": false
+          }
+        },
+        {
+          "no": 3,
+          "description": "Customer: Europe / Warehouse: outside Europe / Supplier: India \u2014 Non-MTS",
+          "when": {
+            "supplierCountry": "IN",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 8,
+            "extraFactorLabel": "Anticipated cost increase (supplier in India)",
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": false
+          }
+        },
+        {
+          "no": 4,
+          "description": "Customer: Europe / Warehouse: outside Europe / Supplier: not India \u2014 Non-MTS",
+          "when": {
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "Anticipated cost increase",
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": false
+          }
+        },
+        {
+          "no": 5,
+          "description": "Customer: Europe / Warehouse: Europe / Supplier: India",
+          "when": {
+            "ood": "SAP",
+            "supplierCountry": "IN"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 8,
+            "extraFactorLabel": "Anticipated cost increase (supplier in India)",
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 6,
+          "description": "Customer: Europe / Warehouse: Europe / Supplier: not India",
+          "when": {
+            "ood": "SAP"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "Anticipated cost increase",
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 7,
+          "description": "Customer: Europe / Warehouse: outside Europe / Supplier: India",
+          "when": {
+            "supplierCountry": "IN"
+          },
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 8,
+            "extraFactorLabel": "Anticipated cost increase (supplier in India)",
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 8,
+          "description": "Customer: Europe / Warehouse: outside Europe / Supplier: not India",
+          "when": {},
+          "result": {
+            "markupPct": 4.8,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "Anticipated cost increase",
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "region": "AMERICAS",
+    "salesOrg": "*",
+    "version": "2026.12.7",
+    "status": "ACTIVE",
+    "validTo": null,
+    "supersedes": "2026.12.6",
+    "validFrom": "2026-12-09",
+    "resolution": [
+      {
+        "id": "RES_JDE_E1",
+        "originOfData": "SMA",
+        "costBasis": "WEIGHTED_AVG",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "defaultWarehouse": "LG01",
+    "stockClassMap": {
+      "MTS": "MTS",
+      "MTS-Z": "MTS",
+      "MTS-2C": "MTS",
+      "OMT": "NonMTS",
+      "SMT": "NonMTS",
+      "CMT": "NonMTS",
+      "MTO": "NonMTS",
+      "MTC": "NonMTS"
+    },
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "LCA_HANDLING",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "markupPct"
+      },
+      {
+        "id": "FREIGHT_DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "LCA_HANDLING"
+        ],
+        "composite": true,
+        "allocatable": false,
+        "when": "item.includeLandedCost !== false",
+        "ruleField": "landedCostPct",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "FREIGHT",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "LCA_HANDLING"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.freight === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rateRef": "freight"
+      },
+      {
+        "id": "DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "LCA_HANDLING"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.duty === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rateRef": "duty"
+      },
+      {
+        "id": "TARIFF",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "LCA_HANDLING"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "item.includeTariff !== false",
+          "rule.tariff === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rateRef": "tariff"
+      },
+      {
+        "id": "ANTICIPATED_COST_INCREASE",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "LCA_HANDLING",
+          "FREIGHT_DUTY",
+          "FREIGHT",
+          "DUTY",
+          "TARIFF"
+        ],
+        "when": "item.includeMarkup !== false",
+        "ruleField": "extraFactorPct",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "PICK_CHARGE",
+        "type": "PER_LINE",
+        "amount": 34,
+        "when": [
+          "item.includePick !== false",
+          "rule.pick === true"
+        ],
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "timesItemField": "picks",
+        "timesDefault": 1
+      }
+    ],
+    "constraints": [
+      {
+        "id": "MOLV",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "minRef": "molv",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "MOQ",
+        "type": "CONSTRAINT",
+        "kind": "MIN_QTY",
+        "minRef": "moq",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "in-house-rules-sheet",
+      "authoredAt": "2026-12-03T00:00:00Z"
+    },
+    "landedCostRates": {
+      "source": "API6",
+      "fields": [
+        "freight",
+        "duty",
+        "tariff"
+      ]
+    },
+    "costAccessSequence": {
+      "MTS": [
+        "C4C",
+        "JDE_E1",
+        "CCP",
+        "PRICE_LIST"
+      ],
+      "NonMTS": [
+        "C4C",
+        "ERP",
+        "CCP",
+        "PRICE_LIST"
+      ]
+    },
+    "ruleTable": {
+      "rows": [
+        {
+          "no": 1,
+          "description": "Mexico: like Americas non local, but 10.5 % SCM markup (sheet comment says 10 %) \u2014 Non-MTS",
+          "when": {
+            "salesTerritory": "MX",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 10.5,
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 2,
+          "description": "Americas Direct Ship (Denver) \u2014 Non-MTS",
+          "when": {
+            "warehouse": "AV01",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 3,
+          "description": "Americas Direct Ship (Fort Wayne) \u2014 Non-MTS",
+          "when": {
+            "warehouse": "FW01",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 4,
+          "description": "Americas Direct Ship (TSS Brazil) \u2014 Non-MTS",
+          "when": {
+            "warehouse": "LI01",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 5,
+          "description": "Americas Direct Ship (Denver) \u2014 Non-MTS",
+          "when": {
+            "warehouse": "SJ01",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 6,
+          "description": "Americas local (rules 51, 52 and 53 - Latin America - give the same result) \u2014 Non-MTS",
+          "when": {
+            "ood": "SMA",
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 6.7,
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 7,
+          "description": "Americas non local \u2014 Non-MTS",
+          "when": {
+            "stockClass": "NonMTS"
+          },
+          "result": {
+            "markupPct": 6.7,
+            "pick": true,
+            "freight": true,
+            "duty": true,
+            "tariff": true
+          }
+        },
+        {
+          "no": 8,
+          "description": "Mexico: like Americas non local, but 10.5 % SCM markup (sheet comment says 10 %)",
+          "when": {
+            "salesTerritory": "MX"
+          },
+          "result": {
+            "markupPct": 10.5,
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 9,
+          "description": "Americas Direct Ship (Denver)",
+          "when": {
+            "warehouse": "AV01"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 10,
+          "description": "Americas Direct Ship (Fort Wayne)",
+          "when": {
+            "warehouse": "FW01"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 11,
+          "description": "Americas Direct Ship (TSS Brazil)",
+          "when": {
+            "warehouse": "LI01"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 12,
+          "description": "Americas Direct Ship (Denver)",
+          "when": {
+            "warehouse": "SJ01"
+          },
+          "result": {
+            "markupPct": 0,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 13,
+          "description": "Americas local (rules 51, 52 and 53 - Latin America - give the same result)",
+          "when": {
+            "ood": "SMA"
+          },
+          "result": {
+            "markupPct": 6.7,
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 14,
+          "description": "Americas non local",
+          "when": {},
+          "result": {
+            "markupPct": 6.7,
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "region": "CHINA",
+    "salesOrg": "*",
+    "version": "2026.12.5",
+    "status": "ACTIVE",
+    "supersedes": "2026.12.4",
+    "validFrom": "2026-12-09",
+    "validTo": null,
+    "defaultWarehouse": "CNSHS1",
+    "resolution": [
+      {
+        "id": "RES_JDE_CHINA",
+        "originOfData": "CN",
+        "costBasis": "MOVING_AVG",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "RES_SAP_EUROPE_FALLBACK",
+        "originOfData": "SAP",
+        "fallback": [
+          "RES_JDE_CHINA"
+        ],
+        "costBasis": "SUPPLIER_CATALOG",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "stockClassMap": {
+      "MTS": "MTS",
+      "MTS-Z": "MTS",
+      "MTS-2C": "MTS",
+      "OMT": "NonMTS",
+      "SMT": "NonMTS",
+      "CMT": "NonMTS",
+      "MTO": "NonMTS",
+      "MTC": "NonMTS"
+    },
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "marginRules": [
+      {
+        "id": "CN_SEGMENT_AUT",
+        "when": "item.segment === 'AUT'",
+        "marginPct": 35,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "CN_SEGMENT_IND",
+        "when": "item.segment === 'IND'",
+        "marginPct": 65,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "FREIGHT_DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "composite": true,
+        "allocatable": false,
+        "when": "item.includeLandedCost !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "landedCostPct"
+      },
+      {
+        "id": "LCS_MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "FREIGHT_DUTY"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "markupPct"
+      },
+      {
+        "id": "FREIGHT",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "FREIGHT_DUTY",
+          "LCS_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.freight === true"
+        ],
+        "rateRef": "freight",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "FREIGHT_DUTY",
+          "LCS_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.duty === true"
+        ],
+        "rateRef": "duty",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "TARIFF",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "FREIGHT_DUTY",
+          "LCS_MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "item.includeTariff !== false",
+          "rule.tariff === true"
+        ],
+        "rateRef": "tariff",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "LCE_MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "FREIGHT_DUTY",
+          "LCS_MARKUP",
+          "FREIGHT",
+          "DUTY",
+          "TARIFF"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "extraFactorPct"
+      },
+      {
+        "id": "PICK_CHARGE",
+        "type": "PER_LINE",
+        "amount": 0,
+        "when": [
+          "item.includePick !== false",
+          "rule.pick === true"
+        ],
+        "timesItemField": "picks",
+        "timesDefault": 1,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      }
+    ],
+    "constraints": [
+      {
+        "id": "MOLV_MTS",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "minRef": "molv",
+        "mode": "QUANTITY",
+        "on": "SELL_PRICE",
+        "when": "item.stockClass === 'MTS'",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "MOLV_NONMTS",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "minRef": "molv",
+        "mode": "QUANTITY",
+        "on": "COST",
+        "when": "item.stockClass === 'NonMTS'",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "rules": [
+          {
+            "id": "PCN_1",
+            "label": "PCN rule 1: S_MRC, MTO/MTC \u2014 250 USD",
+            "when": "item.supplier === 'S_MRC'",
+            "min": 250,
+            "currency": "USD"
+          },
+          {
+            "id": "PCN_2",
+            "label": "PCN rule 2: S_SHA, MTO/MTC \u2014 797.3 CNY",
+            "when": "item.supplier === 'S_SHA'",
+            "min": 797.3,
+            "currency": "CNY"
+          },
+          {
+            "id": "PCN_3",
+            "label": "PCN rule 3: P_HLG, MTO/MTC \u2014 166 EUR",
+            "when": "item.supplier === 'P_HLG'",
+            "min": 166,
+            "currency": "EUR"
+          },
+          {
+            "id": "PCN_5",
+            "label": "PCN rule 5: P_BRW, MTO/MTC \u2014 1225 CNY",
+            "when": "item.supplier === 'P_BRW'",
+            "min": 1225,
+            "currency": "CNY"
+          },
+          {
+            "id": "PCN_6",
+            "label": "PCN rule 6: U_FWN, MTO/MTC \u2014 250 USD",
+            "when": "item.supplier === 'U_FWN'",
+            "min": 250,
+            "currency": "USD"
+          },
+          {
+            "id": "PCN_7",
+            "label": "PCN rule 7: P_LIV, MTO/MTC \u2014 300 EUR",
+            "when": "item.supplier === 'P_LIV'",
+            "min": 300,
+            "currency": "EUR"
+          },
+          {
+            "id": "PCN_8",
+            "label": "PCN rule 8: P_RTH, MTO/MTC \u2014 115 GBP",
+            "when": "item.supplier === 'P_RTH'",
+            "min": 115,
+            "currency": "GBP"
+          },
+          {
+            "id": "PCN_9",
+            "label": "PCN rule 9: U_STW, MTO/MTC \u2014 250 USD",
+            "when": "item.supplier === 'U_STW'",
+            "min": 250,
+            "currency": "USD"
+          },
+          {
+            "id": "PCN_10",
+            "label": "PCN rule 10: S_BNG, MTO/MTC \u2014 166 EUR",
+            "when": "item.supplier === 'S_BNG'",
+            "min": 166,
+            "currency": "EUR"
+          },
+          {
+            "id": "PCN_11",
+            "label": "PCN rule 11: E_TUR, MTO/MTC \u2014 500 EUR",
+            "when": "item.supplier === 'E_TUR'",
+            "min": 500,
+            "currency": "EUR"
+          },
+          {
+            "id": "PCN_12",
+            "label": "PCN rule 12: A_CON, MTO/MTC \u2014 150 EUR",
+            "when": "item.supplier === 'A_CON'",
+            "min": 150,
+            "currency": "EUR"
+          },
+          {
+            "id": "PCN_13",
+            "label": "PCN rule 13: E_TWC, MTO/MTC \u2014 80 GBP",
+            "when": "item.supplier === 'E_TWC'",
+            "min": 80,
+            "currency": "GBP"
+          },
+          {
+            "id": "PCN_41",
+            "label": "PCN rule 41: E_MLT / category TW, MTO/MTC \u2014 400 EUR",
+            "when": [
+              "item.supplier === 'E_MLT'",
+              "item.productCategory === 'TW'"
+            ],
+            "min": 400,
+            "currency": "EUR"
+          }
+        ]
+      }
+    ],
+    "fx": {
+      "targetCurrency": "CNY",
+      "rateType": "ONLINE_DAILY",
+      "position": "FINAL"
+    },
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "in-house-rules-sheet",
+      "authoredAt": "2026-12-03T00:00:00Z"
+    },
+    "costAccessSequence": {
+      "MTS": [
+        "C4C",
+        "JDE_CHINA",
+        "ERP",
+        "CCP",
+        "PRICE_LIST"
+      ],
+      "NonMTS": [
+        "C4C",
+        "CCD",
+        "CCP",
+        "PRICE_LIST"
+      ]
+    },
+    "ruleTable": {
+      "rows": [
+        {
+          "no": 1,
+          "description": "Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV",
+          "when": {
+            "ood": "CN",
+            "stockClass": "MTS"
+          },
+          "result": {
+            "landedCostPct": 0,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 2,
+          "description": "Customer = China / Warehouse = Europe / Supplier country Vietnam: landed cost + LCS + LCE markup (MTS and Non-MTS)",
+          "when": {
+            "ood": "SAP",
+            "supplierCountry": "VN"
+          },
+          "result": {
+            "landedCostPct": 21,
+            "markupPct": 3.7,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "LCE Markup",
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 3,
+          "description": "Customer = China / Warehouse = Europe / Supplier country US: landed cost + LCS + LCE markup (MTS and Non-MTS)",
+          "when": {
+            "ood": "SAP",
+            "supplierCountry": "US"
+          },
+          "result": {
+            "landedCostPct": 32,
+            "markupPct": 3.7,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "LCE Markup",
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 4,
+          "description": "Customer = China / Warehouse = Europe / any other supplier country (also China): landed cost + LCS + LCE markup (MTS and Non-MTS)",
+          "when": {
+            "ood": "SAP"
+          },
+          "result": {
+            "landedCostPct": 21,
+            "markupPct": 3.7,
+            "extraFactorPct": 6,
+            "extraFactorLabel": "LCE Markup",
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 5,
+          "description": "Else case MTS China (all warehouses) - \"should not be used for real cases\"",
+          "active": false,
+          "when": {
+            "stockClass": "MTS"
+          },
+          "result": {
+            "landedCostPct": 0,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 6,
+          "description": "Customer = China / Supplier country China / Non-MTS, cost found in JDE China: no landed cost, LCS markup",
+          "when": {
+            "ood": "CN",
+            "supplierCountry": "CN"
+          },
+          "result": {
+            "landedCostPct": 0,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 7,
+          "description": "Customer = China / Supplier country US / Non-MTS, cost found in JDE China: fixed landed cost, LCS markup",
+          "when": {
+            "ood": "CN",
+            "supplierCountry": "US"
+          },
+          "result": {
+            "landedCostPct": 32,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 8,
+          "description": "Customer = China / Supplier country Vietnam / Non-MTS, cost found in JDE China: fixed landed cost, LCS markup",
+          "when": {
+            "ood": "CN",
+            "supplierCountry": "VN"
+          },
+          "result": {
+            "landedCostPct": 10,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 9,
+          "description": "Customer = China / Supplier country Korea / Non-MTS, cost found in JDE China: fixed landed cost, LCS markup",
+          "when": {
+            "ood": "CN",
+            "supplierCountry": "KR"
+          },
+          "result": {
+            "landedCostPct": 5,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 10,
+          "description": "Customer = China / any other supplier country / Non-MTS, cost found in JDE China: fixed landed cost, LCS markup",
+          "when": {
+            "ood": "CN"
+          },
+          "result": {
+            "landedCostPct": 21,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 11,
+          "description": "General else case for China - \"should not be used\" (technical / debugging)",
+          "active": false,
+          "when": {},
+          "result": {
+            "landedCostPct": 0,
+            "markupPct": 3.7,
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "region": "INDIA",
+    "salesOrg": "*",
+    "version": "2026.12.6",
+    "status": "ACTIVE",
+    "supersedes": "2026.12.5",
+    "validFrom": "2026-12-09",
+    "validTo": null,
+    "resolution": [
+      {
+        "id": "RES_LOCAL",
+        "originOfData": "IN",
+        "costBasis": "STANDARD",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "stockClassMap": {
+      "MTS": "MTS",
+      "MTS-Z": "MTS",
+      "MTS-2C": "MTS",
+      "OMT": "NonMTS",
+      "SMT": "NonMTS",
+      "CMT": "NonMTS",
+      "MTO": "NonMTS",
+      "MTC": "NonMTS"
+    },
+    "defaultWarehouse": "LCI",
+    "marginRules": [
+      {
+        "id": "IN_TSSB_90",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in PG,PH,PS,PT,RG,RS,RT,TG,TJ,PR,RR"
+        ],
+        "marginPct": 90,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_80",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in YV,YU,WA,WD,WK,WM,WN,WS,WX,WW,PD,AP,AD,AR,AW,RH,PQ,RQ,RD,WE,TV,TP,DV,TB,RV,TE,PE,RE,TT,RN,PV,PU,RU"
+        ],
+        "marginPct": 80,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_65",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory in BA,BB,BC,BD,BG,BH,BM,BP,BU,BV,BX,GC,GL,GN,GP,GR,GT,PK"
+        ],
+        "marginPct": 65,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_TSSB_60",
+        "when": [
+          "item.supplier === 'S_BNG'",
+          "item.productCategory === 'T'"
+        ],
+        "marginPct": 60,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_60",
+        "when": "item.productCategory in OA,OB,OC,OD,OE,OF,OG,OH,OI,OJ,OK,OL,OM,ON,OP,OQ,OR,OS,OT,OU,OV,OW,OX,OY,OZ",
+        "marginPct": 60,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_55",
+        "when": "item.productCategory in DC,DD,DF,DK,DP,DU,GB,MR,MX,PF,RF,TC,TM,XK,YC,YE,YF,YK,YR,YW",
+        "marginPct": 55,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_FIXED_80",
+        "when": "item.productCategory === 'YB'",
+        "marginPct": 80,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "IN_DEFAULT_58",
+        "marginPct": 58,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      }
+    ],
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        }
+      },
+      {
+        "id": "MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": "item.includeMarkup !== false",
+        "ruleField": "markupPct",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "FREIGHT_DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP"
+        ],
+        "composite": true,
+        "allocatable": false,
+        "when": "item.includeLandedCost !== false",
+        "ruleField": "landedCostPct",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "FREIGHT",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.freight === true"
+        ],
+        "rateRef": "freight",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.duty === true"
+        ],
+        "rateRef": "duty",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "TARIFF",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "item.includeTariff !== false",
+          "rule.tariff === true"
+        ],
+        "rateRef": "tariff",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      },
+      {
+        "id": "OVERSEAS_MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP",
+          "FREIGHT_DUTY",
+          "FREIGHT",
+          "DUTY",
+          "TARIFF"
+        ],
+        "when": "item.includeMarkup !== false",
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "seed@tss.example",
+          "authoredAt": "2026-08-01T00:00:00Z"
+        },
+        "ruleField": "extraFactorPct"
+      },
+      {
+        "id": "PICK_CHARGE",
+        "type": "PER_LINE",
+        "amount": 0,
+        "when": [
+          "item.includePick !== false",
+          "rule.pick === true"
+        ],
+        "timesItemField": "picks",
+        "timesDefault": 1,
+        "provenance": {
+          "source": "HUMAN",
+          "authoredBy": "config@tss",
+          "authoredAt": "2026-12-09T00:00:00Z"
+        }
+      }
+    ],
+    "constraints": [
+      {
+        "id": "MOLV_MTS",
+        "type": "CONSTRAINT",
+        "kind": "FLOOR",
+        "mode": "QUANTITY",
+        "on": "SELL_PRICE",
+        "when": [
+          "item.stockClass === 'MTS'",
+          "item.supplier !== 'S_BNG'"
+        ],
+        "rules": [
+          {
+            "id": "IN_CUST_MTS",
+            "label": "Customer MOLV for MTS articles (rule 58): 2000 INR \u2014 not for supplier S_BNG (TSS Bengaluru)",
+            "min": 2000,
+            "currency": "INR"
+          }
+        ],
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "BI338_XL_PM_MOLV_IN.xlsm (owner)",
+          "authoredAt": "2026-12-02T09:35:19Z"
+        }
+      }
+    ],
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "in-house-rules-sheet",
+      "authoredAt": "2026-12-03T00:00:00Z"
+    },
+    "costAccessSequence": {
+      "MTS": [
+        "C4C",
+        "FS",
+        "ERP",
+        "CCP",
+        "PRICE_LIST"
+      ],
+      "NonMTS": [
+        "C4C",
+        "FS",
+        "CCD",
+        "CCP",
+        "PRICE_LIST"
+      ]
+    },
+    "ruleTable": {
+      "rows": [
+        {
+          "no": 1,
+          "description": "India local: warehouse India",
+          "when": {
+            "ood": "IN"
+          },
+          "result": {
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        },
+        {
+          "no": 2,
+          "description": "India non local: any other warehouse (transport cost for India)",
+          "when": {},
+          "result": {
+            "extraFactorPct": 40,
+            "extraFactorLabel": "Transp. Cost for India",
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          }
+        }
+      ]
+    }
   }
 ]

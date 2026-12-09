@@ -63,3 +63,14 @@ test('two suppliers may not share a name or alias (the line would be ambiguous),
     { supplier: 'A', aliases: ['x'], terms: { mov: '1' } }, { supplier: 'B', aliases: ['X'], terms: { mov: '2' } }] })), /names two different suppliers/);
   assert.match(errorsOf(optionRegion({ constraints: [{ id: 'S', type: 'CONSTRAINT', kind: 'STEP', step: '1', on: 'SELL_PRICE', provenance: prov2 }] })), /on SELL_PRICE/);
 });
+
+test('exceptions: a region keeps its special items in ONE group, and they are validated like the rest', () => {
+  const { validateRegionConfig } = require('..');
+  const prov = { source: 'HUMAN', authoredBy: 't', authoredAt: '2026-01-01T00:00:00Z' };
+  const doc = (exceptions) => ({ region: 'X', salesOrg: '*', version: '1', status: 'ACTIVE', validFrom: '2026-01-01', resolution: [], provenance: prov,
+    buildUp: [{ id: 'BASE_COST', type: 'BASE', provenance: prov }], exceptions });
+  assert.equal(validateRegionConfig(doc({ steps: [{ id: 'PACKAGING', type: 'ADDER', amount: '1', afterMargin: true, provenance: prov }], fixedPriceUnit: 1 })), true);
+  assert.throws(() => validateRegionConfig(doc({ steps: [{ id: 'BAD', type: 'FACTOR', provenance: prov }] })), (e) => e.name === 'ConfigValidationError'); // a FACTOR still needs its basis
+  assert.throws(() => validateRegionConfig(doc({ steps: [{ id: 'BASE_COST', type: 'ADDER', amount: '1', provenance: prov }] })), (e) => JSON.stringify(e.details).includes('Duplicate')); // ids stay unique across the group
+  assert.throws(() => validateRegionConfig(doc({ somethingElse: 1 })), (e) => e.name === 'ConfigValidationError');
+});

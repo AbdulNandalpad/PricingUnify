@@ -2,7 +2,7 @@ const path = require('node:path');
 const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 // The SAME grammar the kernel evaluates with — a `when` that validates here is one price() can run.
-const { checkWhen, RULE_CONDITION_FIELDS } = require('@tss-pricing/engine-core');
+const { checkWhen, RULE_CONDITION_FIELDS, hoistExceptions } = require('@tss-pricing/engine-core');
 
 const SCHEMA_FILES = [
   'provenance.schema.json',
@@ -189,7 +189,7 @@ function validateAgainst(schemaFile, doc) {
 
 function validateRegionConfig(config) {
   validateAgainst('region-config.schema.json', config);
-  const businessErrors = checkBusinessRules(config);
+  const businessErrors = checkBusinessRules(hoistExceptions(config)); // the exceptions group is checked exactly like the rest
   if (businessErrors.length > 0) {
     throw new ConfigValidationError('RegionPricingConfig failed business-rule validation', businessErrors);
   }

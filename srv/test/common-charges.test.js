@@ -66,10 +66,10 @@ test('tomorrow we might have it: China pick switched on by configuration alone (
   assert.equal(on.result.unitPrice, '105.8'); // 100 x 1.037 + 21 / 10
 });
 
-test('tomorrow we might have it: India markup switched on by configuration alone (rule 8, 10 %)', async () => {
+test('tomorrow we might have it: India markup switched on by configuration alone (rule 1, 10 %)', async () => {
   const off = await price('INDIA', { partNumber: 'IN-T100', ood: 'IN' });
   assert.equal(off.result.unitPrice, '100');
-  const { priceDate } = await save('INDIA', 'T-MARKUP', (cfg) => { cfg.ruleTable.rows.find((r) => r.no === 8).result.markupPct = 10; });
+  const { priceDate } = await save('INDIA', 'T-MARKUP', (cfg) => { cfg.ruleTable.rows.find((r) => r.no === 1).result.markupPct = 10; });
   const on = await price('INDIA', { partNumber: 'IN-T100', ood: 'IN' }, { priceDate });
   assert.equal(on.status, 'PRICED', JSON.stringify(on.missing));
   assert.equal(on.result.unitPrice, '110');
@@ -97,7 +97,7 @@ test('tariff has the same rate source as freight and duty in every region: the s
   const saved = await fetch(`${BASE}/rest/config/saveSupplierConfig`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: as('bob') }, body: JSON.stringify({ payload: doc }) });
   assert.equal(saved.status, 200);
   const item = { supplier: 'ALLCHG', warehouse: 'W9' };
-  // INDIA, local line (rule 8): markup none, freight + duty + tariff of 100 -> 100 x (1 + 0.10 + 0.05 + 0.08) = 123
+  // INDIA, local line (rule 1): markup none, freight + duty + tariff of 100 -> 100 x (1 + 0.10 + 0.05 + 0.08) = 123
   assert.equal((await price('INDIA', { partNumber: 'IN-T100', ood: 'IN', ...item })).result.unitPrice, '100');
   const { priceDate } = await save('INDIA', 'T-ALL', (cfg) => turnOn(cfg, 'freight', 'duty', 'tariff'));
   const on = await price('INDIA', { partNumber: 'IN-T100', ood: 'IN', ...item }, { priceDate });

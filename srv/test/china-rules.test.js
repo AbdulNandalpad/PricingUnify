@@ -50,11 +50,11 @@ for (const [name, item, expected] of cases) {
 
 test('the trace names the rule that decided the line (so the user can see why)', async () => {
   const line = await price({ partNumber: 'CN-P003', ood: 'SAP', supplierCountry: 'VN' });
-  assert.equal(line.trace.rule.no, 17);
-  assert.equal(line.trace.steps.find((s) => s.id === 'FREIGHT_DUTY').note.rule.no, 17);
-  assert.equal(line.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.rule.no, 17);
+  assert.equal(line.trace.rule.no, 2);
+  assert.equal(line.trace.steps.find((s) => s.id === 'FREIGHT_DUTY').note.rule.no, 2);
+  assert.equal(line.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.rule.no, 2);
   const jde = await price({ partNumber: 'CN-T100', ood: 'CN' });
-  assert.equal(jde.trace.rule.no, 15);
+  assert.equal(jde.trace.rule.no, 1);
   assert.equal(jde.trace.steps.find((s) => s.id === 'LCE_MARKUP').note.noRuleValue, 'extraFactorPct'); // JDE China: no LCE factor in that row
 });
 

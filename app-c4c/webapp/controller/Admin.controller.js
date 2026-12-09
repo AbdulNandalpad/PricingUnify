@@ -521,6 +521,20 @@ sap.ui.define([
             }),
             // RULE TABLE (decision table): one row = one scenario; blue columns = when it applies, orange = what it gives.
             // optional calculations a region can switch on (supplier MOV on the cost, quoted lead time)
+            // EXCEPTIONS: what only this region needs (aerospace), kept in one group of the configuration; shown here, kept untouched on save
+            exceptionsText: (function () {
+              var ex = config.exceptions;
+              if (!ex) { return ""; }
+              var parts = [];
+              if ((ex.steps || []).length) { parts.push("Charges: " + ex.steps.map(function (s) { return s.id; }).join(", ")); }
+              if ((ex.supplierTerms || []).length) { parts.push("Own supplier terms: " + ex.supplierTerms.length); }
+              if (ex.costMinimum) { parts.push("Minimum order value on the cost"); }
+              if (ex.leadTime) { parts.push("Quoted lead time"); }
+              if (ex.fixedPriceUnit !== undefined) { parts.push("Fixed price unit " + ex.fixedPriceUnit); }
+              if ((ex.constraints || []).length) { parts.push("Order rules: " + ex.constraints.map(function (x) { return x.id; }).join(", ")); }
+              if ((ex.marginRules || []).length) { parts.push("Margin rules: " + ex.marginRules.map(function (x) { return x.id; }).join(", ")); }
+              return parts.join(" · ");
+            }()),
             costMinMin: config.costMinimum && config.costMinimum.min !== undefined ? String(config.costMinimum.min) : "",
             costMinRef: (config.costMinimum && config.costMinimum.minRef) || "",
             ltOn: !!config.leadTime,
@@ -534,7 +548,7 @@ sap.ui.define([
             // a condition column is shown only when some rule of this region uses it; "Condition" in the toolbar shows the others
             showCond: (function () {
               var flags = {};
-              ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg"].forEach(function (k) {
+              ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg", "itemType"].forEach(function (k) {
                 flags[k] = ((config.ruleTable && config.ruleTable.rows) || []).some(function (r) { return !!(r.when && r.when[k]); });
               });
               return flags;
@@ -555,7 +569,7 @@ sap.ui.define([
                 no: String(r.no), active: r.active !== false, description: r.description || "",
                 ood: w.ood || "", warehouse: w.warehouse || "", stockClass: w.stockClass || "", supplierCountry: w.supplierCountry || "",
                 supplier: w.supplier || "", salesTerritory: w.salesTerritory || "", productCategory: w.productCategory || "",
-                segment: w.segment || "", salesOrg: w.salesOrg || "",
+                segment: w.segment || "", salesOrg: w.salesOrg || "", itemType: w.itemType || "",
                 landedCostPct: pct(res.landedCostPct), markupPct: pct(res.markupPct), extraFactorPct: pct(res.extraFactorPct),
                 extraFactorLabel: res.extraFactorLabel || "", pick: res.pick === true,
                 freight: res.freight === true, duty: res.duty === true, tariff: res.tariff === true
@@ -721,7 +735,7 @@ sap.ui.define([
       var rows = this._vm().getProperty("/sheet/ruleRows");
       // the system gives every new rule the next number nobody uses in this region (the number is never typed, so it can never be used twice)
       var next = rows.reduce(function (max, r) { var n = Number(r.no); return Number.isFinite(n) && n > max ? n : max; }, 0) + 1;
-      rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "", segment: "", salesOrg: "",
+      rows.push({ no: String(next), active: true, description: "", ood: "", warehouse: "", stockClass: "", supplierCountry: "", supplier: "", salesTerritory: "", productCategory: "", segment: "", salesOrg: "", itemType: "",
         landedCostPct: "", markupPct: "", extraFactorPct: "", extraFactorLabel: "", pick: false, freight: false, duty: false, tariff: false });
       this._vm().setProperty("/sheet/ruleRows", rows);
     },
@@ -891,7 +905,7 @@ sap.ui.define([
           }
           seen[no] = true;
           var when = {};
-          ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg"].forEach(function (k) {
+          ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg", "itemType"].forEach(function (k) {
             var v = String(r[k] || "").trim();
             if (v) { when[k] = v; }
           });

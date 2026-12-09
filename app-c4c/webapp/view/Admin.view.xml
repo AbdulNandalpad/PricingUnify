@@ -97,6 +97,7 @@
                             <MenuItem text="{i18n>ruleColCategory}"><customData><core:CustomData key="cond" value="productCategory"/></customData></MenuItem>
                             <MenuItem text="{i18n>ruleColSegment}"><customData><core:CustomData key="cond" value="segment"/></customData></MenuItem>
                             <MenuItem text="{i18n>ruleColSalesOrg}"><customData><core:CustomData key="cond" value="salesOrg"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColItemType}"><customData><core:CustomData key="cond" value="itemType"/></customData></MenuItem>
                           </items>
                         </Menu>
                       </menu>
@@ -120,6 +121,7 @@
                       <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/productCategory}"><Text text="{i18n>ruleColCategory}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/segment}"><Text text="{i18n>ruleColSegment}"/></Column>
                       <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/salesOrg}"><Text text="{i18n>ruleColSalesOrg}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/itemType}"><Text text="{i18n>ruleColItemType}"/></Column>
                       <Column width="6.5rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showFd}"><Text text="{i18n>ruleColFd}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showMarkup}"><Text text="{i18n>ruleColMarkup}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtra}"/></Column>
@@ -149,6 +151,7 @@
                           <Input value="{vm>productCategory}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>segment}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>salesOrg}" placeholder="{i18n>ruleAny}"/>
+                          <Input value="{vm>itemType}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>landedCostPct}" textAlign="End"/>
                           <Input value="{vm>markupPct}" textAlign="End"/>
                           <Input value="{vm>extraFactorPct}" textAlign="End"/>
@@ -203,6 +206,10 @@
 
               <Panel headerText="{i18n>advanced}" class="adminCard" width="auto" expandable="true" expanded="false">
                 <VBox>
+              <VBox visible="{= !!${vm>/sheet/exceptionsText} }" class="sapUiSmallMargin">
+                <Title text="{i18n>exceptionsTitle}" level="H5"/>
+                <Text text="{vm>/sheet/exceptionsText}" class="adminHint"/>
+              </VBox>
               <Panel class="adminCard" width="auto" expandable="true" expanded="false">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>optionsTitle}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>optionsHint}" class="adminHint sapUiSmallMargin"/>

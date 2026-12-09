@@ -8,14 +8,14 @@ Writes <out-dir>/region-config.json (an array with one document). Point <out-dir
 script or committed to the repository — every value (SCM, packaging, carriage, pick, supplier terms) is read from the workbook here.
 
 What the workbook does, and where it lands in the region configuration (see CLAUDE.md, Decision Log 2026-12-04):
-  converted cost = MAX(cost, supplier MOV / qty) x FX     -> costMinimum (minRef mov) + fx (convert at base to the price currency)
-  SCM on the converted cost                                -> FACTOR SCM
-  freight & duty (one % per supplier) on the converted cost -> FACTOR FREIGHT_DUTY (rateRef freightDuty, from supplierTerms)
+  converted cost = MAX(cost, supplier MOV / qty) x FX     -> exceptions.costMinimum (minRef mov) + fx (convert at base to the price currency)
+  SCM on the converted cost                                -> common MARKUP step (rules table, markup %)
+  freight & duty (one % per supplier) on the converted cost -> exceptions.steps SUPPLIER_FREIGHT_DUTY (rateRef freightDuty, from supplierTerms)
   margin per customer                                      -> typed per line (customer margin table is NOT built)
-  packaging, carriage (by incoterm), pick - after margin   -> ADDER / PER_LINE steps flagged afterMargin
-  minimum line value per supplier and currency (price)     -> constraint MLV (FLOOR, PRICE mode, on SELL_PRICE)
-  lead time = supplier + tooling + per-supplier buffer     -> leadTime
-  tooling / NRC line (item type ZTOL)                      -> margin rule 25 %, no packaging/carriage/pick, +1 week
+  packaging, carriage (by incoterm) - after margin         -> exceptions.steps ADDER / PER_LINE flagged afterMargin; pick -> the common PICK_CHARGE (afterMargin)
+  minimum line value per supplier and currency (price)     -> exceptions.constraints MLV (FLOOR, PRICE mode, on SELL_PRICE)
+  lead time = supplier + tooling + per-supplier buffer     -> exceptions.leadTime
+  tooling / NRC line (item type ZTOL)                      -> exceptions.marginRules 25 %, no packaging/carriage/pick, +1 week
 ASSUMPTION: the workbook's packaging and carriage amounts carry no currency (the pick is 30 EUR). They are declared in --charge-currency
 (default GBP, the workbook being UK-based) and converted to the quote currency, which the workbook itself does not do for them.
 """
@@ -96,36 +96,55 @@ def main():
 
     prov = {'source': 'IMPORTED', 'authoredBy': 'aerospace-workbook', 'authoredAt': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')}
     not_tooling = "item.itemType !== 'ZTOL'"
+    scm_pct = dec(Decimal(scm) * 100, '0.00001')
+    step = lambda id_, type_, **kw: {'id': id_, 'type': type_, **kw, 'provenance': prov}
+    flags_off = {'freight': False, 'duty': False, 'tariff': False}
     doc = {
         'region': 'AEROSPACE', 'salesOrg': '*', 'version': '2026.12.0', 'status': 'ACTIVE', 'validFrom': a.valid_from, 'validTo': None, 'supersedes': None,
         'rounding': {'mode': 'HALF_UP', 'decimalPlaces': 2},
         'resolution': [],
-        'fixedPriceUnit': 1,
         'fx': {'targetItemField': 'priceCurrency', 'convertAt': 'BASE'},
-        'costMinimum': {'minRef': 'mov'},
         'additionalCostMap': add_cost_map,
-        'marginRules': [{'id': 'NRC_TOOLING', 'when': "item.itemType === 'ZTOL'", 'marginPct': '25'}],
-        'leadTime': {'baseField': 'leadTimeWeeks', 'roundUp': True, 'addWeeks': [
-            {'label': 'Tooling lead time', 'itemField': 'toolingLeadTimeWeeks'},
-            {'label': 'Buffer', 'weeksRef': 'leadBuffer', 'when': not_tooling},
-            {'label': 'NRC buffer', 'weeks': '1', 'when': "item.itemType === 'ZTOL'"}]},
+        # The SAME structure as every other region: the common charge steps, each switched on or off by the rules table.
         'buildUp': [
-            {'id': 'BASE_COST', 'type': 'BASE'},
-            {'id': 'SCM', 'type': 'FACTOR', 'basis': ['BASE_COST'], 'rate': scm, 'when': 'item.includeMarkup !== false'},
-            {'id': 'FREIGHT_DUTY', 'type': 'FACTOR', 'basis': ['BASE_COST'], 'rateRef': 'freightDuty', 'when': 'item.includeLandedCost !== false'},
-            {'id': 'PACKAGING', 'type': 'ADDER', 'amount': packaging.group(1), 'currency': a.charge_currency, 'afterMargin': True,
-             'when': [not_tooling, 'item.individualPackaging !== false']},
-            {'id': 'CARRIAGE', 'type': 'PER_LINE', 'amount': carriage_amount, 'currency': a.charge_currency, 'afterMargin': True,
-             'when': [not_tooling, 'item.incoterm in ' + ','.join(carriage_terms + ['DPU'] if 'DPU' not in carriage_terms else carriage_terms)]},
-            {'id': 'PICK_CHARGE', 'type': 'PER_LINE', 'amount': pick, 'currency': 'EUR', 'afterMargin': True, 'timesItemField': 'picks', 'timesDefault': '1',
-             'when': [not_tooling, 'item.includePick !== false']},
+            step('BASE_COST', 'BASE'),
+            step('MARKUP', 'FACTOR', basis=['BASE_COST'], when='item.includeMarkup !== false', ruleField='markupPct'),
+            step('FREIGHT_DUTY', 'FACTOR', basis=['BASE_COST'], composite=True, allocatable=False, when='item.includeLandedCost !== false', ruleField='landedCostPct'),
+            step('FREIGHT', 'FACTOR', basis=['BASE_COST'], when=['item.includeLandedCost !== false', 'rule.freight === true'], rateRef='freight'),
+            step('DUTY', 'FACTOR', basis=['BASE_COST'], when=['item.includeLandedCost !== false', 'rule.duty === true'], rateRef='duty'),
+            step('TARIFF', 'FACTOR', basis=['BASE_COST'], when=['item.includeLandedCost !== false', 'item.includeTariff !== false', 'rule.tariff === true'], rateRef='tariff'),
+            step('ANTICIPATED_COST_INCREASE', 'FACTOR', basis=['BASE_COST', 'MARKUP'], when='item.includeMarkup !== false', ruleField='extraFactorPct'),
+            step('PICK_CHARGE', 'PER_LINE', amount=pick, currency='EUR', afterMargin=True, timesItemField='picks', timesDefault='1',
+                 when=['item.includePick !== false', 'rule.pick === true']),
         ],
-        'constraints': [{'id': 'MLV', 'type': 'CONSTRAINT', 'kind': 'FLOOR', 'mode': 'PRICE', 'on': 'SELL_PRICE', 'minRef': 'mlv'}],
-        'supplierTerms': rows,
+        'ruleTable': {'rows': [
+            {'no': 1, 'description': 'Tooling / NRC lines (item type ZTOL): no pick', 'when': {'itemType': 'ZTOL'},
+             'result': {'markupPct': scm_pct, 'pick': False, **flags_off}, 'provenance': prov},
+            {'no': 2, 'description': 'Every other aerospace line', 'when': {},
+             'result': {'markupPct': scm_pct, 'pick': True, **flags_off}, 'provenance': prov},
+        ]},
+        # Only what aerospace alone needs: its own supplier terms, a minimum order value on the cost, a quoted lead time, a fixed
+        # price unit, a tooling margin, a minimum line value, and the charges added after the margin.
+        'exceptions': {
+            'fixedPriceUnit': 1,
+            'costMinimum': {'minRef': 'mov'},
+            'marginRules': [{'id': 'NRC_TOOLING', 'when': "item.itemType === 'ZTOL'", 'marginPct': '25', 'provenance': prov}],
+            'leadTime': {'baseField': 'leadTimeWeeks', 'roundUp': True, 'addWeeks': [
+                {'label': 'Tooling lead time', 'itemField': 'toolingLeadTimeWeeks'},
+                {'label': 'Buffer', 'weeksRef': 'leadBuffer', 'when': not_tooling},
+                {'label': 'NRC buffer', 'weeks': '1', 'when': "item.itemType === 'ZTOL'"}]},
+            'steps': [
+                step('SUPPLIER_FREIGHT_DUTY', 'FACTOR', basis=['BASE_COST'], rateRef='freightDuty', when='item.includeLandedCost !== false'),
+                step('PACKAGING', 'ADDER', amount=packaging.group(1), currency=a.charge_currency, afterMargin=True,
+                     when=[not_tooling, 'item.individualPackaging !== false']),
+                step('CARRIAGE', 'PER_LINE', amount=carriage_amount, currency=a.charge_currency, afterMargin=True,
+                     when=[not_tooling, 'item.incoterm in ' + ','.join(carriage_terms + ['DPU'] if 'DPU' not in carriage_terms else carriage_terms)]),
+            ],
+            'constraints': [{'id': 'MLV', 'type': 'CONSTRAINT', 'kind': 'FLOOR', 'mode': 'PRICE', 'on': 'SELL_PRICE', 'minRef': 'mlv', 'provenance': prov}],
+            'supplierTerms': rows,
+        },
         'provenance': prov,
     }
-    for el in doc['buildUp']: el['provenance'] = prov
-    for el in doc['constraints'] + doc['marginRules']: el['provenance'] = prov
     import os
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, 'region-config.json')
