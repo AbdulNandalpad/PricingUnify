@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the AEROSPACE region configuration from the aerospace business's quote workbook (.xlsx).
 
-Usage: python3 scripts/build-aerospace-config.py <workbook.xlsx> <out-dir> [--charge-currency GBP] [--valid-from YYYY-MM-DD]
+Usage: python3 scripts/build-aerospace-config.py <workbook.xlsx> <out-dir> [--charge-currency GBP] [--valid-from YYYY-MM-DD] [--version 2026.12.1]
 
 Writes <out-dir>/region-config.json (an array with one document). Point <out-dir> at the PRIVATE config folder
 (`config-private/`, git-ignored, or TSS_CONFIG_DIR_PRIVATE): the workbook is confidential, so NO number from it is kept in this
@@ -54,6 +54,7 @@ def main():
     ap.add_argument('workbook'); ap.add_argument('out')
     ap.add_argument('--charge-currency', default='GBP')
     ap.add_argument('--valid-from', default=datetime.date.today().isoformat())
+    ap.add_argument('--version', default='2026.12.1')  # a NEW version number replaces an older one already deployed
     ap.add_argument('--europe-config', default='config/region-config.json', help='where the shared Additional Cost map is copied from')
     a = ap.parse_args()
     sheets = load(a.workbook)
@@ -100,7 +101,7 @@ def main():
     step = lambda id_, type_, **kw: {'id': id_, 'type': type_, **kw, 'provenance': prov}
     flags_off = {'freight': False, 'duty': False, 'tariff': False}
     doc = {
-        'region': 'AEROSPACE', 'salesOrg': '*', 'version': '2026.12.0', 'status': 'ACTIVE', 'validFrom': a.valid_from, 'validTo': None, 'supersedes': None,
+        'region': 'AEROSPACE', 'salesOrg': '*', 'version': a.version, 'status': 'ACTIVE', 'validFrom': a.valid_from, 'validTo': None, 'supersedes': None,
         'rounding': {'mode': 'HALF_UP', 'decimalPlaces': 2},
         'resolution': [],
         'fx': {'targetItemField': 'priceCurrency', 'convertAt': 'BASE'},
