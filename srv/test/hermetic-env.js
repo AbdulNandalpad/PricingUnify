@@ -22,7 +22,10 @@ function testConfigDir() {
   if (testDir) return testDir;
   const dir = path.join(os.tmpdir(), `tss-test-config-${process.pid}`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of ['region-config.json', 'region-route.json']) fs.copyFileSync(path.join(__dirname, '..', '..', 'config', file), path.join(dir, file));
+  fs.copyFileSync(path.join(__dirname, '..', '..', 'config', 'region-route.json'), path.join(dir, 'region-route.json'));
+  // AEROSPACE holds the business's own figures: tests never price with them (aerospace-region.test.js loads a synthetic AEROSPACE instead)
+  const regions = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'region-config.json'), 'utf8')).filter((d) => d.region !== 'AEROSPACE');
+  fs.writeFileSync(path.join(dir, 'region-config.json'), JSON.stringify(regions));
   // the demo suppliers (ACME, X_SIL, ...) and customers the pinned tests price with — TEST DATA ONLY, never part of the app
   for (const file of ['supplier-config.json', 'party-config.json']) fs.copyFileSync(path.join(__dirname, 'fixtures', file), path.join(dir, file));
   testDir = dir;

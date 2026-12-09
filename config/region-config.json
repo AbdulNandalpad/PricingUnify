@@ -10263,5 +10263,780 @@
         }
       ]
     }
+  },
+  {
+    "region": "AEROSPACE",
+    "salesOrg": "*",
+    "version": "2026.12.1",
+    "status": "ACTIVE",
+    "validFrom": "2026-12-09",
+    "validTo": null,
+    "supersedes": null,
+    "rounding": {
+      "mode": "HALF_UP",
+      "decimalPlaces": 2
+    },
+    "resolution": [],
+    "fx": {
+      "targetItemField": "priceCurrency",
+      "convertAt": "BASE"
+    },
+    "additionalCostMap": {
+      "0": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "1": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      },
+      "2": {
+        "markup": true,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "3": {
+        "markup": false,
+        "landedCost": false,
+        "tariff": false,
+        "pick": false
+      },
+      "4": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": false,
+        "pick": true
+      },
+      "5": {
+        "markup": true,
+        "landedCost": true,
+        "tariff": true,
+        "pick": true
+      }
+    },
+    "provenance": {
+      "source": "IMPORTED",
+      "authoredBy": "aerospace-workbook",
+      "authoredAt": "2026-12-08T10:25:51Z"
+    },
+    "buildUp": [
+      {
+        "id": "BASE_COST",
+        "type": "BASE",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "MARKUP",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": "item.includeMarkup !== false",
+        "ruleField": "markupPct",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "FREIGHT_DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "composite": true,
+        "allocatable": false,
+        "when": "item.includeLandedCost !== false",
+        "ruleField": "landedCostPct",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "FREIGHT",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.freight === true"
+        ],
+        "rateRef": "freight",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "DUTY",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "rule.duty === true"
+        ],
+        "rateRef": "duty",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "TARIFF",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST"
+        ],
+        "when": [
+          "item.includeLandedCost !== false",
+          "item.includeTariff !== false",
+          "rule.tariff === true"
+        ],
+        "rateRef": "tariff",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "ANTICIPATED_COST_INCREASE",
+        "type": "FACTOR",
+        "basis": [
+          "BASE_COST",
+          "MARKUP"
+        ],
+        "when": "item.includeMarkup !== false",
+        "ruleField": "extraFactorPct",
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      },
+      {
+        "id": "PICK_CHARGE",
+        "type": "PER_LINE",
+        "amount": "30",
+        "currency": "EUR",
+        "afterMargin": true,
+        "timesItemField": "picks",
+        "timesDefault": "1",
+        "when": [
+          "item.includePick !== false",
+          "rule.pick === true"
+        ],
+        "provenance": {
+          "source": "IMPORTED",
+          "authoredBy": "aerospace-workbook",
+          "authoredAt": "2026-12-08T10:25:51Z"
+        }
+      }
+    ],
+    "ruleTable": {
+      "rows": [
+        {
+          "no": 1,
+          "description": "Tooling / NRC lines (item type ZTOL): no pick",
+          "when": {
+            "itemType": "ZTOL"
+          },
+          "result": {
+            "markupPct": "4.3",
+            "pick": false,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          },
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        },
+        {
+          "no": 2,
+          "description": "Every other aerospace line",
+          "when": {},
+          "result": {
+            "markupPct": "4.3",
+            "pick": true,
+            "freight": false,
+            "duty": false,
+            "tariff": false
+          },
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        }
+      ]
+    },
+    "exceptions": {
+      "fixedPriceUnit": 1,
+      "costMinimum": {
+        "minRef": "mov"
+      },
+      "marginRules": [
+        {
+          "id": "NRC_TOOLING",
+          "when": "item.itemType === 'ZTOL'",
+          "marginPct": "25",
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        }
+      ],
+      "leadTime": {
+        "baseField": "leadTimeWeeks",
+        "roundUp": true,
+        "addWeeks": [
+          {
+            "label": "Tooling lead time",
+            "itemField": "toolingLeadTimeWeeks"
+          },
+          {
+            "label": "Buffer",
+            "weeksRef": "leadBuffer",
+            "when": "item.itemType !== 'ZTOL'"
+          },
+          {
+            "label": "NRC buffer",
+            "weeks": "1",
+            "when": "item.itemType === 'ZTOL'"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "SUPPLIER_FREIGHT_DUTY",
+          "type": "FACTOR",
+          "basis": [
+            "BASE_COST"
+          ],
+          "rateRef": "freightDuty",
+          "when": "item.includeLandedCost !== false",
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        },
+        {
+          "id": "PACKAGING",
+          "type": "ADDER",
+          "amount": "0.25",
+          "currency": "GBP",
+          "afterMargin": true,
+          "when": [
+            "item.itemType !== 'ZTOL'",
+            "item.individualPackaging !== false"
+          ],
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        },
+        {
+          "id": "CARRIAGE",
+          "type": "PER_LINE",
+          "amount": "10.00",
+          "currency": "GBP",
+          "afterMargin": true,
+          "when": [
+            "item.itemType !== 'ZTOL'",
+            "item.incoterm in DAP,DDP,DPP,DPU"
+          ],
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        }
+      ],
+      "constraints": [
+        {
+          "id": "MLV",
+          "type": "CONSTRAINT",
+          "kind": "FLOOR",
+          "mode": "PRICE",
+          "on": "SELL_PRICE",
+          "minRef": "mlv",
+          "provenance": {
+            "source": "IMPORTED",
+            "authoredBy": "aerospace-workbook",
+            "authoredAt": "2026-12-08T10:25:51Z"
+          }
+        }
+      ],
+      "supplierTerms": [
+        {
+          "supplier": "BS Elastomers",
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.0175",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "200",
+              "USD": "300",
+              "EUR": "200"
+            }
+          }
+        },
+        {
+          "supplier": "Claron - 70487",
+          "aliases": [
+            "Claron",
+            "70487"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "GBP",
+            "freightDuty": "0.01",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "200",
+              "USD": "300",
+              "EUR": "200"
+            }
+          }
+        },
+        {
+          "supplier": "Jetseal - 3138",
+          "aliases": [
+            "Jetseal",
+            "3138"
+          ],
+          "terms": {
+            "mov": "1000",
+            "currency": "USD",
+            "freightDuty": "0.051",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "1600",
+              "USD": "2000",
+              "EUR": "1600"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Albany - 3167",
+          "aliases": [
+            "TSS Albany",
+            "3167"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "USD",
+            "freightDuty": "0.1024",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "400",
+              "USD": "500",
+              "EUR": "400"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Bridgewater - 3023",
+          "aliases": [
+            "TSS Bridgewater",
+            "3023"
+          ],
+          "terms": {
+            "mov": "200",
+            "currency": "EUR",
+            "freightDuty": "0.016",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "300",
+              "USD": "400",
+              "EUR": "300"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Cadley Hill - 3121/532",
+          "aliases": [
+            "TSS Cadley Hill",
+            "3121",
+            "532"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.0085",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "450",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Colmar - 3052",
+          "aliases": [
+            "TSS Colmar",
+            "3052"
+          ],
+          "terms": {
+            "mov": "400",
+            "currency": "USD",
+            "freightDuty": "0.056",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "650",
+              "USD": "800",
+              "EUR": "650"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Conde O Ring - 875",
+          "aliases": [
+            "TSS Conde O Ring"
+          ],
+          "terms": {
+            "mov": "150",
+            "currency": "EUR",
+            "freightDuty": "0.019",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "300",
+              "USD": "400",
+              "EUR": "300"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Conde Other - 875",
+          "aliases": [
+            "TSS Conde Other"
+          ],
+          "terms": {
+            "mov": "150",
+            "currency": "EUR",
+            "freightDuty": "0.019",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "300",
+              "USD": "400",
+              "EUR": "300"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Denver - 574",
+          "aliases": [
+            "TSS Denver",
+            "574"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "USD",
+            "freightDuty": "0.061",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "400",
+              "USD": "500",
+              "EUR": "400"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Fort Wayne - 512",
+          "aliases": [
+            "TSS Fort Wayne",
+            "512"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "USD",
+            "freightDuty": "0.2",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "400",
+              "USD": "500",
+              "EUR": "400"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Helsingoer - 921",
+          "aliases": [
+            "TSS Helsingoer",
+            "921"
+          ],
+          "terms": {
+            "mov": "200",
+            "currency": "EUR",
+            "freightDuty": "0.01",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "500",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Livorno - 638",
+          "aliases": [
+            "TSS Livorno",
+            "638"
+          ],
+          "terms": {
+            "mov": "300",
+            "currency": "EUR",
+            "freightDuty": "0.015",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "500",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Northborough - 3056",
+          "aliases": [
+            "TSS Northborough",
+            "3056"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "USD",
+            "freightDuty": "0.0361",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "450",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Rotherham - 549",
+          "aliases": [
+            "TSS Rotherham",
+            "549"
+          ],
+          "terms": {
+            "mov": "200",
+            "currency": "EUR",
+            "freightDuty": "0.019",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "500",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Shanghai - 3073",
+          "aliases": [
+            "TSS Shanghai",
+            "3073"
+          ],
+          "terms": {
+            "mov": "1300",
+            "currency": "CNY",
+            "freightDuty": "0.12",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "450",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Streamwood - 894",
+          "aliases": [
+            "TSS Streamwood",
+            "894"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "USD",
+            "freightDuty": "0.16",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "400",
+              "USD": "500",
+              "EUR": "400"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Tewkesbury O Ring - 732",
+          "aliases": [
+            "TSS Tewkesbury O Ring",
+            "732"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.012",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "200",
+              "USD": "300",
+              "EUR": "200"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Tewkesbury Other - 4102",
+          "aliases": [
+            "TSS Tewkesbury Other",
+            "4102"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.012",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "300",
+              "USD": "400",
+              "EUR": "300"
+            }
+          }
+        },
+        {
+          "supplier": "Race-Tec - 3191",
+          "aliases": [
+            "Race-Tec",
+            "3191"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.025",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "200",
+              "USD": "300",
+              "EUR": "200"
+            }
+          }
+        },
+        {
+          "supplier": "TSS Turin - 3131",
+          "aliases": [
+            "TSS Turin",
+            "3131"
+          ],
+          "terms": {
+            "mov": "300",
+            "currency": "EUR",
+            "freightDuty": "0.014",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "500",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        },
+        {
+          "supplier": "TIAVs - 4101",
+          "aliases": [
+            "TIAVs",
+            "4101"
+          ],
+          "terms": {
+            "mov": "500",
+            "currency": "EUR",
+            "freightDuty": "0.004",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "1000",
+              "USD": "1200",
+              "EUR": "1000"
+            }
+          }
+        },
+        {
+          "supplier": "Internal Transfer - LCE",
+          "aliases": [
+            "Internal Transfer",
+            "LCE"
+          ],
+          "terms": {
+            "mov": "100",
+            "currency": "EUR",
+            "freightDuty": "0.0083",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "200",
+              "USD": "300",
+              "EUR": "200"
+            }
+          }
+        },
+        {
+          "supplier": "Bengaluru - 3063",
+          "aliases": [
+            "Bengaluru",
+            "3063"
+          ],
+          "terms": {
+            "mov": "200",
+            "currency": "EUR",
+            "freightDuty": "0.11",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "400",
+              "USD": "500",
+              "EUR": "400"
+            }
+          }
+        },
+        {
+          "supplier": "Shian Fu Enterprise Co Ltd - 3054",
+          "aliases": [
+            "Shian Fu Enterprise Co Ltd",
+            "3054"
+          ],
+          "terms": {
+            "mov": "250",
+            "currency": "EUR",
+            "freightDuty": "0.05",
+            "leadBuffer": "4",
+            "mlv": {
+              "GBP": "500",
+              "USD": "600",
+              "EUR": "500"
+            }
+          }
+        }
+      ]
+    }
   }
 ]
