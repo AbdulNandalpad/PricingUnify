@@ -30,8 +30,8 @@
             <Input value="{vm>description}"/>
             <Label text="{i18n>colCustPart}"/>
             <Input value="{vm>customerPartNumber}"/>
-            <Label text="{i18n>colCustomItemId}"/>
-            <Input value="{vm>customItemId}" placeholder="{i18n>colCustomItemIdHint}"/>
+            <Label text="{i18n>colCustomItemId}" visible="{vm>/showCustomId}"/>
+            <Input value="{vm>customItemId}" placeholder="{i18n>colCustomItemIdHint}" visible="{vm>/showCustomId}"/>
             <Label text="{i18n>colUom}"/>
             <Input value="{vm>uom}"/>
             <Label text="{i18n>colPriceUnit}" tooltip="{i18n>colPriceUnitTip}"/>
@@ -87,6 +87,8 @@
       <Panel headerText="{i18n>secSpec}" expandable="true" expanded="false" class="sapUiNoContentPadding lineSection">
         <f:SimpleForm editable="true" layout="ColumnLayout" columnsM="1" columnsL="1" columnsXL="1" labelSpanM="4" labelSpanL="4">
           <f:content>
+            <Label text="{i18n>colCustomItemId}" visible="{= !${vm>/showCustomId} }"/>
+            <Input value="{vm>customItemId}" placeholder="{i18n>colCustomItemIdHint}" visible="{= !${vm>/showCustomId} }"/>
             <Label text="{i18n>colSubCategory}"/>
             <Input value="{vm>productSubCategory}"/>
             <Label text="{i18n>colQuotedLeadTime}" tooltip="{i18n>colQuotedLeadTimeTip}"/>

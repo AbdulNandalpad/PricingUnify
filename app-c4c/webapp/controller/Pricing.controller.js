@@ -269,6 +269,10 @@ sap.ui.define([
       this._vm().setProperty("/selectedCount", 0);
       this._vm().setProperty("/itemCount", items.length);
       this._vm().setProperty("/kitCount", items.filter(function (r) { return r.itemType === "ZKIT"; }).length);
+      // The TSS Custom Item ID column is only in the grid while a line really needs it (its product is the CUSTOM_PROD placeholder);
+      // otherwise the field stays among the additional fields of the line popup.
+      var marker = (this._vm().getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      this._vm().setProperty("/showCustomId", items.some(function (r) { return !!r.c4cProduct || (r.partNumber || "").trim().toUpperCase() === marker; }));
       var that = this;
       this._vm().setProperty("/writableCount", items.filter(function (r) { return r.line && r.line.status === "PRICED" && !r.stale && !that._isKitRow(r); }).length);
       return items;
@@ -480,7 +484,14 @@ sap.ui.define([
       var row = ctx.getObject();
       if (row.line && !row.stale) { this._vm().setProperty(ctx.getPath() + "/stale", true); }
       if (row.itemType === "ZKIT") { this._staleKitComponents(row); }
+      this._refreshCustomIdColumn();
       this._updateWritable();
+    },
+
+    /** Show the TSS Custom Item ID column again after a product was typed (e.g. CUSTOM_PROD) or changed. */
+    _refreshCustomIdColumn: function () {
+      var marker = (this._vm().getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      this._vm().setProperty("/showCustomId", this._vm().getProperty("/items").some(function (r) { return !!r.c4cProduct || (r.partNumber || "").trim().toUpperCase() === marker; }));
     },
 
     _staleKitComponents: function (header) {
@@ -984,6 +995,10 @@ sap.ui.define([
     /** One grid row as a pricing item (what the engine receives for an ordinary line). */
     _rowToItem: function (row) {
       var item = { partNumber: (row.partNumber || "").trim(), quantity: Number(row.quantity) || 1, pricingType: row.pricingType || "COST_PLUS" };
+      // A line typed by hand with the CUSTOM_PROD placeholder is priced under its TSS Custom Item ID (quote loads already do this on
+      // the server); without an id it stays the placeholder and answers "no cost" — never a made-up article.
+      var marker = (this._vm().getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      if (item.partNumber.toUpperCase() === marker && (row.customItemId || "").trim()) { item.partNumber = row.customItemId.trim(); }
       if (String(row.priceUnit || "").trim() !== "") { item.priceUnit = Number(row.priceUnit); }
       // Step 2 of the flow (after Fetch Costs): what the user typed decides the selling price.
       //   typed Price  -> manualPrice (margin is then derived)   typed Margin % -> margin on the landed cost
@@ -1599,6 +1614,7 @@ sap.ui.define([
             that.getSession().setProperty("/objectId", value);
             vm.setProperty("/header", { account: res.header.account || "", currency: res.header.currency || "" });
             vm.setProperty("/customer", res.customer || null);
+            if (res.customProductId) { vm.setProperty("/customProductId", res.customProductId); }
             var rows = (res.items || []).map(function (it) {
               var row = that._newRow();
               row.itemNo = (it.itemId || "").trim(); // keep C4C's own item number (blank -> auto)

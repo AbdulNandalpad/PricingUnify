@@ -679,6 +679,7 @@ function createC4cClient({
           currency: val(headerRow, r.headerCurrency) || null,
         },
         customer,
+        customProductId: r.customProductId || '', // the placeholder product: the screen shows the TSS Custom Item ID column only while a line uses it
         // C4C answers in no particular order: show the lines in item-number order (10, 20, 30 …)
         items: rows.slice().sort((a, b) => (Number(val(a, r.itemId)) || 0) - (Number(val(b, r.itemId)) || 0)).map((row) => ({
           itemId: val(row, r.itemId),

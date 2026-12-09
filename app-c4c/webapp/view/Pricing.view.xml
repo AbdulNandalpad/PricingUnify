@@ -211,7 +211,7 @@
                 <Label text="{i18n>colCustPart}"/>
                 <t:template><Input value="{vm>customerPartNumber}"/></t:template>
               </t:Column>
-              <t:Column width="8rem" visible="{= ${vm>/xwide} }">
+              <t:Column width="9rem" visible="{vm>/showCustomId}">
                 <Label text="{i18n>colCustomItemId}"/>
                 <t:template><Input value="{vm>customItemId}"/></t:template>
               </t:Column>
