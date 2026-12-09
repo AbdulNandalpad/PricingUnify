@@ -263,6 +263,7 @@ test('fetchObjectItems returns the header context and every grid column the Prod
     additionalCost: '1', supplier: '', // no supplier field on the quote item (confirmed on the real tenant)
     priceState: null, // the tenant's item feed carries no price-state fields here
     productCategory: 'OR', priceBreak: false, alternativeToLine: '',
+    customItemId: '', itemType: '',
   });
   assert.equal(res.items[1].partNumber, 'P-10023'); // sparse rows come back with empty strings, never undefined keys
   assert.equal(res.items[1].ood, '');
@@ -1348,4 +1349,32 @@ test('update: a line the calculation MOVED to another origin (SMA/LG01 -> SAP/10
   const same = await run('SMA', 'LG01');
   assert.equal(same.OriginOfDataID, undefined);
   assert.equal(same.WarehouseID, undefined);
+});
+
+test('a CUSTOM_PROD line reads as its TSS Custom Item ID; a kit is read with its item types; a placeholder with no id is flagged (quote 234398 shapes)', async () => {
+  const base = fakeC4cRead();
+  const fetchImpl = async (url, init) => {
+    if (url.includes('SalesQuoteItemCollection?')) {
+      return jsonRes({ d: { results: [
+        { ItemID: '10', ProcessingTypeCode: 'AGN', ProductInternalID: 'CUSTOM_PROD', ItemID_KUT: '', ZProductBuyerID: 'HENGLI 123', Quantity: '133' },
+        { ItemID: '30', ProcessingTypeCode: 'ZKIT', ProductInternalID: 'CUSTOM_PROD', ItemID_KUT: 'WEG203530-T46NK', Quantity: '4' },
+        { ItemID: '31', ProcessingTypeCode: 'ZCOM', ProductInternalID: 'CUSTOM_PROD', ItemID_KUT: 'WEG203530-T46', Quantity: '2' },
+        { ItemID: '32', ProcessingTypeCode: 'ZCOM', ProductInternalID: 'ORAR00454-N7083', ItemID_KUT: '', Quantity: '1' },
+      ] } });
+    }
+    return base.fetchImpl(url, init);
+  };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl });
+  const res = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: 'Q-234398' });
+  const [i10, i30, i31, i32] = res.items;
+  assert.equal(i10.partNumber, 'CUSTOM_PROD'); // no TSS Custom Item ID -> not priced under a made-up article
+  assert.equal(i10.needsCustomId, true);
+  assert.equal(i10.itemType, 'AGN');
+  assert.equal(i30.partNumber, 'WEG203530-T46NK'); // placeholder replaced by the real article
+  assert.equal(i30.c4cProduct, 'CUSTOM_PROD');
+  assert.equal(i30.itemType, 'ZKIT');
+  assert.equal(i31.partNumber, 'WEG203530-T46');
+  assert.equal(i31.itemType, 'ZCOM');
+  assert.equal(i32.partNumber, 'ORAR00454-N7083'); // a real product is untouched
+  assert.equal(i32.needsCustomId, undefined);
 });

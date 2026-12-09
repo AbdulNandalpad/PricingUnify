@@ -1604,6 +1604,9 @@ sap.ui.define([
               row.itemNo = (it.itemId || "").trim(); // keep C4C's own item number (blank -> auto)
               row.fromC4c = row.itemNo !== ""; // write-back matches these lines to C4C by item number
               row.partNumber = it.partNumber || "";
+              row.itemType = (it.itemType || "").trim() || row.itemType; // AGN / ZKIT / ZCOM as C4C has it (blank = the default AGN)
+              row.customItemId = (it.customItemId || "").trim();
+              if (it.c4cProduct) { row.c4cProduct = it.c4cProduct; row.needsCustomId = !!it.needsCustomId; } // placeholder product (CUSTOM_PROD)
               row.description = it.description || "";
               // OData decimals come as '50000.00000000000000' — normalize for the grid.
               row.quantity = Number.isFinite(Number(it.quantity)) && Number(it.quantity) > 0 ? String(Number(it.quantity)) : "1";
@@ -1644,6 +1647,23 @@ sap.ui.define([
               }
               return row;
             });
+            // A kit loaded from C4C: its ZCOM lines follow the ZKIT header in C4C's own numbering (31, 32 ... under 30). They become the
+            // header's components exactly as if the app had fetched them (quantity per kit = line quantity / kit quantity), so the
+            // existing kit calculation applies; the components are NOT fetched again.
+            var kitHeader = null;
+            rows.forEach(function (row) {
+              if (row.itemType === "ZKIT") { kitHeader = row; return; }
+              if (row.itemType === "ZCOM" && kitHeader) {
+                row.parentItemNo = kitHeader.itemNo;
+                var kq = Number(kitHeader.quantity) || 1;
+                row.perKitQty = String(parseFloat((Number(row.quantity) / kq).toPrecision(12)));
+                if (!row.ood) { row.ood = kitHeader.ood; }
+              } else { kitHeader = null; }
+            });
+            var noId = rows.filter(function (r) { return r.needsCustomId; });
+            if (noId.length) {
+              that._message(bundle.getText("customIdMissing", [noId.map(function (r) { return r.itemNo; }).join(", "), noId[0].c4cProduct]), "Warning");
+            }
             if (rows.length === 0) { rows.push(that._newRow()); }
             vm.setProperty("/items", that._renumber(rows));
             vm.setProperty("/hasResults", false);

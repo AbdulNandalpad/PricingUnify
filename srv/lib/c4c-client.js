@@ -259,7 +259,7 @@ const DEFAULT_FIELD_MAP = {
     read: {
       itemId: 'ID', description: 'PROD_DESC_KUT', quantityUnit: 'QuantityUnitCode', customerPartNumber: 'ZProductBuyerID_SDK',
       originOfData: '', warehouse: '', additionalCost: '', priceClean: '', priceFlags: '', leadTime: '', productCategory: 'ProductCategoryInternalID_SDK',
-      supplier: 'Fcast_Suppliercontent_SDK', priceBreak: '', alternativeToLine: '',
+      supplier: 'Fcast_Suppliercontent_SDK', priceBreak: '', alternativeToLine: '', itemType: '', customItemId: 'ItemID_KUT',
       savedCost: 'CostAmountContent_KUT', savedCostCurrency: 'CostAmountcurrencyCode_KUT', savedPrice: '', savedPriceCurrency: '',
       savedPriceUnit: 'ZCostUnit_KUTContent_KUT', savedMargin: '',
     },
@@ -318,6 +318,13 @@ const DEFAULT_FIELD_MAP = {
     accountPriceGroup: 'PriceGroupCode',
     priceBreak: 'PriceBreakIndicator_KUT',
     alternativeToLine: 'AlternativeToItemID',
+    // Item type (AGN / ZKIT / ZCOM ...) and the TSS Custom Item ID — both names CONFIRMED from a real quote-item feed (quote 234398).
+    // A line whose Product ID is the placeholder product (customProductId, 'CUSTOM_PROD' on this tenant) is NOT a real article:
+    // the real article number is the TSS Custom Item ID, so that is what the grid shows and what is priced (blank id = the line
+    // keeps the placeholder and is reported, never guessed). A blank customProductId switches this off.
+    itemType: 'ProcessingTypeCode',
+    customItemId: 'ItemID_KUT',
+    customProductId: 'CUSTOM_PROD',
     // Values a previous write-back (or C4C's own fetch) left on the item — read back when a quote is opened so reopening the
     // tab shows cost / price / margin again, not just the product. Names = the write-side names below.
     savedCost: 'CostAmountContent_KUT',
@@ -530,6 +537,16 @@ function createC4cClient({
       // What a previous calculation left on the item (cost / price / margin / price unit). Only when there IS something: zero or
       // blank means "never priced", and the screen then shows an empty line as before.
       const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+      // The article a line really stands for. A placeholder product (customProductId) is replaced by the TSS Custom Item ID; the
+      // placeholder stays visible as `c4cProduct`. A placeholder line with no TSS Custom Item ID keeps the placeholder and says so
+      // (`needsCustomId`) — it is never priced under a made-up article.
+      const productOf = (row) => {
+        const raw = val(row, fields.itemProductField);
+        const custom = val(row, r.customItemId).trim();
+        const placeholder = Boolean(r.customProductId) && raw === r.customProductId;
+        if (placeholder && custom) return { partNumber: custom, c4cProduct: raw, customItemId: custom };
+        return { partNumber: raw, customItemId: custom, ...(placeholder ? { c4cProduct: raw, needsCustomId: true } : {}) };
+      };
       const savedValues = (row) => {
         const cost = val(row, r.savedCost);
         const price = val(row, r.savedPrice);
@@ -665,7 +682,8 @@ function createC4cClient({
         // C4C answers in no particular order: show the lines in item-number order (10, 20, 30 …)
         items: rows.slice().sort((a, b) => (Number(val(a, r.itemId)) || 0) - (Number(val(b, r.itemId)) || 0)).map((row) => ({
           itemId: val(row, r.itemId),
-          partNumber: val(row, fields.itemProductField),
+          ...productOf(row),
+          itemType: val(row, r.itemType),
           description: val(row, r.description),
           quantity: val(row, r.quantity),
           uom: val(row, r.quantityUnit),

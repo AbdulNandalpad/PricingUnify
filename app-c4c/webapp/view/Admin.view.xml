@@ -145,7 +145,6 @@
                             <core:Item key="MTS" text="MTS"/>
                             <core:Item key="NonMTS" text="Non-MTS"/>
                           </Select>
-                          <Input value="{vm>requestorId}" placeholder="FS" tooltip="{i18n>connRequestorTip}"/>
                           <Input value="{vm>supplierCountry}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>supplier}" placeholder="{i18n>ruleAny}"/>
                           <Input value="{vm>salesTerritory}" placeholder="{i18n>ruleAny}"/>
@@ -558,6 +557,7 @@
                             <core:Item key="MTS" text="MTS"/>
                             <core:Item key="NonMTS" text="Non-MTS"/>
                           </Select>
+                          <Input value="{vm>requestorId}" placeholder="FS" tooltip="{i18n>connRequestorTip}"/>
                           <Button icon="sap-icon://decline" type="Transparent" press=".onRemoveSource"/>
                         </cells>
                       </ColumnListItem>
