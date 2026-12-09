@@ -22,13 +22,15 @@
           </HBox>
           <HBox alignItems="Center">
             <Text text="{i18n>signedInAs}: {session>/user}" class="sapUiSmallMarginEnd ctxUser"/>
+            <ObjectStatus text="{i18n>testTag}" state="Information" icon="sap-icon://hint" tooltip="{i18n>configEditableHint}" class="sapUiSmallMarginEnd"
+              visible="{= !!${session>/environment} &amp;&amp; ${session>/configEditable} }"/>
             <Button text="{i18n>exportConfig}" icon="sap-icon://download" type="Transparent" tooltip="{i18n>exportConfigTip}" press=".onExportConfig"/>
             <Button text="{i18n>openPricing}" icon="sap-icon://navigation-left-arrow" type="Transparent" press=".onOpenPricing"/>
           </HBox>
         </HBox>
         <MessageStrip text="{= ${session>/configEditable} ? ${i18n>configEditableHint} : ${i18n>configReadOnlyHint} }"
           type="{= ${session>/configEditable} ? 'Information' : 'Warning' }" showIcon="true" class="sapUiTinyMarginTop"
-          visible="{= !!${session>/environment} }"/>
+          visible="{= !!${session>/environment} &amp;&amp; !${session>/configEditable} }"/>
         <MessageStrip text="{vm>/message}" type="{vm>/messageType}" showIcon="true" showCloseButton="true"
           class="sapUiTinyMarginTop" visible="{= !!${vm>/message} }" close=".onCloseMessage"/>
         <MessageStrip text="{i18n>sessionExpired}" type="Error" showIcon="true" class="sapUiTinyMarginTop"
@@ -59,7 +61,6 @@
 
               <Panel headerText="{i18n>costSources}" class="adminCard" width="auto">
                 <VBox class="sapUiSmallMargin">
-                  <Text text="{i18n>costSourcesHint}" class="adminHint sapUiSmallMarginBottom"/>
                   <HBox wrap="Wrap" class="adminFields">
                     <VBox class="adminField">
                       <Label text="{i18n>seqDefault}"/>
@@ -82,6 +83,23 @@
                   <OverflowToolbar>
                     <Title text="{i18n>ruleTableTitle}" level="H5"/>
                     <ToolbarSpacer/>
+                    <MenuButton text="{i18n>addCondition}" icon="sap-icon://add-filter" type="Transparent">
+                      <menu>
+                        <Menu itemSelected=".onShowCond">
+                          <items>
+                            <MenuItem text="{i18n>ruleColOod}"><customData><core:CustomData key="cond" value="ood"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColWarehouse}"><customData><core:CustomData key="cond" value="warehouse"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColStock}"><customData><core:CustomData key="cond" value="stockClass"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColSuppCountry}"><customData><core:CustomData key="cond" value="supplierCountry"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColSupplier}"><customData><core:CustomData key="cond" value="supplier"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColTerritory}"><customData><core:CustomData key="cond" value="salesTerritory"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColCategory}"><customData><core:CustomData key="cond" value="productCategory"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColSegment}"><customData><core:CustomData key="cond" value="segment"/></customData></MenuItem>
+                            <MenuItem text="{i18n>ruleColSalesOrg}"><customData><core:CustomData key="cond" value="salesOrg"/></customData></MenuItem>
+                          </items>
+                        </Menu>
+                      </menu>
+                    </MenuButton>
                     <Button icon="sap-icon://add" text="{i18n>addRuleRow}" type="Transparent" press=".onAddRuleRow"/>
                   </OverflowToolbar>
                 </headerToolbar>
@@ -92,15 +110,15 @@
                       <Column width="4.5rem"><Text text="{i18n>ruleColNo}"/></Column>
                       <Column width="3rem" hAlign="Center"><Text text="{i18n>ruleColOn}"/></Column>
                       <Column width="26rem"><Text text="{i18n>ruleColDescription}"/></Column>
-                      <Column width="7rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColOod}"/></Column>
-                      <Column width="8.5rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColWarehouse}"/></Column>
-                      <Column width="9rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColStock}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSuppCountry}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSupplier}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColTerritory}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColCategory}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSegment}"/></Column>
-                      <Column width="8rem" styleClass="ruleCondCol"><Text text="{i18n>ruleColSalesOrg}"/></Column>
+                      <Column width="7rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/ood}"><Text text="{i18n>ruleColOod}"/></Column>
+                      <Column width="8.5rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/warehouse}"><Text text="{i18n>ruleColWarehouse}"/></Column>
+                      <Column width="9rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/stockClass}"><Text text="{i18n>ruleColStock}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/supplierCountry}"><Text text="{i18n>ruleColSuppCountry}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/supplier}"><Text text="{i18n>ruleColSupplier}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/salesTerritory}"><Text text="{i18n>ruleColTerritory}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/productCategory}"><Text text="{i18n>ruleColCategory}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/segment}"><Text text="{i18n>ruleColSegment}"/></Column>
+                      <Column width="8rem" styleClass="ruleCondCol" visible="{vm>/sheet/showCond/salesOrg}"><Text text="{i18n>ruleColSalesOrg}"/></Column>
                       <Column width="6.5rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showFd}"><Text text="{i18n>ruleColFd}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showMarkup}"><Text text="{i18n>ruleColMarkup}"/></Column>
                       <Column width="6rem" hAlign="End" styleClass="ruleResCol" visible="{vm>/sheet/showExtra}"><Text text="{i18n>ruleColExtra}"/></Column>
@@ -193,9 +211,10 @@
                     </ColumnListItem>
                   </items>
                 </Table>
-                <Text text="{i18n>constraintsCarried}: {vm>/sheet/constraintCount}" class="adminHint sapUiSmallMargin"/>
               </Panel>
 
+              <Panel headerText="{i18n>advanced}" class="adminCard" width="auto" expandable="true" expanded="false">
+                <VBox>
               <Panel class="adminCard" width="auto" expandable="true" expanded="false">
                 <headerToolbar><OverflowToolbar><Title text="{i18n>optionsTitle}" level="H5"/></OverflowToolbar></headerToolbar>
                 <Text text="{i18n>optionsHint}" class="adminHint sapUiSmallMargin"/>
@@ -453,12 +472,12 @@
                 </Table>
               </Panel>
 
+                </VBox>
+              </Panel>
+
               <OverflowToolbar class="adminSaveBar">
-                <Label text="{i18n>newVersion}"/>
-                <Input value="{vm>/sheet/version}" width="11rem"/>
                 <Label text="{i18n>validFrom}"/>
                 <Input value="{vm>/sheet/validFrom}" width="9rem" placeholder="YYYY-MM-DD"/>
-                <Text text="{i18n>saveCreatesVersion}" class="adminHint"/>
                 <ToolbarSpacer/>
                 <Button text="{i18n>saveActivate}" type="Emphasized" icon="sap-icon://save" enabled="{session>/configEditable}" press=".onSaveSheet"/>
               </OverflowToolbar>
@@ -468,7 +487,6 @@
           <!-- Freight & duty table: every supplier x destination warehouse on one sheet (edit, import Excel/CSV, export CSV) -->
           <IconTabFilter text="{i18n>tabTerms}" key="terms" icon="sap-icon://shipping-status">
             <VBox class="adminBody">
-              <MessageStrip text="{i18n>termsHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
               <Table id="termsTable" items="{vm>/terms/rows}" growing="true" growingThreshold="100" growingScrollToLoad="false" inset="false" noDataText="{i18n>termsNone}" sticky="ColumnHeaders,HeaderToolbar">
                 <headerToolbar>
                   <OverflowToolbar>
@@ -486,7 +504,7 @@
                   <Column width="11rem"><Text text="{i18n>supplierId}"/></Column>
                   <Column width="7rem"><Text text="{i18n>supplierCountry}"/></Column>
                   <Column width="9rem"><Text text="{i18n>colWarehouse}"/></Column>
-                  <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}"/></Column>
+                  <Column width="8rem" hAlign="End"><Text text="{i18n>freightPct}" tooltip="{i18n>ratesTip}"/></Column>
                   <Column width="8rem" hAlign="End"><Text text="{i18n>dutyPct}"/></Column>
                   <Column width="3rem"><Text text=""/></Column>
                 </columns>
@@ -509,7 +527,6 @@
           <!-- Suppliers: a searchable table; a row opens a dialog with the supplier's rates per warehouse -->
           <IconTabFilter text="{i18n>tabSuppliers}" key="suppliers" icon="sap-icon://supplier">
             <VBox class="adminBody">
-              <MessageStrip text="{i18n>suppliersHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
               <Table id="suppliersTable" items="{vm>/suppliers/list}" growing="true" growingThreshold="50" growingScrollToLoad="false"
                      inset="false" noDataText="{i18n>suppliersNone}" sticky="ColumnHeaders,HeaderToolbar" mode="None">
                 <headerToolbar>
@@ -546,9 +563,8 @@
           <!-- Connections: integration endpoints (credentials are never stored here) -->
           <IconTabFilter text="{i18n>tabConnections}" key="connections" icon="sap-icon://chain-link">
             <VBox class="adminBody">
-              <MessageStrip text="{i18n>connectionsHint}" type="Information" showIcon="true" class="sapUiTinyMarginBottom"/>
               <MessageStrip text="{= ${i18n>connEnvironment} + ' ' + ${vm>/connections/environment} + ' — ' + ( ${vm>/connections/environment} === 'PROD' ? ${i18n>connEnvProd} : ${i18n>connEnvTest} ) }"
-                            type="{= ${vm>/connections/environment} === 'PROD' ? 'Warning' : 'Success' }" showIcon="true" class="sapUiTinyMarginBottom" visible="{= !!${vm>/connections/environment} }"/>
+                            type="Warning" showIcon="true" class="sapUiTinyMarginBottom" visible="{= ${vm>/connections/environment} === 'PROD' }"/>
               <MessageStrip text="{vm>/connections/environmentNote}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom" visible="{= !!${vm>/connections/environmentNote} }"/>
 
               <Panel headerText="{i18n>connApi6}" class="sapUiTinyMarginBottom" expandable="true" expanded="true">
@@ -569,10 +585,7 @@
                   <ObjectStatus class="sapUiTinyMarginBottom"
                     text="{= ${vm>/connections/api6/credentialsConfigured} ? ${i18n>connApi6CredsSet} : ${i18n>connApi6CredsMissing} }"
                     state="{= ${vm>/connections/api6/credentialsConfigured} ? 'Success' : 'Warning' }"/>
-                  <MessageStrip text="{i18n>connRecordedNote}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom"
-                    visible="{= ${vm>/connections/api6/mode} !== 'live' }"/>
-                  <Label text="{i18n>connCostSources}" design="Bold" class="sapUiTinyMarginBottom"/>
-                  <Text text="{i18n>connCostSourcesHint}" class="adminHint sapUiTinyMarginBottom"/>
+                  <Label text="{i18n>connCostSources}" design="Bold" class="sapUiTinyMarginBottom" tooltip="{i18n>connCostSourcesHint}"/>
                   <Table items="{vm>/connections/api6/sourceRows}" inset="false" noDataText="{i18n>connCostSourcesEmpty}">
                     <headerToolbar>
                       <OverflowToolbar>
@@ -603,6 +616,8 @@
                       </ColumnListItem>
                     </items>
                   </Table>
+                  <Panel headerText="{i18n>advanced}" expandable="true" expanded="false" class="adminSubPanel" width="auto">
+                  <VBox class="sapUiSmallMargin">
                   <CheckBox selected="{vm>/connections/api6/legacyPriceCall}" text="{i18n>connLegacyCall}" tooltip="{i18n>connLegacyCallTip}"/>
                   <Label text="{i18n>connKitCommon}" design="Bold" class="sapUiSmallMarginTop sapUiTinyMarginBottom"/>
                   <Text text="{i18n>connKitCommonHint}" class="adminHint sapUiTinyMarginBottom"/>
@@ -647,7 +662,8 @@
                     <Label text="{i18n>connBiPriceEndpoint}" class="sapUiTinyMarginEnd"/>
                     <Input value="{vm>/connections/api6/biPriceListEndpoint}" width="24rem" placeholder="/core/price/rest/v1/getPriceList"/>
                   </HBox>
-                  <Text text="{i18n>maintainedVia}: {vm>/connections/api6/maintainedVia}" class="sapUiTinyMarginTop traceNote"/>
+                  </VBox>
+                  </Panel>
                 </VBox>
               </Panel>
 
@@ -667,11 +683,12 @@
                     <Label text="{i18n>connC4cUrl}" class="sapUiTinyMarginEnd"/>
                     <Input value="{vm>/connections/c4c/url}" width="26rem" placeholder="https://myNNNNNN.crm.ondemand.com"/>
                   </HBox>
+                  <Panel headerText="{i18n>advanced}" expandable="true" expanded="false" class="adminSubPanel" width="auto">
+                  <VBox class="sapUiSmallMargin">
                   <HBox alignItems="Center" class="sapUiTinyMarginBottom">
                     <Label text="{i18n>connServicePath}" class="sapUiTinyMarginEnd"/>
                     <Input value="{vm>/connections/c4c/servicePath}" width="26rem"/>
                   </HBox>
-                  <MessageStrip text="{i18n>fieldMapToConfirm}" type="Warning" showIcon="true" class="sapUiTinyMarginBottom"/>
                   <Panel headerText="{i18n>connFieldMap}" expandable="true" expanded="false" class="adminSubPanel" width="auto">
                     <Table items="{vm>/connections/c4c/fieldRows}" inset="false" growing="true" growingThreshold="25">
                       <columns>
@@ -688,26 +705,15 @@
                       </items>
                     </Table>
                   </Panel>
-                  <Text text="{i18n>maintainedVia}: {vm>/connections/c4c/maintainedVia}" class="sapUiTinyMarginTop traceNote"/>
+                  </VBox>
+                  </Panel>
                 </VBox>
               </Panel>
 
               <OverflowToolbar class="adminSaveBar">
-                <Label text="{i18n>newVersion}"/>
-                <Input value="{vm>/connections/newVersion}" width="11rem" placeholder="{i18n>connVersionAuto}"/>
-                <Text text="{i18n>connInMemoryNote}" class="traceNote sapUiSmallMarginBegin"/>
                 <ToolbarSpacer/>
                 <Button text="{i18n>saveConnections}" type="Emphasized" icon="sap-icon://save" enabled="{session>/configEditable}" press=".onSaveConnections"/>
               </OverflowToolbar>
-
-              <Panel headerText="{i18n>connAi}">
-                <VBox class="sapUiSmallMargin">
-                  <ObjectStatus
-                    text="{= ${vm>/connections/ai/configured} ? ${i18n>connConfigured} : ${i18n>connNotConfigured} }"
-                    state="{= ${vm>/connections/ai/configured} ? 'Success' : 'None' }"/>
-                  <Text text="{i18n>maintainedVia}: {vm>/connections/ai/maintainedVia}" class="sapUiTinyMarginTop traceNote"/>
-                </VBox>
-              </Panel>
             </VBox>
           </IconTabFilter>
 

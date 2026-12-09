@@ -527,6 +527,14 @@ sap.ui.define([
               return { label: a.label || "", kind: kind, value: String(a[kind]), whenText: whenToText(a.when) };
             }),
             hasRuleTable: !!config.ruleTable,
+            // a condition column is shown only when some rule of this region uses it; "Condition" in the toolbar shows the others
+            showCond: (function () {
+              var flags = {};
+              ["ood", "warehouse", "stockClass", "supplierCountry", "supplier", "salesTerritory", "productCategory", "segment", "salesOrg"].forEach(function (k) {
+                flags[k] = ((config.ruleTable && config.ruleTable.rows) || []).some(function (r) { return !!(r.when && r.when[k]); });
+              });
+              return flags;
+            }()),
             // only the result columns the region's steps really read are shown (Europe's freight and duty come from the supplier, so no freight column there)
             showFd: (config.buildUp || []).some(function (el) { return el.ruleField === "landedCostPct"; }),
             showMarkup: (config.buildUp || []).some(function (el) { return el.ruleField === "markupPct"; }),
@@ -648,6 +656,11 @@ sap.ui.define([
     _ruleRowIndex: function (oEvent) {
       return Number(oEvent.getSource().getBindingContext("vm").getPath().split("/").pop());
     },
+    onShowCond: function (oEvent) {
+      var key = oEvent.getParameter("item").data("cond");
+      if (key) { this._vm().setProperty("/sheet/showCond/" + key, true); }
+    },
+
     onAddRuleRow: function () {
       var rows = this._vm().getProperty("/sheet/ruleRows");
       // the system gives every new rule the next number nobody uses in this region (the number is never typed, so it can never be used twice)
