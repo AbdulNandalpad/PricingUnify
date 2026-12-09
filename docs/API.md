@@ -61,6 +61,10 @@ curl -s -X POST "$BASE/rest/pricing/price" \
   scales just before rounding.
 - **`priceCurrency`** = the currency the line is priced in. Europe converts the cost's currency to it (online rates, never a guess; a missing rate is a typed `MISSING(FX_RATE_MISSING)` naming the pair) and then calculates in it; blank = no conversion.
 - **`picks`** = the line's number of picks: the pick charge is charged per pick (21 EUR x 2 picks = 42 EUR, spread over the quantity). Omitted = the region's declared default (1), `0` = no pick charge; China has no pick and ignores it.
+- **`hostCost`** `{value, currency}` = a cost per piece the caller already holds (a typed cost, or a custom product with no cost source). It is used instead of any cost source and the region's add-ons are applied on top as usual (`additionalCost: 0` hands it back unchanged); supplier, warehouse and stock class still decide freight and duty on it.
+- **Regions**: `EUROPE`, `AMERICAS`, `CHINA`, `INDIA` and `AEROSPACE` (its own configuration). Each region keeps its charges in the same steps and ONE rule table (first matching row wins); `trace.rule` names the row that decided the line.
+- **Order rules show up in the result**: a minimum order value in quantity mode returns a `quantity` larger than requested (and `trace.repricing` when the region prices the line again at the new quantity); in price mode a minimum line value on the selling price sets `priceFloorRaised`. A rule that could not be checked is listed in `trace.constraintSkipped` with the reason.
+- **Cost sources (live mode)**: each region lists, per stock class, the cost services to ask in order (Connections → Cost services); the first answer wins and `trace.costRouting` shows every call. A line can be moved to another Origin of Data by that fallback (e.g. China → SAP): `trace.repointed` says so. The ERP services are asked **as the signed-in user** (the part of the login name before the `@`); a machine client's identity is whatever its token carries — if an ERP needs a real user for machine calls, that mapping is still to be configured.
 - **A line is `PRICED` or `MISSING`.** MISSING is a normal `200` answer with `missing.reason`
   (`NO_CANDIDATES`, `NO_RULE_MATCHED`, `STOCK_CLASS_UNRESOLVED`, `RATE_MISSING`, …) — never an HTTP error and never a guess.
   One bad line does not fail the others.
@@ -97,6 +101,6 @@ curl -s -X POST "$BASE/rest/pricing/price" \
 
 ## MCP server
 
-Tools: `price_items`, `explain_price`, `get_item_attributes`, `search_products`, `whoami`; with `--admin`,
+Tools: `price_items`, `explain_price`, `get_item_attributes`, `search_products`, `get_kit_components`, `whoami`; with `--admin`,
 read-only `get_region_config` and `list_suppliers`. Resource `pricing://guide`. See
 [`mcp-server/README.md`](../mcp-server/README.md) for installation and client configuration.

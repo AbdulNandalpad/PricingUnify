@@ -45,11 +45,20 @@ const itemShape = z.object({
   priceUnit: z.number().positive().optional().describe('Price/cost unit: amounts are per this many pieces. Default 1 at the API (C4C uses 100).'),
   marginPct: z.number().min(0).lt(100).optional().describe('Margin as % of the SELLING price (0 ≤ m < 100): sellingPrice = landedCost ÷ (1 − m/100). Omit for pure landed cost (a predefined regional margin rule may still apply).'),
   manualPrice: z.number().positive().optional().describe('A selling price per priceUnit. Wins over marginPct; the resulting margin is derived.'),
+  supplierExternalId: z.string().optional().describe('Supplier external account ID (C4C). Informational: the pricing rules use the supplier ID.'),
+  picks: z.number().int().min(0).optional().describe('Number of picks. The pick charge is per pick (21 x 2 for two picks) in every region that has one; 0 = no pick charge; omit = the region\'s default (1).'),
+  priceCurrency: z.string().length(3).optional().describe('Currency the line is priced in (ISO, e.g. "EUR"). Where the region converts, the cost is converted from its own currency into this one at the online rate; omit to keep the cost currency.'),
+  leadTimeWeeks: z.number().min(0).optional().describe('Supplier lead time in weeks — only read by regions that calculate a quoted lead time.'),
+  hostCost: z.object({ value: z.union([z.string(), z.number()]), currency: z.string().length(3) }).strict().optional()
+    .describe('A cost per PIECE you already hold (e.g. a manually entered cost, or a custom product with no cost source). It is used instead of any cost source and the region\'s configured add-ons are then applied on top as usual (additionalCost 0 = hand it back unchanged).'),
+  incoterm: z.string().optional().describe('Incoterm, e.g. "DAP" — only read by regions whose carriage depends on it.'),
+  segment: z.string().optional().describe('Customer business segment (e.g. "AUT") — read by predefined-margin and rule conditions.'),
+  salesTerritory: z.string().optional().describe('Customer sales territory — read by rule conditions.'),
   components: z.array(componentShape).min(1).max(100).optional().describe('Makes this line a KIT (sales BOM), in ANY region: component quantity = kit quantity x quantity in one kit; the kit\'s cost, price and margin are the roll-up of its components (a margin on the kit applies to every component). Omit components and set itemType "ZKIT" to have them fetched from the ERP behind the line\'s Origin of Data. Every component must price, or the whole kit is MISSING.'),
 }).strict();
 
 const scopeShape = {
-  region: z.enum(['EUROPE', 'AMERICAS', 'CHINA', 'INDIA']).optional()
+  region: z.enum(['EUROPE', 'AMERICAS', 'CHINA', 'INDIA', 'AEROSPACE']).optional()
     .describe('Pricing region. Omit only if you pass customerOod (or customerId with stored master data) so it can be routed.'),
   salesOrg: z.string().optional().describe('Sales org; "*" (default) = the region-wide configuration.'),
   customerOod: z.string().optional().describe('Customer Origin of Data, used to derive the region when region is omitted.'),

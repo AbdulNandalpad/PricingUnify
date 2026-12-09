@@ -3,7 +3,7 @@
   "info": {
     "title": "TSS Pricing Engine API",
     "version": "1.0.0",
-    "description": "Landed-cost and price calculation for Trelleborg Sealing Solutions. Every amount is a decimal STRING (never a float). A line is either PRICED or MISSING with a typed reason \u2014 MISSING is a normal 200 answer, not an HTTP error. Amounts are per `priceUnit` pieces. See docs/API.md for the guide."
+    "description": "Landed-cost and price calculation for Trelleborg Sealing Solutions. Every amount is a decimal STRING (never a float). A line is either PRICED or MISSING with a typed reason — MISSING is a normal 200 answer, not an HTTP error. Amounts are per `priceUnit` pieces. See docs/API.md for the guide."
   },
   "servers": [
     {
@@ -524,7 +524,7 @@
           },
           "derivedBy": {
             "type": "string",
-            "description": "EXPLICIT or ROUTE:<ood> \u2014 how the region was chosen; never silent."
+            "description": "EXPLICIT or ROUTE:<ood> — how the region was chosen; never silent."
           },
           "entityLabel": {
             "type": "string",
@@ -630,6 +630,39 @@
             "items": {
               "$ref": "#/components/schemas/Item"
             }
+          },
+          "hostCost": {
+            "type": "object",
+            "description": "A cost per PIECE the caller already holds (a typed cost, a custom product with no cost source). Used instead of any cost source; the region's add-ons are then applied on top as usual (additionalCost 0 hands it back unchanged).",
+            "required": [
+              "value",
+              "currency"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              }
+            }
+          },
+          "incoterm": {
+            "type": "string",
+            "description": "Incoterm (e.g. DAP) — only read by regions whose carriage depends on it."
+          },
+          "segment": {
+            "type": "string",
+            "description": "Customer business segment (e.g. AUT) — read by predefined-margin and rule conditions. Also taken from customer.segmentCode."
+          },
+          "salesTerritory": {
+            "type": "string",
+            "description": "Customer sales territory — read by rule conditions. Also taken from customer.salesTerritory."
+          },
+          "spec": {
+            "type": "object",
+            "description": "Technical specification of the part (dimensions, material, flags) — sent to cost services that calculate a cost from it (e.g. CCP).",
+            "additionalProperties": true
           }
         }
       },
@@ -645,7 +678,8 @@
               "EUROPE",
               "AMERICAS",
               "CHINA",
-              "INDIA"
+              "INDIA",
+              "AEROSPACE"
             ],
             "description": "Omit only when customerOod / customerId can route it."
           },
@@ -775,6 +809,23 @@
                   "DEFAULT_RULE",
                   "KIT_COMPONENTS"
                 ]
+              },
+              "afterMarginCharges": {
+                "type": "string",
+                "description": "Charges a region adds AFTER the margin (packaging, carriage, tooling…), per priceUnit. Not part of the landed cost; the selling price already includes them."
+              },
+              "effectiveMarginPct": {
+                "type": "string",
+                "description": "The margin on the FINAL price (selling price including the after-margin charges). Only with afterMarginCharges."
+              },
+              "priceFloorRaised": {
+                "type": "boolean",
+                "description": "A minimum line value raised the selling price (price-mode order rule on the selling price)."
+              },
+              "leadTime": {
+                "type": "object",
+                "description": "Quoted lead time, only for regions that calculate one: {weeks, parts[]} — or {weeks:null, reason} when the supplier lead time was missing or invalid.",
+                "additionalProperties": true
               }
             }
           },
@@ -793,11 +844,11 @@
           },
           "trace": {
             "type": "object",
-            "description": "How the number was reached: costCandidate (source, basis, confidence, selectedBy), stockClass, steps[] (id, type, delta, runningTotal, note), constraintPasses[], costRouting[], configVersion."
+            "description": "How the number was reached: costCandidate (source, basis, confidence, selectedBy), stockClass, rule {no, description} (the rule-table row that decided the line), steps[] (id, type, delta, runningTotal, note), constraintPasses[] and constraintSkipped[] (order rules, with why one could not be checked), costRouting[] (every cost service asked, with the request sent and the answer), repointed (the line was moved to another Origin of Data / warehouse by the cost-source fallback), repricing (a minimum-quantity rule priced the line again at the raised quantity), landedCostRates (where freight / duty / tariff came from, for regions that read them from a service), configVersion."
           },
           "explanation": {
             "type": "object",
-            "description": "The calculation in plain words, from the trace \u2014 present when PRICED (not for a kit header). `cost`: base cost, every applied step, unit, quantity, skipped steps, config version. `source`: where the base cost came from. `price` / `margin`: how the selling price and margin came about \u2014 QUOTE only, and only when a selling price exists. An OPPORTUNITY gets `cost` and `source` only.",
+            "description": "The calculation in plain words, from the trace — present when PRICED (not for a kit header). `cost`: base cost, every applied step, unit, quantity, skipped steps, config version. `source`: where the base cost came from. `price` / `margin`: how the selling price and margin came about — QUOTE only, and only when a selling price exists. An OPPORTUNITY gets `cost` and `source` only.",
             "properties": {
               "cost": {
                 "type": "string"
@@ -832,6 +883,10 @@
               },
               "status": {
                 "type": "string"
+              },
+              "fixedPriceUnit": {
+                "type": "number",
+                "description": "Present when the region always quotes per this many pieces (it overrides the priceUnit sent)."
               }
             }
           },

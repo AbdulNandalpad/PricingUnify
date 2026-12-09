@@ -13,8 +13,12 @@ const trim = (v) => (typeof v === 'string' && NUMERIC.test(v) && v.includes('.')
 function toApiItem(item) {
   const out = { partNumber: item.partNumber, quantity: item.quantity };
   for (const k of ['supplier', 'supplierCountry', 'supplierExternalId', 'warehouse', 'ood', 'stockClass',
-    'additionalCost', 'itemType', 'pricingType', 'productCategory', 'priceUnit', 'segment', 'components']) {
+    'additionalCost', 'itemType', 'pricingType', 'productCategory', 'priceUnit', 'segment', 'salesTerritory', 'incoterm',
+    'priceCurrency', 'leadTimeWeeks', 'picks', 'components']) {
     if (item[k] !== undefined && item[k] !== null && item[k] !== '') out[k] = item[k];
+  }
+  if (item.hostCost && item.hostCost.value !== undefined && item.hostCost.currency) {
+    out.hostCost = { value: String(item.hostCost.value), currency: String(item.hostCost.currency).toUpperCase() };
   }
   if (item.marginPct !== undefined && item.marginPct !== null) out.margin = { marginPct: String(item.marginPct) };
   if (item.manualPrice !== undefined && item.manualPrice !== null) out.manualPrice = String(item.manualPrice);
@@ -61,6 +65,14 @@ function summarizeLine(line) {
     priceUnit: r.priceUnit || 1,
     stockClass: t.stockClass || null,
     costSource: costSource(t),
+    // Extras the engine reports when a region uses them (never invented here): the charges added after the margin and the margin on the
+    // final price, a minimum line value that raised the price, the quoted lead time, and which rule row decided the line.
+    ...(r.afterMarginCharges !== undefined ? { afterMarginCharges: trim(r.afterMarginCharges), effectiveMarginPct: trim(r.effectiveMarginPct) } : {}),
+    ...(r.priceFloorRaised ? { priceFloorRaised: true } : {}),
+    ...(r.leadTime ? { leadTime: r.leadTime } : {}),
+    ...(t.rule ? { rule: { no: t.rule.no, description: t.rule.description } } : {}),
+    ...(t.repointed ? { movedTo: t.repointed } : {}),
+    ...(t.repricing ? { repricing: t.repricing } : {}),
     ...(line.explanation ? { explanation: line.explanation } : {}),
     configVersion: t.configVersion || null,
     ...(Array.isArray(t.constraintPasses) && t.constraintPasses.length ? { constraints: t.constraintPasses } : {}),
@@ -83,6 +95,13 @@ function hintFor(line) {
     case 'KIT_COMPONENT_UNRESOLVED': return 'A component of the kit could not be priced; see componentIssue for which one and why. A kit is MISSING if any component is.';
     case 'KIT_CURRENCY_MISMATCH': return 'The kit\'s components price in different currencies; there is no FX conversion across components.';
     case 'FACT_INVALID': case 'COST_VALUE_INVALID': return 'A value in the data for this part is not a number; the detail names which one.';
+    case 'MULTIPLIER_MISSING': return 'A per-pick charge needs the number of picks. Pass picks (0 = no pick charge).';
+    case 'FX_RATE_MISSING': return 'No exchange rate could be fetched for the currency pair named in the detail. Pass priceCurrency equal to the cost currency, or try again later.';
+    case 'PRICE_UNIT_INVALID': return 'priceUnit must be a number greater than 0.';
+    case 'ADDITIONAL_COST_UNRESOLVED': return 'This region does not know that additionalCost value. Use 0, 1, 3, 4 or 5.';
+    case 'MARGIN_INVALID': return 'marginPct must be at least 0 and below 100.';
+    case 'MANUAL_PRICE_INVALID': return 'manualPrice must be a number greater than 0.';
+    case 'MANUAL_PRICE_BELOW_CHARGES': return 'The manual price does not even cover the charges the region adds after the margin; raise it.';
     case 'NO_RULE_MATCHED': return 'No pricing rule of this region fits the line (origin of data, warehouse, stock type, supplier country ...). Check those fields; the region keeps its rules in a rule table.';
     case 'PRICE_LIST_COST_NOT_FOUND': return 'No price-list cost matched. Pass supplier or productCategory for pricingType PRICE_LIST.';
     default: return null;

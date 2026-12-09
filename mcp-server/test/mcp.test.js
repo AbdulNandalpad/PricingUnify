@@ -245,3 +245,23 @@ test('price_items and explain_price carry the explanation texts (cost, source, p
   const o = await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', hostObjectType: 'OPPORTUNITY', items: [{ partNumber: 'EU-T100', quantity: 10, marginPct: 30 }] } });
   assert.deepEqual(Object.keys(o.structuredContent.lines[0].explanation).sort(), ['cost', 'source']);
 });
+
+test('picks, hostCost and the rule row travel through MCP (values pinned to the backend: ACME to EU01, NonMTS)', async () => {
+  const mcp = await connect('alice');
+  const item = { partNumber: 'EU-T100', quantity: 10, supplier: 'ACME', warehouse: 'EU01', ood: 'SAP' };
+  const one = (await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ ...item, picks: 1 }] } })).structuredContent.lines[0];
+  const two = (await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ ...item, picks: 2 }] } })).structuredContent.lines[0];
+  assert.equal(one.landedCost, '143.74');
+  assert.equal(two.landedCost, '145.84'); // the pick charge is per pick (21 x 2)
+  assert.ok(two.rule && two.rule.no, 'the rule row that decided the line is reported');
+  // a typed cost for a part that has no cost source of its own, priced with supplier terms on top
+  const typed = (await mcp.callTool({ name: 'price_items', arguments: { region: 'EUROPE', items: [{ ...item, partNumber: 'NO-SUCH-PART', stockClass: 'NonMTS', hostCost: { value: 100, currency: 'EUR' } }] } })).structuredContent.lines[0];
+  assert.equal(typed.status, 'PRICED');
+  assert.equal(typed.landedCost, '143.74');
+});
+
+test('toApiItem forwards the newer line fields and ignores a hostCost without a currency', () => {
+  const it = toApiItem({ partNumber: 'A', quantity: 1, picks: 2, priceCurrency: 'EUR', leadTimeWeeks: 3, incoterm: 'DAP', hostCost: { value: 5, currency: 'eur' } });
+  assert.deepEqual(it, { partNumber: 'A', quantity: 1, incoterm: 'DAP', priceCurrency: 'EUR', leadTimeWeeks: 3, picks: 2, hostCost: { value: '5', currency: 'EUR' } });
+  assert.equal(toApiItem({ partNumber: 'A', quantity: 1, hostCost: { value: 5 } }).hostCost, undefined);
+});

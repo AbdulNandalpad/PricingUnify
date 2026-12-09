@@ -70,6 +70,6 @@ There is no session state — scale it horizontally.
 
 ## Tests
 
-`npm test --workspace=mcp-server` — 16 tests, run against a real spawned backend: tool listing and read-only
+`npm test --workspace=mcp-server` — 21 tests, run against a real spawned backend: tool listing and read-only
 annotations, pricing/explain/opportunity/margin behavior pinned to the same values as the backend's own tests,
 role handling (403 → clear message), unreachable API, token caching, HTTP identity pass-through.

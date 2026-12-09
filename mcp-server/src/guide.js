@@ -9,7 +9,7 @@ optionally a SELLING PRICE from a margin. Everything numeric comes from versione
 is a built-in constant, and every result carries a trace of how it was reached.
 
 ## Regions
-EUROPE (origin SAP), AMERICAS (SMA), CHINA (CN), INDIA (IN). Each has its own build-up. Pass \`region\`, or a
+EUROPE (origin SAP), AMERICAS (SMA), CHINA (CN), INDIA (IN), AEROSPACE (its own configuration, used for aerospace quotes). Each has its own build-up. Pass \`region\`, or a
 \`customerOod\` that routes to one.
 
 ## Core concepts
@@ -22,6 +22,14 @@ EUROPE (origin SAP), AMERICAS (SMA), CHINA (CN), INDIA (IN). Each has its own bu
   at the end, so small costs are not rounded away.
 - **Margin**: marginPct is a share of the SELLING price: selling = landed ÷ (1 − m/100). manualPrice wins
   over marginPct. Some regions have predefined margin rules (priceBy = DEFAULT_RULE).
+- **Picks and currency**: \`picks\` is the number of picks (the pick charge is per pick; default 1, 0 = none). \`priceCurrency\` is the currency
+  the line is priced in; where the region converts, the cost is converted into it at the online rate (no rate = MISSING FX_RATE_MISSING).
+- **Typed cost**: \`hostCost\` {value per piece, currency} is a cost you already hold (e.g. for a custom product with no cost source). It replaces
+  any cost source; the region's add-ons are applied on top unless \`additionalCost\` is 0. Supplier, warehouse and stock class still decide the
+  freight/duty on it.
+- **Rules**: each region keeps ONE rule table (first matching row wins); the line's result names the rule (\`rule.no\`). A region may add
+  charges after the margin (\`afterMarginCharges\`, \`effectiveMarginPct\`), a quoted \`leadTime\`, or raise a line below a minimum order value
+  (\`quantity\` larger than requested, or \`priceFloorRaised\`).
 - **OPPORTUNITY** (hostObjectType) = cost only; no price or margin is ever returned.
 - **Pricing type**: COST_PLUS (default) or PRICE_LIST (supplier price-list cost, then the same add-ons).
 
