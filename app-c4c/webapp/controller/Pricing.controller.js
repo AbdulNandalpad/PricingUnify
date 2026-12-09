@@ -1006,8 +1006,11 @@ sap.ui.define([
       if (row.priceBy === "PRICE" && String(row.price || "").trim() !== "") { item.manualPrice = Number(row.price); }
       else if (row.priceBy === "MARGIN" && String(row.marginPct || "").trim() !== "") { item.margin = { marginPct: Number(row.marginPct) }; }
       var decision = this._storedDecision(row);
-      var costOf = function (value) { return { value: String(parseFloat((Number(value) / (Number(row.priceUnit) || 1)).toPrecision(12))), currency: row.currency }; };
-      if (row.costManual && String(row.cost || "").trim() !== "" && row.currency) {
+      // A cost typed by the user (e.g. on a CUSTOM_PROD line, where there is nothing to fetch) has no currency yet: it is taken to be in
+      // the line's price currency, else the quote's currency, until a calculation reports the real one.
+      var typedCurrency = (row.currency || row.priceCurrency || this._vm().getProperty("/header/currency") || "").trim();
+      var costOf = function (value) { return { value: String(parseFloat((Number(value) / (Number(row.priceUnit) || 1)).toPrecision(12))), currency: row.currency || typedCurrency }; };
+      if (row.costManual && String(row.cost || "").trim() !== "" && typedCurrency) {
         item.hostCost = costOf(row.cost); // a typed cost
       } else if (decision.handBack && row.stored && row.currency) {
         item.hostCost = costOf(row.stored.landed); // the stored cost already contains the add-ons of the flag: handed back as it is
