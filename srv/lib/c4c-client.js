@@ -1015,6 +1015,14 @@ function createC4cClient({
         // new price but the OLD quantity).
         const upd = { ...body };
         if (cr.quantity && line.quantity !== undefined && line.quantity !== null && String(line.quantity).trim() !== '') upd[cr.quantity] = String(line.quantity);
+        // Origin of Data and warehouse too: a calculation can MOVE a line to another origin (China line -> SAP, warehouse 1020 — see
+        // lib/source-costs.js), and C4C must then show the origin the cost really came from. Only when they differ from what C4C holds.
+        for (const [prop, value] of [[cr.originOfData, line.ood], [cr.warehouse, line.warehouse]]) {
+          if (!prop || value === undefined || value === null || String(value).trim() === '') continue;
+          const held = target[prop];
+          const strip = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=\d)/, '');
+          if (held === undefined || strip(held) !== strip(value)) upd[prop] = String(value).trim();
+        }
         return { method: 'PATCH', path: `${collections.item}('${target.ObjectID}')`, body: upd, ifMatch: etag };
       }
 

@@ -1332,3 +1332,20 @@ test('the last-price marker is written under the spelling the item feed actually
   assert.equal(body.ZPriceFlags_KUT, '');
   assert.equal(res.markerNote, undefined);
 });
+
+test('update: a line the calculation MOVED to another origin (SMA/LG01 -> SAP/1020) writes the new Origin of Data and warehouse; an unchanged one does not send them', async () => {
+  const items = [{ ObjectID: 'ITM-1', ItemID: '10', ProductInternalID: 'EU-T100', OriginOfDataID: 'SMA', WarehouseID: 'LG01', __metadata: { etag: 'W/"1"' } }];
+  const run = async (ood, warehouse) => {
+    const f = fakeC4c({ items });
+    const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: f.fetchImpl });
+    const res = await client.writeBack({ objectType: 'QUOTE', objectId: 'Q-1', user: 'alice', items: [{ partNumber: 'EU-T100', itemId: '10', quantity: 250, ood, warehouse }] });
+    assert.equal(res.status, 'OK');
+    return f.calls.find((c) => c.method === 'PATCH' && c.url.includes('SalesQuoteItemCollection')).body;
+  };
+  const moved = await run('SAP', '1020');
+  assert.equal(moved.OriginOfDataID, 'SAP');
+  assert.equal(moved.WarehouseID, '1020');
+  const same = await run('SMA', 'LG01');
+  assert.equal(same.OriginOfDataID, undefined);
+  assert.equal(same.WarehouseID, undefined);
+});
