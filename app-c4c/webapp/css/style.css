@@ -163,3 +163,14 @@
 .adminSubPanel.sapMPanel { margin-top: 0.5rem; background: transparent; }
 .adminCard.sapMPanel .sapMPanelHdr, .adminSubPanel.sapMPanel .sapMPanelHdr { cursor: pointer; }
 .supplierDialogScroll { max-height: 18rem; }
+
+/* Needs attention: grouped problems above the grid */
+.problemPanel.sapMPanel {
+  margin: 0.25rem 0.75rem 0.5rem;
+  border: 1px solid var(--sapList_BorderColor, #d9d9d9);
+  border-radius: 0.5rem;
+  background: var(--sapList_Background, #fff);
+}
+.itemsSection .problemPanel .sapMPanelContent { padding: 0.25rem 0.75rem; }
+.problemRow { padding: 0.35rem 0; border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5); }
+.problemRow:last-child { border-bottom: none; }

@@ -115,8 +115,18 @@
       <Panel class="itemsSection" backgroundDesign="Solid" width="auto">
         <headerToolbar>
           <OverflowToolbar>
-            <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' + (${vm>/selectedCount} > 0 ? ' - ' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} : '') }" level="H4" tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>selectedActsOn} : '' }"/>
-            <SearchField width="17rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
+            <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} || ${prob>/chip} !== 'all' ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' + (${vm>/selectedCount} > 0 ? ' - ' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} : '') }" level="H4" tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>selectedActsOn} : '' }"/>
+            <SearchField width="12rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
+            <SegmentedButton selectedKey="{prob>/chip}" selectionChange=".onChipChange" class="sapUiSmallMarginBegin" visible="{= ${vm>/itemCount} > 1 }">
+              <items>
+                <SegmentedButtonItem key="all" text="{prob>/labelAll}"/>
+                <SegmentedButtonItem key="attention" text="{prob>/labelAttention}"/>
+                <SegmentedButtonItem key="ok" text="{prob>/labelOk}"/>
+              </items>
+              <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
+            </SegmentedButton>
+            <Button icon="sap-icon://decline" iconFirst="false" text="{prob>/groupLabel}" tooltip="{i18n>problemClear}" type="Transparent" press=".onProblemClear"
+              visible="{= !!${prob>/group} }" class="sapUiTinyMarginBegin"/>
             <Button id="removeSelectedBtn" icon="sap-icon://delete" text="{i18n>removeSelected} ({vm>/selectedCount})" press=".onRemoveSelected" type="Transparent" class="sapUiTinyMarginBegin"
               visible="{= ${vm>/selectedCount} > 0 }" enabled="{= !${vm>/busy} }">
               <layoutData><OverflowToolbarLayoutData priority="NeverOverflow"/></layoutData>
@@ -165,11 +175,27 @@
           <!-- Messages sit between the toolbar and the grid, so showing one never moves the toolbar buttons. -->
           <MessageStrip id="messageStrip" text="{vm>/message}" type="{vm>/messageType}" showIcon="true" showCloseButton="true"
             class="sapUiTinyMarginBottom" visible="{= !!${vm>/message} }" close=".onCloseMessage"/>
+          <!-- Needs attention: the problems of the lines, grouped, each with its usual fix. Only while some line needs attention. -->
+          <Panel id="problemPanel" class="problemPanel sapUiTinyMarginBottom" expandable="true" expanded="{prob>/open}" headerText="{prob>/title}"
+            visible="{= ${prob>/attention} > 0 }">
+            <VBox items="{prob>/groups}">
+              <HBox alignItems="Center" class="problemRow">
+                <core:Icon src="{= ${prob>severity} === 'Error' ? 'sap-icon://error' : 'sap-icon://alert' }" color="{= ${prob>severity} === 'Error' ? 'Negative' : 'Critical' }" class="sapUiSmallMarginEnd"/>
+                <VBox class="problemText">
+                  <layoutData><FlexItemData growFactor="1" shrinkFactor="1"/></layoutData>
+                  <Text text="{prob>text}"/>
+                  <Text text="{prob>parts}" class="traceNote"/>
+                </VBox>
+                <Button text="{i18n>problemShow}" type="Transparent" press=".onProblemShow"/>
+                <Button text="{prob>fixText}" visible="{= !!${prob>fix} }" press=".onProblemFix" enabled="{= !${vm>/busy} &amp;&amp; !${vm>/enriching} }" class="sapUiTinyMarginBegin"/>
+              </HBox>
+            </VBox>
+          </Panel>
           <t:Table id="itemTable" rows="{vm>/items}" selectionMode="MultiToggle" selectionBehavior="RowSelector" busy="{vm>/busy}" busyIndicatorDelay="0"
             fixedColumnCount="2" visibleRowCountMode="Fixed" visibleRowCount="{= Math.min(Math.max(${vm>/itemCount}, 5), 14) }" rowHeight="44" columnHeaderHeight="40" alternateRowColors="true"
-            rowSelectionChange=".onSelectionChange" rowsUpdated=".onRowsUpdated" noData="{= ${vm>/search} ? ${i18n>noMatchingLines} : ${i18n>noItems} }">
+            rowSelectionChange=".onSelectionChange" rowsUpdated=".onRowsUpdated" noData="{= ${vm>/search} || ${prob>/chip} !== 'all' ? ${i18n>noMatchingLines} : ${i18n>noItems} }">
             <t:rowSettingsTemplate>
-              <t:RowSettings highlight="{= ${vm>itemType} === 'ZKIT' ? 'Information' : 'None' }"/>
+              <t:RowSettings highlight="{= ${vm>rowHighlight} || (${vm>itemType} === 'ZKIT' ? 'Information' : 'None') }"/>
             </t:rowSettingsTemplate>
             <t:columns>
               <t:Column width="7.4rem">

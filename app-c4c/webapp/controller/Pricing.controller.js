@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-product-check";
+  var BUILD = "2026-12-15-needs-attention";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -74,6 +74,8 @@ sap.ui.define([
       vm.enrichStart = function () { this._enrN = (this._enrN || 0) + 1; this.setProperty("/enriching", true); };
       vm.enrichEnd = function () { this._enrN = Math.max(0, (this._enrN || 1) - 1); this.setProperty("/enriching", this._enrN > 0); };
       this.getView().setModel(vm, "vm");
+      // "Needs attention" state (chips, grouped problems): its own model so the work snapshot is not triggered by every refresh.
+      this.getView().setModel(new JSONModel({ chip: "all", group: "", groupLabel: "", all: 0, attention: 0, ok: 0, groups: [], open: true, title: "", labelAll: "", labelAttention: "", labelOk: "" }), "prob");
       this._addRow();
       // Inside the C4C frame dialogs open near the top of the frame (see style.css), not centred in a frame taller than the visible page.
       try { if (window.top !== window.self) { document.body.classList.add("tssEmbedded"); } } catch (e) { document.body.classList.add("tssEmbedded"); }
@@ -280,6 +282,7 @@ sap.ui.define([
       this._vm().setProperty("/showCustomId", items.some(function (r) { return !!r.c4cProduct || (r.partNumber || "").trim().toUpperCase() === marker; }));
       var that = this;
       this._vm().setProperty("/writableCount", items.filter(function (r) { return r.line && r.line.status === "PRICED" && !r.stale && !that._isKitRow(r); }).length);
+      this._refreshProblems();
       return items;
     },
 
@@ -288,15 +291,166 @@ sap.ui.define([
     onSearchItems: function (oEvent) {
       var q = String(oEvent.getParameter("newValue") !== undefined ? oEvent.getParameter("newValue") : oEvent.getParameter("query") || "").trim();
       this._vm().setProperty("/search", q);
-      var binding = this.byId("itemTable").getBinding("rows");
-      if (!q) { binding.filter([]); return; }
-      var contains = function (path) { return new Filter(path, FilterOperator.Contains, q); };
-      binding.filter([new Filter({
-        filters: [contains("partNumber"), contains("description"), contains("supplier"), contains("supplierName"), contains("customerPartNumber"), contains("productCategory"),
-          new Filter({ path: "itemNo", test: function (v) { return String(v).indexOf(q) !== -1; } })],
-        and: false
-      })]);
+      this._applyRowFilters(false);
     },
+
+    /** The grid's filters: the search text, the chip (All / Needs attention / Priced) and one problem group chosen in the panel — together. */
+    _applyRowFilters: function (onlyIfChanged) {
+      var table = this.byId("itemTable");
+      var binding = table && table.getBinding("rows");
+      if (!binding) { return; }
+      var q = this._vm().getProperty("/search") || "";
+      var prob = this._probModel();
+      var chip = prob.getProperty("/chip");
+      var group = prob.getProperty("/group");
+      // Re-applying a filter on every refresh would reset the user's ticked lines: only when the matching lines really changed.
+      var rows = this._vm().getProperty("/items") || [];
+      var sig = chip + "|" + group + "|" + q + "|" + rows.map(function (r) { return (chip === "all" || r.problemKind === chip) && (!group || r.problemKey === group) ? 1 : 0; }).join("");
+      if (onlyIfChanged && sig === this._filterSig) { return; }
+      this._filterSig = sig;
+      var filters = [];
+      if (q) {
+        var contains = function (path) { return new Filter(path, FilterOperator.Contains, q); };
+        filters.push(new Filter({
+          filters: [contains("partNumber"), contains("description"), contains("supplier"), contains("supplierName"), contains("customerPartNumber"), contains("productCategory"),
+            new Filter({ path: "itemNo", test: function (v) { return String(v).indexOf(q) !== -1; } })],
+          and: false
+        }));
+      }
+      if (chip !== "all") { filters.push(new Filter("problemKind", FilterOperator.EQ, chip)); }
+      if (group) { filters.push(new Filter("problemKey", FilterOperator.EQ, group)); }
+      binding.filter(filters);
+    },
+
+    // ---- Needs attention (owner 2026-12-15): every line gets a state, the grid a colour bar and filter chips, and a panel groups the problems
+    // with the usual fix per group. Display only: nothing here changes a price, and every reason is the engine's / lookup's own.
+    _probModel: function () { return this.getView().getModel("prob"); },
+
+    /** What is wrong with a line, if anything: { key, severity } — priority: unknown product, not priced, changed since the calculation,
+     *  data still missing after the lookups, SPU warning. */
+    _problemOf: function (row, lookupsDone, enriching) {
+      if (row.partInvalid) { return { key: "invalid", severity: "Error" }; }
+      if (row.line && row.line.status !== "PRICED" && !row.stale) { return { key: "missing:" + ((row.line.missing && row.line.missing.reason) || "?"), severity: "Error" }; }
+      if (row.stale) { return { key: "stale", severity: "Warning" }; }
+      if (!row.line && lookupsDone && !enriching && !this._isKitRow(row)) {
+        var has = function (v) { return (v === undefined || v === null ? "" : String(v)).trim() !== ""; };
+        var custom = this._isCustomRow(row); // a placeholder article has no record to look up: its supplier is the user's to type
+        if (!custom && !has(row.supplier)) { return { key: "nosupplier", severity: "Warning" }; }
+        if (!row.stockClassSel) { return { key: "nostock", severity: "Warning" }; }
+        if (!has(row.warehouse)) { return { key: "nowh", severity: "Warning" }; }
+      }
+      if (row.spuWarn) { return { key: "spu", severity: "Warning" }; }
+      return null;
+    },
+
+    _refreshProblems: function () {
+      var that = this;
+      clearTimeout(this._probTimer);
+      this._probTimer = setTimeout(function () { that._doRefreshProblems(); }, 120);
+    },
+
+    _doRefreshProblems: function () {
+      var that = this;
+      var vm = this._vm();
+      var prob = this._probModel();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var rows = vm.getProperty("/items") || [];
+      var lookupsDone = !!this._lookupsDone;
+      var enriching = !!vm.getProperty("/enriching");
+      var groups = {};
+      var all = 0, attention = 0, ok = 0;
+      var LABEL = { invalid: "problemInvalid", stale: "problemStale", nosupplier: "problemNoSupplier", nostock: "problemNoStock", nowh: "problemNoWarehouse", spu: "problemSpu" };
+      var FIX = { invalid: ["remove", "problemFixRemove"], stale: ["calc", "problemFixCalc"], nosupplier: ["lookup", "problemFixLookup"], nostock: ["lookup", "problemFixLookup"], nowh: ["lookup", "problemFixLookup"] };
+      rows.forEach(function (row) {
+        if (!(row.partNumber || "").trim()) { row.problemKey = ""; row.problemKind = ""; row.rowHighlight = ""; return; }
+        all++;
+        var p = that._problemOf(row, lookupsDone, enriching);
+        var priced = that._isPricedCurrent(row);
+        row.problemKey = p ? p.key : "";
+        row.problemKind = p ? "attention" : (priced ? "ok" : "todo");
+        row.rowHighlight = p ? p.severity : (row.itemType === "ZKIT" ? "Information" : (priced ? "Success" : "None"));
+        if (p) {
+          attention++;
+          var g = groups[p.key] = groups[p.key] || { key: p.key, severity: p.severity, count: 0, parts: [], reason: row.missingReason || "" };
+          g.count++;
+          if (g.parts.length < 4) { g.parts.push(row.partNumber); }
+        } else if (priced) { ok++; }
+      });
+      var list = Object.keys(groups).map(function (k) {
+        var g = groups[k];
+        var base = k.indexOf("missing:") === 0
+          ? ((g.reason || "").replace(/\s*\[[A-Z_]+\]$/, "").split(/\.\s/)[0].replace(/\.$/, "") || bundle.getText("problemMissingGeneric"))
+          : bundle.getText(LABEL[k] || "problemMissingGeneric");
+        var fix = FIX[k];
+        return {
+          key: k, severity: g.severity, count: g.count,
+          text: g.count + (g.count === 1 ? " line: " : " lines: ") + base,
+          label: base,
+          parts: g.parts.join(", ") + (g.count > g.parts.length ? " … +" + (g.count - g.parts.length) : ""),
+          fix: fix ? fix[0] : "", fixText: fix ? bundle.getText(fix[1]) : ""
+        };
+      }).sort(function (a, b) { return (a.severity === b.severity ? 0 : (a.severity === "Error" ? -1 : 1)) || b.count - a.count; });
+      prob.setProperty("/all", all);
+      prob.setProperty("/attention", attention);
+      prob.setProperty("/ok", ok);
+      prob.setProperty("/groups", list);
+      prob.setProperty("/title", bundle.getText("problemTitle", [attention]));
+      prob.setProperty("/labelAll", bundle.getText("filterAll", [all]));
+      prob.setProperty("/labelAttention", bundle.getText("filterAttention", [attention]));
+      prob.setProperty("/labelOk", bundle.getText("filterPriced", [ok]));
+      // a chip / group that no longer has any line falls back to "All"
+      var group = prob.getProperty("/group");
+      if (group && !groups[group]) { prob.setProperty("/group", ""); prob.setProperty("/groupLabel", ""); }
+      var chip = prob.getProperty("/chip");
+      if ((chip === "attention" && attention === 0) || (chip === "ok" && ok === 0)) { prob.setProperty("/chip", "all"); prob.setProperty("/group", ""); prob.setProperty("/groupLabel", ""); }
+      vm.refresh(true); // the colour bars read the row fields set above
+      this._applyRowFilters(true);
+    },
+
+    onChipChange: function (oEvent) {
+      var prob = this._probModel();
+      prob.setProperty("/chip", oEvent.getParameter("item").getKey());
+      prob.setProperty("/group", "");
+      prob.setProperty("/groupLabel", "");
+      this._applyRowFilters(false);
+    },
+
+    onProblemShow: function (oEvent) {
+      var g = oEvent.getSource().getBindingContext("prob").getObject();
+      var prob = this._probModel();
+      prob.setProperty("/chip", "attention");
+      prob.setProperty("/group", g.key);
+      prob.setProperty("/groupLabel", g.label);
+      this._applyRowFilters(false);
+    },
+
+    onProblemClear: function () {
+      var prob = this._probModel();
+      prob.setProperty("/chip", "all");
+      prob.setProperty("/group", "");
+      prob.setProperty("/groupLabel", "");
+      this._applyRowFilters(false);
+    },
+
+    /** The usual fix for a group of lines: remove unknown products, calculate the changed ones, or look the missing data up again. */
+    onProblemFix: function (oEvent) {
+      var g = oEvent.getSource().getBindingContext("prob").getObject();
+      var items = this._vm().getProperty("/items");
+      var rows = items.filter(function (r) { return r.problemKey === g.key && (r.partNumber || "").trim(); });
+      if (rows.length === 0) { return; }
+      if (g.fix === "remove") { this._removeWithC4c(rows); return; }
+      if (g.fix === "lookup") { this._freshLookups = true; this._enrichFromProductMaster(true); return; }
+      if (g.fix === "calc") {
+        // a kit component is calculated with its kit: its header stands for it
+        var only = [];
+        rows.forEach(function (r) {
+          var row = r.parentItemNo ? items.filter(function (h) { return h.itemNo === r.parentItemNo && h.itemType === "ZKIT"; })[0] || r : r;
+          if (only.indexOf(row) < 0) { only.push(row); }
+        });
+        this._calculateRows(only);
+      }
+    },
+
     onRowsUpdated: function () {
       var binding = this.byId("itemTable").getBinding("rows");
       this._vm().setProperty("/shownCount", binding ? binding.getLength() : 0);
@@ -544,6 +698,7 @@ sap.ui.define([
           that._message(bundle.getText("productNotInSystemTyped", [part]), "Error");
           that._updateWritable();
         }
+        that._refreshProblems();
       }).catch(function () { /* the check is best effort: not reaching C4C never marks a product */ });
     },
 
@@ -621,6 +776,7 @@ sap.ui.define([
       var vm = this._vm();
       var selected = this._selectedRows();
       vm.setProperty("/writableCount", this._writableRows().length);
+      this._refreshProblems();
       // With lines ticked, Write Back (and Calculate) act on those lines only
       vm.setProperty("/selectedWritableCount", selected.length ? this._writableRows(selected).length : 0);
     },
@@ -819,6 +975,8 @@ sap.ui.define([
       return Promise.all([this._enrichFromOriginOfData(fresh, force), this._enrichFromProductDetails(fresh)])
         .finally(function () {
           vm.enrichEnd();
+          that._lookupsDone = true; // from now on a line still without supplier / stock type / warehouse really has none
+          that._refreshProblems();
           if (lineCount > 0) { that._recordStep("Lines ready — supplier / stock type / warehouse / description lookups (" + lineCount + " line" + (lineCount === 1 ? "" : "s") + (fresh ? ", fresh" : "") + ")", t0); }
         });
     },
@@ -1181,7 +1339,14 @@ sap.ui.define([
       var fillPrices = this.getSession().getProperty("/objectType") !== "OPPORTUNITY";
       var pressed = Date.now();
       var ticked = this._selectedRows();
-      var only = ticked.length ? ticked : undefined; // lines ticked = calculate just those (e.g. after typing a cost, price or margin on one line)
+      this._calculateRows(ticked.length ? ticked : undefined); // lines ticked = calculate just those (e.g. after typing a cost, price or margin on one line)
+    },
+
+    /** Calculate `only` (row objects) or, without it, every line. Waits for the background customer read when it is still running. */
+    _calculateRows: function (only) {
+      var that = this;
+      var fillPrices = this.getSession().getProperty("/objectType") !== "OPPORTUNITY";
+      var pressed = Date.now();
       if (!this._customerPending) { this._runPricing(fillPrices, pressed, only); return; }
       // The customer (country, price group, class, Origin of Data) is still being read in the background: wait for it, the pricing call needs it.
       var vm = this._vm();
@@ -1438,7 +1603,8 @@ sap.ui.define([
             var g = groups[k];
             return g.rows.length + " × " + g.text.replace(/\s*\[[A-Z_]+\]$/, "") + " (" + g.rows.slice(0, 3).join(", ") + (g.rows.length > 3 ? " …" : "") + ")";
           });
-          if (why.length > 0) { summary += " " + bundle.getText("missingSummary", [why.join(" · ")]); }
+          // the reasons are listed, grouped, in the "Needs attention" panel above the grid (and in each line's Status tooltip) - not repeated here
+          void why;
           if (recorded) { summary += " " + bundle.getText("recordedModeNote"); }
           that._message(summary, (priced === (res.items || []).length && !recorded) ? "Success" : "Warning");
         })
@@ -1893,6 +2059,7 @@ sap.ui.define([
       var vm = this._vm();
       var fresh = !!this._freshLookups; // "Reload from C4C": the customer is asked of C4C again too, not taken from the server's cache
       this._lastSync = Date.now();
+      this._lookupsDone = false; // the new lines have not been looked up yet: no "missing supplier" until they have
       vm.busyStart();
       // The customer read starts NOW, side by side with the items (measured on QUA: the account + price-group reads take ~2.4 s
       // and used to start only after the items had arrived). Calculate / Write Back wait for it (enrichStart).
