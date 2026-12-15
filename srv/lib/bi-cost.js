@@ -93,7 +93,7 @@ function applyBiCandidates(facts, items, bi, label = 'BI_PRICE_LIST') {
     routingByItem.set(item, [{ sequence: [label], calls: [note] }]);
     if (bi.status !== 'OK') { note.note = `${bi.status}${bi.message ? `: ${bi.message}` : ''}`; return; }
     const cand = bi.candidates && bi.candidates[lineId];
-    if (!cand || !cand.found) { note.note = (cand && cand.note) || 'no cost returned'; return; }
+    if (!cand || !cand.found) { note.note = (cand && cand.note) || bi.warning || 'no cost returned'; return; }
     const key = `BI_${item.partNumber}_${lineId}`;
     const existing = facts.costs[factsKeyOf(item)] || { default: null, candidates: [] };
     facts.costs[factsKeyOf(item)] = {

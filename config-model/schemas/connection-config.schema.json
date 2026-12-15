@@ -69,7 +69,8 @@
                   "customerCountry": { "type": "string" },
                   "warehouseCode": { "type": "string" },
                   "supplierMainGroupCode": { "type": "string" },
-                  "stockClassGroupCode": { "type": "string" }
+                  "stockClassGroupCode": { "type": "string" },
+                  "exceptStockClassGroupCode": { "type": "string", "description": "The rule does not apply to a line that already carries this stock class group (e.g. MTO = a Non-MTS line, which the price service looks up in CCD and never in SAP)." }
                 }
               }
             },

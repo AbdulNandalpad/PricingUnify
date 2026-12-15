@@ -24,7 +24,9 @@ const DEFAULT_REQUEST_MAPPING = Object.freeze({
   uomMap: { MMT: 'mm', CMT: 'cm', INH: 'in' },
   defaultCostCurrencyFromCustomer: true,
   stockClassOverrides: [
-    { customerCountry: 'US', warehouseCode: '1020', supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTS' },
+    // A line that is Non-MTS (sent as MTO) is never turned into MTS: the price service looks a Non-MTS cost up in BI / CCD and does not
+    // go to SAP at all (owner 2026-12-15). Forcing MTS sent it to SAP, which answered "Not a valid user".
+    { customerCountry: 'US', warehouseCode: '1020', supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTS', exceptStockClassGroupCode: 'MTO' },
   ],
   // The neutral request does not carry C4C's item type. Without ANY item type the CPI rule below
   // blanks the supplier code + country, which starves the cost lookup — so it is defaulted here,
@@ -65,7 +67,8 @@ function buildBiPriceRequest(c4cBody, mappingOverride) {
     for (const rule of mapping.stockClassOverrides || []) {
       if (text(customer.countryCode) === rule.customerCountry
         && text(item.warehouseCode) === rule.warehouseCode
-        && text(item.supplierMainGroupCode) === rule.supplierMainGroupCode) {
+        && text(item.supplierMainGroupCode) === rule.supplierMainGroupCode
+        && !(rule.exceptStockClassGroupCode && text(item.stockClassGroupCode) === rule.exceptStockClassGroupCode)) {
         item.stockClassGroupCode = rule.stockClassGroupCode;
       }
     }
@@ -99,13 +102,18 @@ function buildBiPriceRequest(c4cBody, mappingOverride) {
 function parseBiPriceResponse(res) {
   const status = res && res.status;
   const code = status && typeof status === 'object' ? text(status.statusCode) : text(status);
+  // A fault entry is either plain text or an object {faultMessage, faultCode, faultActor} (the real gateway sends the object form).
+  const faults = status && Array.isArray(status.faultMessage)
+    ? status.faultMessage.map((f) => (f && typeof f === 'object' ? text(f.faultMessage || f.message) : text(f))).filter(Boolean)
+    : [];
   if (!/SUCCESS/i.test(code)) {
-    const faults = status && Array.isArray(status.faultMessage) ? status.faultMessage.map(text).filter(Boolean) : [];
     return { status: 'FAILED', message: faults.join('; ') || (res && res.message) || `API6 answered ${code || 'no status'}`, lines: [] };
   }
   const list = Array.isArray(res.calculatedPriceList) ? res.calculatedPriceList : [];
   return {
     status: 'OK',
+    // PARTIAL_SUCCESS: the lines that were answered are used; what the gateway complained about is carried so a line it did not answer says why.
+    warning: /PARTIAL/i.test(code) || faults.length ? `API6 answered ${code}${faults.length ? `: ${faults.join('; ')}` : ''}` : '',
     lines: list.map((l) => ({
       lineId: text(l.lineId),
       partNumber: text(l.itemLongNbr),

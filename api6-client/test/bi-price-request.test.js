@@ -25,15 +25,37 @@ test('a blank item cost currency takes the customer currency; a given one is kep
 });
 
 test('US customer + warehouse 1020 + supplier L_LCE -> stock class MTS (any other combination is untouched)', () => {
-  const us = buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE' })], { countryCode: 'US' })).body.item[0];
+  const us = buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTS' })], { countryCode: 'US' })).body.item[0];
   assert.equal(us.stockClassGroupCode, 'MTS');
+  assert.equal(buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE', stockClassGroupCode: '' })], { countryCode: 'US' })).body.item[0].stockClassGroupCode, 'MTS'); // no class known: the CPI rule decides
   assert.equal(buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE' })], { countryCode: 'DE' })).body.item[0].stockClassGroupCode, 'MTO');
   assert.equal(buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE', warehouseCode: '1030' })], { countryCode: 'US' })).body.item[0].stockClassGroupCode, 'MTO');
   assert.equal(buildBiPriceRequest(req([item()], { countryCode: 'US' })).body.item[0].stockClassGroupCode, 'MTO');
 });
 
+test('a Non-MTS line (MTO) is NEVER turned into MTS: the price service looks it up in CCD, MTS would send it to SAP (owner 2026-12-15)', () => {
+  const out = buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTO' })], { countryCode: 'US' })).body.item[0];
+  assert.equal(out.stockClassGroupCode, 'MTO');
+  // the exception is data: without it the old CPI behaviour comes back
+  const literal = buildBiPriceRequest(req([item({ supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTO' })], { countryCode: 'US' }),
+    { stockClassOverrides: [{ customerCountry: 'US', warehouseCode: '1020', supplierMainGroupCode: 'L_LCE', stockClassGroupCode: 'MTS' }] }).body.item[0];
+  assert.equal(literal.stockClassGroupCode, 'MTS');
+});
+
+test('PARTIAL_SUCCESS with an object fault: the lines are kept OK and the gateway\'s own words travel as a warning (not "no cost returned")', () => {
+  const parsed = parseBiPriceResponse({ status: { statusCode: 'PARTIAL_SUCCESS', faultMessage: [{ faultMessage: 'Not a valid user:: null, to access SAP services.', faultCode: '1', faultActor: 'Input' }] } });
+  assert.equal(parsed.status, 'OK');
+  assert.deepEqual(parsed.lines, []);
+  assert.match(parsed.warning, /PARTIAL_SUCCESS: Not a valid user:: null, to access SAP services\./);
+  assert.equal(parseBiPriceResponse(OK_RESPONSE).warning, '');
+  // a real failure still fails, and its message reads as text, not [object Object]
+  const failed = parseBiPriceResponse({ status: { statusCode: 'FAILED', faultMessage: [{ faultMessage: 'boom' }] } });
+  assert.equal(failed.status, 'FAILED');
+  assert.equal(failed.message, 'boom');
+});
+
 test('no item type and no opportunity: flag 0 and supplier code + country cleared — AFTER the stock-class override read the supplier (script order)', () => {
-  const out = buildBiPriceRequest(req([item({ itemTypeDesc: '', supplierMainGroupCode: 'L_LCE' })], { countryCode: 'US' }), { defaultItemTypeDesc: '' }).body.item[0]; // default item type switched off = the CPI's literal behaviour
+  const out = buildBiPriceRequest(req([item({ itemTypeDesc: '', supplierMainGroupCode: 'L_LCE', stockClassGroupCode: '' })], { countryCode: 'US' }), { defaultItemTypeDesc: '' }).body.item[0]; // default item type switched off = the CPI's literal behaviour
   assert.equal(out.stockClassGroupCode, 'MTS'); // override saw L_LCE first
   assert.equal(out.useCostPlusFlag, '0');
   assert.equal(out.supplierMainGroupCode, '');

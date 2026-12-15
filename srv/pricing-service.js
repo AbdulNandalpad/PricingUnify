@@ -730,7 +730,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
           const answered = bi.raw && Array.isArray(bi.raw.calculatedPriceList) ? bi.raw.calculatedPriceList.find((x) => String(x.lineId) === lineId) : null;
           const base = { index: i, asked: true, sent: { customer: bi.request ? bi.request.customer : null, item: sent }, answered: answered || (bi.raw && bi.raw.status) || null };
           if (bi.status !== 'OK') return { ...base, found: false, note: `${bi.status}${bi.message ? `: ${bi.message}` : ''}` };
-          if (!cand || !cand.found) return { ...base, found: false, note: (cand && cand.note) || 'no cost returned' };
+          if (!cand || !cand.found) return { ...base, found: false, note: (cand && cand.note) || bi.warning || 'no cost returned' };
           return { ...base, found: true, value: String(cand.value), currency: cand.currency, basis: cand.basis, confidence: cand.confidence, fetched: { answeredAs: cand.source && cand.source.system, fromGetPriceList: true } };
         });
         return { status: bi.status === 'OK' ? 'OK' : bi.status, endpoint: bi.endpoint, kind: 'PRICE_CALL', results };

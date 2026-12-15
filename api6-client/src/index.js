@@ -169,10 +169,11 @@ function createApi6Client({
       const res = await this.fetchBiPriceList(forced);
       if (res.status !== 'OK') return { status: res.status, endpoint: res.endpoint, message: res.message, request: res.request, candidates: {} };
       const candidates = {};
+      const warning = res.warning || ''; // PARTIAL_SUCCESS: what the gateway complained about, so an unanswered line says why
       for (const l of res.lines) {
         const value = Number(l.costPlusUnitAmt);
         if (!Number.isFinite(value) || value <= 0) {
-          candidates[l.lineId] = { found: false, note: l.ccpMessage || l.explainCost || 'no cost returned', costAvailableFromQty: l.costAvailableFromQty };
+          candidates[l.lineId] = { found: false, note: l.ccpMessage || l.explainCost || warning || 'no cost returned', costAvailableFromQty: l.costAvailableFromQty };
           continue;
         }
         const fromC4c = /c4c/i.test(l.costFetchedFrom);
@@ -190,7 +191,7 @@ function createApi6Client({
           costAvailableFromQty: l.costAvailableFromQty,
         };
       }
-      return { status: 'OK', endpoint: res.endpoint, candidates, request: res.request, raw: res.raw };
+      return { status: 'OK', endpoint: res.endpoint, candidates, request: res.request, raw: res.raw, warning };
     },
 
     /** Returns { costs, elements, fx } shaped exactly like engine-core's `facts` — quantity
