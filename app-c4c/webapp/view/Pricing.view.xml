@@ -176,7 +176,9 @@
         <content>
           <!-- Messages sit between the toolbar and the grid, so showing one never moves the toolbar buttons. -->
           <MessageStrip id="messageStrip" text="{vm>/message}" type="{vm>/messageType}" showIcon="true" showCloseButton="true"
-            class="sapUiTinyMarginBottom" visible="{= !!${vm>/message} }" close=".onCloseMessage"/>
+            class="sapUiTinyMarginBottom" visible="{= !!${vm>/message} }" close=".onCloseMessage">
+            <link><Link text="{i18n>removeNoRecord}" visible="{= !!${vm>/messageRemove} }" press=".onRemoveNoRecord"/></link>
+          </MessageStrip>
           <!-- Needs attention: the problems of the lines, grouped, each with its usual fix. Only while some line needs attention. -->
           <Panel id="problemPanel" class="problemPanel sapUiTinyMarginBottom" expandable="true" expanded="{prob>/open}" expand=".onProblemPanelToggle" headerText="{prob>/title}"
             visible="{= ${prob>/attention} > 0 }">

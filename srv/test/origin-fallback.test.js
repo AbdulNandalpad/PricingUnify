@@ -19,12 +19,14 @@ const SUPPLIERS = [
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', OriginOfDataID1: 'SMA', GlobalSupplierCode: 'X_TUI', ExternalID: '222', SupplierName: 'Tui', DefaultSupplier: true },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', OriginOfDataID1: 'SAP', GlobalSupplierCode: 'A_NBO', ExternalID: '111', SupplierName: 'Nbo', DefaultSupplier: true },
   { MaterialID: 'HAS-CN', OriginOfDataID: 'CN', OriginOfDataID1: 'CN', GlobalSupplierCode: 'C_SHA', ExternalID: '333', SupplierName: 'Sha', DefaultSupplier: true },
+  { MaterialID: 'ONLY-SMA', OriginOfDataID: 'SMA', OriginOfDataID1: 'SMA', GlobalSupplierCode: 'X_TUI', ExternalID: '222', SupplierName: 'Tui', DefaultSupplier: true },
 ];
 const WAREHOUSES = [
   { MaterialID: 'ONLY-SAP', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z4', PreferredWarehouse: false },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', WarehouseID: 'LG01', StockClass: 'MTS', Strategy_code: '2', PreferredWarehouse: true },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z8', PreferredWarehouse: false },
   { MaterialID: 'HAS-CN', OriginOfDataID: 'CN', WarehouseID: 'CN77', StockClass: 'MTO', Strategy_code: '0', PreferredWarehouse: false },
+  { MaterialID: 'ONLY-SMA', OriginOfDataID: 'SMA', WarehouseID: 'LG01', StockClass: 'MTS', Strategy_code: '2', PreferredWarehouse: true },
 ];
 
 before(async () => {
@@ -188,4 +190,24 @@ test('Where this part is sourced is asked ONLY when the section is opened (on de
   assert.ok(at > handlerStart && at < handlerEnd, 'the call sits inside onSourcingExpand');
   const view = fs.readFileSync(path.join(__dirname, '..', '..', 'app-c4c', 'webapp', 'view', 'LineDetails.fragment.xml'), 'utf8');
   assert.match(view, /expandable="true" expanded="false" expand="\.onSourcingExpand"/);
+});
+
+test('China quote: a part that exists only at SMA (no CN, no SAP record) is flagged noRecord with the origins tried and where it does exist', async () => {
+  const res = await lookup('CHINA', [{ partNumber: 'ONLY-SMA' }, { partNumber: 'HAS-CN' }, { partNumber: 'NOWHERE' }]);
+  assert.equal(res.status, 'OK', JSON.stringify(res));
+  const [sma, ok, nowhere] = res.results;
+  assert.equal(sma.noRecord, true);
+  assert.deepEqual(sma.triedOods, ['CN', 'SAP']);
+  assert.deepEqual(sma.otherOods, ['SMA']);
+  assert.equal(sma.ood, 'CN'); // never moved to an origin the region does not allow
+  assert.equal(ok.noRecord, undefined);
+  assert.equal(nowhere.noRecord, true);
+  assert.deepEqual(nowhere.otherOods, []);
+});
+
+test('a line that already holds an origin with no record there is flagged too (typed origin SAP, part exists only at CN)', async () => {
+  const res = await lookup('CHINA', [{ partNumber: 'HAS-CN', ood: 'SAP' }]);
+  assert.equal(res.results[0].noRecord, true);
+  assert.deepEqual(res.results[0].triedOods, ['SAP']);
+  assert.deepEqual(res.results[0].otherOods, ['CN']);
 });

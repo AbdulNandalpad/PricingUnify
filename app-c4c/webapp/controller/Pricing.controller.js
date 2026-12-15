@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-part-sourcing";
+  var BUILD = "2026-12-15-no-record";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -333,6 +333,8 @@ sap.ui.define([
      *  data still missing after the lookups, SPU warning. */
     _problemOf: function (row, lookupsDone, enriching) {
       if (row.partInvalid) { return { key: "invalid", severity: "Error" }; }
+      // no record at the origin(s) tried: valid only while the product and the origin are the ones it was found for
+      if (row.noRecord && row.noRecordFor === (row.partNumber || "").trim() + "|" + (row.ood || "").trim()) { return { key: "norecord:" + (row.otherOods || "-"), severity: "Error" }; }
       if (row.line && row.line.status !== "PRICED" && !row.stale) { return { key: "missing:" + ((row.line.missing && row.line.missing.reason) || "?"), severity: "Error" }; }
       if (row.stale) { return { key: "stale", severity: "Warning" }; }
       if (!row.line && lookupsDone && !enriching && !this._isKitRow(row)) {
@@ -374,17 +376,17 @@ sap.ui.define([
         row.rowHighlight = p ? p.severity : (row.itemType === "ZKIT" ? "Information" : (priced ? "Success" : "None"));
         if (p) {
           attention++;
-          var g = groups[p.key] = groups[p.key] || { key: p.key, severity: p.severity, count: 0, parts: [], reason: row.missingReason || "" };
+          var g = groups[p.key] = groups[p.key] || { key: p.key, severity: p.severity, count: 0, parts: [], reason: p.key.indexOf("norecord:") === 0 ? (row.noRecordText || "") : (row.missingReason || "") };
           g.count++;
           if (g.parts.length < 4) { g.parts.push(row.partNumber); }
         } else if (priced) { ok++; }
       });
       var list = Object.keys(groups).map(function (k) {
         var g = groups[k];
-        var base = k.indexOf("missing:") === 0
+        var base = k.indexOf("norecord:") === 0 ? g.reason : k.indexOf("missing:") === 0
           ? ((g.reason || "").replace(/\s*\[[A-Z_]+\]$/, "").split(/\.\s/)[0].replace(/\.$/, "") || bundle.getText("problemMissingGeneric"))
           : bundle.getText(LABEL[k] || "problemMissingGeneric");
-        var fix = FIX[k];
+        var fix = k.indexOf("norecord:") === 0 ? ["remove", "problemFixRemove"] : FIX[k];
         return {
           key: k, severity: g.severity, count: g.count,
           text: g.count + (g.count === 1 ? " line: " : " lines: ") + base,
@@ -1082,8 +1084,21 @@ sap.ui.define([
     },
     /** One line's answer from the Origin-of-Data lookup into its BLANK cells (a user's entry always wins). */
     _fillFromOrigin: function (r, o, notes) {
+      // The part has no supplier / warehouse record at this line's origin nor at any fallback origin: the line cannot be completed or priced.
+      // Remembered on the line (valid while its product and origin stay as they are) and reported in ONE message with a one-click remove.
+      var bundleNR = this.getView().getModel("i18n").getResourceBundle();
+      if (o.noRecord) {
+        var tried = (o.triedOods && o.triedOods.length ? o.triedOods : [o.ood || r.ood || "—"]).join(", ");
+        var other = (o.otherOods || []).join(", ");
+        r.noRecord = true;
+        r.noRecordFor = (r.partNumber || "").trim() + "|" + ((r.ood || o.ood || "").trim());
+        r.otherOods = other;
+        r.noRecordText = other ? bundleNR.getText("problemNoRecord", [tried, other]) : bundleNR.getText("problemNoRecordNowhere", [tried]);
+        (notes.__norecord = notes.__norecord || []).push(r.partNumber);
+      } else { r.noRecord = false; r.noRecordFor = ""; r.noRecordText = ""; }
       // A line that had no Origin of Data gets its region's own (shown in the column).
       if (o.ood && !(r.ood || "").trim()) { r.ood = o.ood; }
+      if (r.noRecord) { r.noRecordFor = (r.partNumber || "").trim() + "|" + (r.ood || "").trim(); }
       if (o.oodFallback) {
         // The part has no record at the origin the quote's region uses (e.g. SMA): the line moves to the fallback origin (SAP) and takes
         // ITS warehouse too (the old warehouse code means nothing there). Said on screen, never silent.
@@ -1100,6 +1115,8 @@ sap.ui.define([
         if (!(r.supplier || "").trim()) { r.supplier = o.supplier.id || ""; }
         if (!(r.supplierExternalId || "").trim()) { r.supplierExternalId = o.supplier.externalId || ""; }
         if (!(r.supplierName || "").trim()) { r.supplierName = o.supplier.name || ""; }
+      } else if (o.noRecord) {
+        // said once, together, by the no-record message
       } else if (o.supplierNote === "NO_SUPPLIER_IN_C4C") {
         notes[r.partNumber + ": no supplier record in C4C for origin " + (o.ood || "—") + " (right region / Origin of data?)"] = true;
       } else if (o.supplierNote) {
@@ -1121,7 +1138,7 @@ sap.ui.define([
     _reportOriginNotes: function (notes) {
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       var moved = notes.__moved || [];
-      var keys = Object.keys(notes).filter(function (k) { return k !== "__moved"; });
+      var keys = Object.keys(notes).filter(function (k) { return k !== "__moved" && k !== "__norecord"; });
       // One message: a line moved to another origin is said together with the warnings (the message strip holds one text, a later
       // warning used to replace the "moved" information so the user never saw that the origin had been changed).
       var movedText = "";
@@ -1129,7 +1146,18 @@ sap.ui.define([
         var shownMoved = moved.slice(0, 4).join(", ") + (moved.length > 4 ? " … +" + (moved.length - 4) + " more" : "");
         movedText = bundle.getText("originMoved", [moved.length, shownMoved]);
       }
-      if (keys.length === 0) { if (movedText) { this._message(movedText, "Information"); } return; }
+      // Parts that exist at no origin this quote can use (e.g. only at SMA on a China quote): one clear sentence + a one-click remove.
+      var noRec = notes.__norecord || [];
+      var noRecText = "";
+      if (noRec.length > 0) {
+        var shownNR = noRec.slice(0, 4).join(", ") + (noRec.length > 4 ? " … +" + (noRec.length - 4) : "");
+        noRecText = bundle.getText("originNoRecord", [noRec.length, shownNR]);
+        this._probModel().setProperty("/open", true); // the panel below holds the same lines with their Remove button
+      }
+      if (keys.length === 0) {
+        if (movedText || noRecText) { this._message([movedText, noRecText].filter(Boolean).join(" "), noRecText ? "Warning" : "Information"); this._vm().setProperty("/messageRemove", noRec.length > 0); }
+        return;
+      }
       // Group by reason so a 27-line quote reads as 2-3 short sentences, not one wall of text.
       var byReason = {};
       keys.forEach(function (k) {
@@ -1143,7 +1171,8 @@ sap.ui.define([
         var shown = parts.slice(0, 4).join(", ") + (parts.length > 4 ? " … +" + (parts.length - 4) + " more" : "");
         return (reason || "see lines") + " — " + parts.length + " line" + (parts.length === 1 ? "" : "s") + " (" + shown + ")";
       }).join("; ");
-      this._message((movedText ? movedText + " " : "") + bundle.getText("originOfDataNotes", [text]), "Warning");
+      this._message((movedText ? movedText + " " : "") + (noRecText ? noRecText + " " : "") + bundle.getText("originOfDataNotes", [text]), "Warning");
+      this._vm().setProperty("/messageRemove", noRec.length > 0);
     },
 
     // Master data (supplier / stock class / warehouse / product text) changes rarely, and a quote is opened many times: the answers
@@ -1219,11 +1248,19 @@ sap.ui.define([
     _message: function (text, type) {
       if (text === this.SESSION_ENDED) { return; } // a 401: the sign-in prompt already says it
       this._vm().setProperty("/message", text);
+      this._vm().setProperty("/messageRemove", false); // only the no-record message offers the remove action (set right after by its reporter)
       this._vm().setProperty("/messageType", type || "Information");
       this._fitRowsSoon();
     },
 
     onCloseMessage: function () { this._message(""); },
+
+    /** One click: remove every line the part of which has no record at the origins tried (the group the panel shows, same action). */
+    onRemoveNoRecord: function () {
+      var rows = (this._vm().getProperty("/items") || []).filter(function (r) { return (r.problemKey || "").indexOf("norecord:") === 0 && (r.partNumber || "").trim(); });
+      if (rows.length === 0) { return; }
+      this._removeWithC4c(rows);
+    },
 
     /** "Timings": what each call took, as the browser saw it (whole round trip) and as the server measured it (and which
      *  C4C / API6 calls inside it). Newest first. Meant for finding where the seconds go — nothing here is stored. */

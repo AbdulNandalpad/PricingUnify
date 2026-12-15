@@ -1193,9 +1193,11 @@ module.exports = (srv) => {
         }
         return res0;
       }
+      const triedOods = [ownLine.ood];
       if (ownLine.oodDefaulted && lacksRecord(picked)) {
         for (const fb of originFallbackForOod({ store, ood: ownLine.ood, pricingFallback, date: todayIso() })) {
           if (String(fb).toUpperCase() === String(ownLine.ood).toUpperCase()) continue;
+          triedOods.push(fb);
           const candidate = pickOriginOfData(rows, { ...ownLine, ood: fb }, pickOpts);
           if (!hasRecord(candidate)) continue;
           line = { ...ownLine, ood: fb, warehouse: '' }; // the own origin's warehouse means nothing at the new one
@@ -1205,6 +1207,18 @@ module.exports = (srv) => {
         }
       }
       const res = { partNumber: line.partNumber, ood: line.ood || '', oodDefaulted: !!line.oodDefaulted, ...(oodFallback ? { oodFallback } : {}), ...picked };
+      // No supplier AND no warehouse record at the line's origin (nor at any fallback origin tried): the line cannot be completed or priced.
+      // Say where the part DOES exist (other origins), so the user can remove the line or re-enter it with the right origin - never silent.
+      if (!hasRecord(picked)) {
+        const norm = (v) => String(v === undefined || v === null ? '' : v).trim().replace(/^0+(?=.)/, '').toUpperCase();
+        const seen = new Map();
+        for (const list of [rows.suppliers, rows.warehouses, rows.spus]) {
+          for (const x of list || []) { if (x.partNumber === line.partNumber && norm(x.ood)) seen.set(norm(x.ood), String(x.ood).trim()); }
+        }
+        res.noRecord = true;
+        res.triedOods = triedOods.filter(Boolean);
+        res.otherOods = [...seen.entries()].filter(([k]) => !res.triedOods.some((t) => norm(t) === k)).map(([, v]) => v).sort();
+      }
       // Stock class: see stockClassFromPicked (region rules on Origin of Data + strategy group).
       const sc = stockClassFromPicked(picked, map, { rules: rulesForOod(line.ood), ood: line.ood });
       if (sc.stockClass) res.stockClass = sc.stockClass;
