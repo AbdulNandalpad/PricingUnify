@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-region-visible";
+  var BUILD = "2026-12-15-fill-frame";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -43,7 +43,7 @@ sap.ui.define([
         busy: false,
         hasResults: false,
         showAdvanced: false, detailIndex: 0, narrow: false, wide: false, xwide: false,
-        itemCount: 0, kitCount: 0, search: "", shownCount: 0, writableCount: 0,
+        itemCount: 0, kitCount: 0, search: "", shownCount: 0, writableCount: 0, visibleRows: 10,
         // C4C's own item (processing) types — the code is what the gateway receives, the label is what the user reads.
         itemTypes: [
           { key: "AGN", text: "AGN - Product" }, { key: "ZCOM", text: "ZCOM - Kit Components" }, { key: "ZKIT", text: "ZKIT - Kit" },
@@ -63,6 +63,9 @@ sap.ui.define([
         vm.setProperty("/xwide", w >= 2500);  // + customer part no., TSS item ID, picks, additional cost, supplier name — C4C's full order
       };
       window.addEventListener("resize", applyWidth);
+      var ctl = this;
+      var fitOnResize = function () { ctl._fitRowsSoon(); };
+      window.addEventListener("resize", fitOnResize);
       applyWidth();
       // Overlapping async calls (load -> enrich -> enrich) each hold the grid busy; it only
       // frees when the LAST one finishes — a plain boolean cleared early under a running call.
@@ -75,7 +78,7 @@ sap.ui.define([
       vm.enrichEnd = function () { this._enrN = Math.max(0, (this._enrN || 1) - 1); this.setProperty("/enriching", this._enrN > 0); };
       this.getView().setModel(vm, "vm");
       // "Needs attention" state (chips, grouped problems): its own model so the work snapshot is not triggered by every refresh.
-      this.getView().setModel(new JSONModel({ chip: "all", group: "", groupLabel: "", all: 0, attention: 0, ok: 0, groups: [], open: true, title: "", labelAll: "", labelAttention: "", labelOk: "" }), "prob");
+      this.getView().setModel(new JSONModel({ chip: "all", group: "", groupLabel: "", all: 0, attention: 0, ok: 0, groups: [], open: !(function () { try { return window.top !== window.self; } catch (e) { return true; } })(), title: "", labelAll: "", labelAttention: "", labelOk: "" }), "prob");
       this._addRow();
       // Inside the C4C frame dialogs open near the top of the frame (see style.css), not centred in a frame taller than the visible page.
       try { if (window.top !== window.self) { document.body.classList.add("tssEmbedded"); } } catch (e) { document.body.classList.add("tssEmbedded"); }
@@ -405,6 +408,7 @@ sap.ui.define([
       if ((chip === "attention" && attention === 0) || (chip === "ok" && ok === 0)) { prob.setProperty("/chip", "all"); prob.setProperty("/group", ""); prob.setProperty("/groupLabel", ""); }
       vm.refresh(true); // the colour bars read the row fields set above
       this._applyRowFilters(true);
+      this._fitRowsSoon(); // the panel above the grid may have appeared / disappeared
     },
 
     onChipChange: function (oEvent) {
@@ -423,6 +427,8 @@ sap.ui.define([
       prob.setProperty("/groupLabel", g.label);
       this._applyRowFilters(false);
     },
+
+    onProblemPanelToggle: function () { this._fitRowsSoon(); },
 
     onProblemClear: function () {
       var prob = this._probModel();
@@ -454,6 +460,34 @@ sap.ui.define([
     onRowsUpdated: function () {
       var binding = this.byId("itemTable").getBinding("rows");
       this._vm().setProperty("/shownCount", binding ? binding.getLength() : 0);
+      this._fitRowsSoon();
+    },
+
+    /** The grid fills the frame it is given (owner 2026-12-15: a tall C4C frame left the lower half blank): as many rows as fit between the
+     *  top of the grid and the bottom of the frame - never fewer than 5, never more than there are lines (nothing blank inside the grid).
+     *  The page's own scroll is not used for the grid any more; more lines scroll inside the grid. */
+    _fitRowsSoon: function () {
+      var that = this;
+      clearTimeout(this._fitTimer);
+      this._fitTimer = setTimeout(function () { that._fitRows(); }, 80);
+    },
+    _fitRows: function () {
+      var table = this.byId("itemTable");
+      var dom = table && table.getDomRef();
+      if (!dom) { return; }
+      var vm = this._vm();
+      // the UI5 page section that scrolls this screen (not an inner container of the grid) - or the window
+      var box = dom.closest(".sapMPageEnableScrolling") || null;
+      var boxTop = box ? box.getBoundingClientRect().top : 0;
+      var boxScroll = box ? box.scrollTop : 0;
+      var viewport = box ? box.clientHeight : window.innerHeight;
+      var topInView = dom.getBoundingClientRect().top - boxTop + boxScroll; // where the grid starts inside the scrolling area
+      var ROW = 44, HEADER = 40, SCROLLBAR = 16, BOTTOM = 24;
+      var fit = Math.floor((viewport - topInView - HEADER - SCROLLBAR - BOTTOM) / ROW);
+      var lines = (vm.getProperty("/search") || this._probModel().getProperty("/chip") !== "all") ? vm.getProperty("/shownCount") : vm.getProperty("/itemCount");
+      var rows = Math.max(5, Math.min(fit, Math.max(Number(lines) || 0, 5)));
+      if (!(rows > 0)) { rows = 5; }
+      if (rows !== vm.getProperty("/visibleRows")) { vm.setProperty("/visibleRows", rows); }
     },
 
     onSelectionChange: function () {
@@ -1186,6 +1220,7 @@ sap.ui.define([
       if (text === this.SESSION_ENDED) { return; } // a 401: the sign-in prompt already says it
       this._vm().setProperty("/message", text);
       this._vm().setProperty("/messageType", type || "Information");
+      this._fitRowsSoon();
     },
 
     onCloseMessage: function () { this._message(""); },
