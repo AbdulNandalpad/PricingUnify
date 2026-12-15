@@ -23,7 +23,7 @@ const DEFAULT_COST_SOURCE_ENDPOINTS = {
   CCP: '/costs/ccp',
 };
 const { KINDS } = require('./cost-sources');
-const { envelopeError } = require('./cost-sources');
+const { envelopeError, partialText } = require('./cost-sources');
 const { buildBiPriceRequest, parseBiPriceResponse, DEFAULT_REQUEST_MAPPING } = require('./bi-price-request');
 const DEFAULT_BI_PRICE_LIST_ENDPOINT = '/core/price/rest/v1/getPriceList';
 const DEFAULT_PRICE_LIST_ENDPOINT = '/costs/price-list';
@@ -134,7 +134,12 @@ function createApi6Client({
           const res = await connector.call(null, { method: 'POST', path: source.endpoint, body: call.body });
           const err = (kind.envelope || envelopeError)(res);
           if (err) throw new Error(err);
-          for (const r of kind.read(res, call, lines, source)) results[r.index] = r;
+          const partial = partialText(res);
+          for (const r of kind.read(res, call, lines, source)) {
+            // A line the service gave no row for in a partial answer: say what API6 said (it is the reason, not "no row").
+            if (partial && !r.found && /^no row/.test(r.note || '')) r.note = `${r.note} - ${partial}`;
+            results[r.index] = r;
+          }
         } catch (e) {
           call.lines.forEach((index) => { results[index] = { index, asked: true, found: false, note: e.message, sent: call.body, answered: null }; });
         }

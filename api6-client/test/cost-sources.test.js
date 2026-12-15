@@ -131,3 +131,24 @@ test('the trace shows what was sent in full: the line AND the origin and the req
   const res = await c.fetchSourceCosts({ name: 'ERP', lines: [{ partNumber: 'A', quantity: 1, warehouse: '1020', ood: 'SAP' }], ctx: { userId: 'abdul.nandalpad@tss.example.com' } });
   assert.deepEqual(res.results[0].sent, { tssArticleNumber: 'A', warehouseCode: '1020', quantity: '1', originOfData: 'SAP', requestorId: 'abdul.nandalpad' });
 });
+
+test('PARTIAL_SUCCESS: the articles API6 answered are used, the ones it did not answer say what API6 said - one bad article does not fail the batch', async () => {
+  const calls = [];
+  const partial = { status: { statusCode: 'PARTIAL_SUCCESS', faultMessage: [{ faultMessage: 'CUSTOM_PROD: article not found' }] }, itemCostList: { itemCost: [row('A', '0.0219', 1)] } };
+  const c = live(SAP, fake(calls, partial));
+  const res = await c.fetchSourceCosts({ name: 'ERP', lines: [
+    { partNumber: 'CUSTOM_PROD', quantity: 1, warehouse: '1020', ood: 'SAP' },
+    { partNumber: 'A', quantity: 1, warehouse: '1020', ood: 'SAP' },
+  ] });
+  assert.equal(res.results[1].found, true);
+  assert.equal(res.results[1].value, '0.0219');
+  assert.equal(res.results[0].found, false);
+  assert.match(res.results[0].note, /no row for this article.*PARTIAL_SUCCESS: CUSTOM_PROD: article not found/);
+});
+
+test('a real failure status (not SUCCESS / PARTIAL_SUCCESS) still fails every line of the call, with API6\'s own words', async () => {
+  const c = live(SAP, fake([], { status: { statusCode: 'FAILED', faultMessage: [{ faultMessage: 'Not a valid user' }] } }));
+  const res = await c.fetchSourceCosts({ name: 'ERP', lines: [{ partNumber: 'A', quantity: 1, warehouse: '1020', ood: 'SAP' }] });
+  assert.equal(res.results[0].found, false);
+  assert.match(res.results[0].note, /API6 answered FAILED: Not a valid user/);
+});

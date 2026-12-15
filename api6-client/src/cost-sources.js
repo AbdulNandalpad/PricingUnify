@@ -26,11 +26,24 @@ const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 function envelopeError(res) {
   const st = res && res.status;
   const code = st && typeof st === 'object' ? st.statusCode : st;
-  if (!code || String(code).toUpperCase() === 'SUCCESS') return null;
+  // PARTIAL_SUCCESS = some articles of the batch were answered and some were not (e.g. one is not a real article): the answered ones
+  // are used, the others are reported per line - one bad article must not take every line of the call down with it.
+  if (!code || ['SUCCESS', 'PARTIAL_SUCCESS'].includes(String(code).toUpperCase())) return null;
   const faults = st && typeof st === 'object' && Array.isArray(st.faultMessage)
     ? st.faultMessage.map((f) => (f && f.faultMessage) || f).filter(Boolean).join('; ')
     : str(res && res.message);
   return `API6 answered ${code}${faults ? `: ${faults}` : ''}`;
+}
+
+/** The envelope's own words for a PARTIAL_SUCCESS (the faults), or '' - added to the note of a line that got no row. */
+function partialText(res) {
+  const st = res && res.status;
+  const code = st && typeof st === 'object' ? st.statusCode : st;
+  if (!code || String(code).toUpperCase() !== 'PARTIAL_SUCCESS') return '';
+  const faults = st && typeof st === 'object' && Array.isArray(st.faultMessage)
+    ? st.faultMessage.map((f) => (f && f.faultMessage) || f).filter(Boolean).join('; ')
+    : str(res && res.message);
+  return `API6 answered PARTIAL_SUCCESS${faults ? `: ${faults}` : ' (some articles of the batch were not answered)'}`;
 }
 
 const SYMBOLS = { '₹': 'INR', '€': 'EUR', '£': 'GBP' }; // the unambiguous ones; "$" and "¥" are not (several currencies)
@@ -191,4 +204,4 @@ const KINDS = {
 
 const KIND_NAMES = Object.keys(KINDS);
 
-module.exports = { KINDS, KIND_NAMES, envelopeError };
+module.exports = { KINDS, KIND_NAMES, envelopeError, partialText };

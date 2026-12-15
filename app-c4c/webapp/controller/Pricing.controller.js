@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-no-record";
+  var BUILD = "2026-12-15-all-calls";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -1328,6 +1328,7 @@ sap.ui.define([
       // the server); without an id it stays the placeholder and answers "no cost" — never a made-up article.
       var marker = (this._vm().getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
       if (item.partNumber.toUpperCase() === marker && (row.customItemId || "").trim()) { item.partNumber = row.customItemId.trim(); }
+      if (item.partNumber.toUpperCase() === marker) { item.unresolvedCustom = true; } // placeholder article: no cost service knows it, its cost is typed
       if (String(row.priceUnit || "").trim() !== "") { item.priceUnit = Number(row.priceUnit); }
       // Step 2 of the flow (after Fetch Costs): what the user typed decides the selling price.
       //   typed Price  -> manualPrice (margin is then derived)   typed Margin % -> margin on the landed cost

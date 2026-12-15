@@ -694,7 +694,9 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
       // the engine then adds no charges of its own (Additional Cost 0 = hand the cost back 1:1) - only the margin comes on top. A line the
       // call finds no cost for continues the normal way below.
       const cc = config.calculatedCost;
-      const clean = (it) => it.pricingType !== 'PRICE_LIST' && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError;
+      // An unresolved CUSTOM_PROD line (placeholder article, no TSS Custom Item ID) is not an article any cost service knows: it is never
+      // sent (one bad article makes API6 answer PARTIAL_SUCCESS for the batch); its cost is the user's own (hostCost).
+      const clean = (it) => it.pricingType !== 'PRICE_LIST' && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError && !it.unresolvedCustom;
       const inCalcScope = (it) => !!cc && cc.source === 'PRICE_CALL' && clean(it)
         && (!it.selectedCostId || /^C4C_INPUT_/.test(it.selectedCostId)) // an explicit choice other than a cost typed in C4C stays as chosen
         && (!cc.stockClass || it.stockClass === cc.stockClass)
@@ -734,7 +736,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
         return { status: bi.status === 'OK' ? 'OK' : bi.status, endpoint: bi.endpoint, kind: 'PRICE_CALL', results };
       };
       const sourced = await applySourceCosts({ facts: passFacts, items: eligible, config, api6, context: sourceContext, origin: originHooks, priceCall });
-      for (const [item, routing] of sourced.routing) biRouting.set(item, routing);
+      for (const [item, routing] of sourced.routing) biRouting.set(item, [...(biRouting.get(item) || []), ...routing]); // after the calculated-cost call, if it was made
       // A line that fell back to another origin (China -> SAP) now has that origin's warehouse: its supplier terms are looked up again.
       if (sourced.moved.size) applySupplierOverrides(passFacts, [...sourced.moved], priceDate);
       // 2. A line that found no cost from the listed sources goes to the older getPriceList call — until that is switched off

@@ -168,16 +168,21 @@ sap.ui.define([
         ? { id: "= Unit price", type: "per " + unit + " pc", delta: "", running: show(Number(line.result.unitPrice) / unit), note: "after the declared rounding" }
         : null;
       if (finalRow && unit !== 1) { steps.push(finalRow); }
+      // EVERY call made for this line, in the order made: the calculated-cost call, each cost source, the fallback call. Each row keeps its own
+      // request and answer (the payload sits under the row, not in one box at the end).
       var routing = trace.costRouting ? [].concat(trace.costRouting) : [];
-      var routingCalls = (routing.length && routing[0].calls ? routing[0].calls : []).map(function (c) {
-        var parts = [];
-        if (c.askedAt) { parts.push("asked at origin " + c.askedAt.ood + ", warehouse " + (c.askedAt.warehouse || "none") + " (the line was " + (c.askedAt.was.ood || "?") + " / " + (c.askedAt.was.warehouse || "no warehouse") + ")"); }
-        if (c.repointed) {
-          parts.push("line moved to " + c.repointed.to.ood + " / " + (c.repointed.to.warehouse || "no warehouse") + (c.repointed.to.stockClass ? ", stock type " + c.repointed.to.stockClass : "")
-            + " — stock type check: " + c.repointed.stockClassCheck);
-        }
-        if (c.note) { parts.push(c.note); }
-        return Object.assign({}, c, { desc: parts.join(". ") });
+      var routingCalls = [];
+      routing.forEach(function (walk) {
+        (walk && walk.calls ? walk.calls : []).forEach(function (c) {
+          var parts = [];
+          if (c.askedAt) { parts.push("asked at origin " + c.askedAt.ood + ", warehouse " + (c.askedAt.warehouse || "none") + " (the line was " + (c.askedAt.was.ood || "?") + " / " + (c.askedAt.was.warehouse || "no warehouse") + ")"); }
+          if (c.repointed) {
+            parts.push("line moved to " + c.repointed.to.ood + " / " + (c.repointed.to.warehouse || "no warehouse") + (c.repointed.to.stockClass ? ", stock type " + c.repointed.to.stockClass : "")
+              + " — stock type check: " + c.repointed.stockClassCheck);
+          }
+          if (c.note) { parts.push(c.note); }
+          routingCalls.push(Object.assign({}, c, { desc: parts.join(". "), payloadText: c.payload ? JSON.stringify(c.payload, null, 2) : "" }));
+        });
       });
       var model = new JSONModel({
         partNumber: line.partNumber,
@@ -199,7 +204,6 @@ sap.ui.define([
             ? " A flat add is added to EVERY piece, so its total grows with the quantity (" + qty + ")."
             : "")) : "",
         routingCalls: routingCalls,
-        biPayload: (routingCalls.length && routingCalls[0].payload) ? JSON.stringify(routingCalls[0].payload, null, 2) : "",
         steps: steps,
         constraints: trace.constraintPasses || [],
         configVersion: trace.configVersion || "",
