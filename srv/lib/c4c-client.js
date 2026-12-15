@@ -1127,7 +1127,9 @@ function createC4cClient({
         if (failure.status === 423 || isLockedReason(failure.why)) {
           return { status: 'C4C_LOCKED', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}). ${LOCK_HINT}`, written, created: createdCount, items: itemIds };
         }
-        return { status: 'C4C_ERROR', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}).${tail}`, written, created: createdCount, items: itemIds };
+        // `reason` = C4C's own words alone and `failedLines` = the line numbers of the refused group, so a caller can retry the lines one by
+        // one and name exactly which ones C4C refuses and why (the whole group is refused when one line is).
+        return { status: 'C4C_ERROR', message: `C4C could not ${subject} (HTTP ${failure.status}${failure.why ? ': ' + failure.why : ''}).${tail}`, reason: failure.why || '', httpStatus: failure.status, failedLines: group.map((e) => String(e.line.lineNo === undefined ? '' : e.line.lineNo)), written, created: createdCount, items: itemIds };
       }
 
       // 5. Header audit flags — the three spec-given fields, on both object types. The item

@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-all-calls";
+  var BUILD = "2026-12-15-write-refused";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -333,6 +333,8 @@ sap.ui.define([
      *  data still missing after the lookups, SPU warning. */
     _problemOf: function (row, lookupsDone, enriching) {
       if (row.partInvalid) { return { key: "invalid", severity: "Error" }; }
+      // C4C refused to write this line: valid only while the line is as it was when C4C refused it
+      if (row.writeError && row.writeErrorSig === this._writeSig(row)) { return { key: "writefail", severity: "Error" }; }
       // no record at the origin(s) tried: valid only while the product and the origin are the ones it was found for
       if (row.noRecord && row.noRecordFor === (row.partNumber || "").trim() + "|" + (row.ood || "").trim()) { return { key: "norecord:" + (row.otherOods || "-"), severity: "Error" }; }
       if (row.line && row.line.status !== "PRICED" && !row.stale) { return { key: "missing:" + ((row.line.missing && row.line.missing.reason) || "?"), severity: "Error" }; }
@@ -364,8 +366,8 @@ sap.ui.define([
       var enriching = !!vm.getProperty("/enriching");
       var groups = {};
       var all = 0, attention = 0, ok = 0;
-      var LABEL = { invalid: "problemInvalid", stale: "problemStale", nosupplier: "problemNoSupplier", nostock: "problemNoStock", nowh: "problemNoWarehouse", spu: "problemSpu" };
-      var FIX = { invalid: ["remove", "problemFixRemove"], stale: ["calc", "problemFixCalc"], nosupplier: ["lookup", "problemFixLookup"], nostock: ["lookup", "problemFixLookup"], nowh: ["lookup", "problemFixLookup"] };
+      var LABEL = { invalid: "problemInvalid", writefail: "problemWriteFail", stale: "problemStale", nosupplier: "problemNoSupplier", nostock: "problemNoStock", nowh: "problemNoWarehouse", spu: "problemSpu" };
+      var FIX = { invalid: ["remove", "problemFixRemove"], writefail: ["remove", "problemFixRemove"], stale: ["calc", "problemFixCalc"], nosupplier: ["lookup", "problemFixLookup"], nostock: ["lookup", "problemFixLookup"], nowh: ["lookup", "problemFixLookup"] };
       rows.forEach(function (row) {
         if (!(row.partNumber || "").trim()) { row.problemKey = ""; row.problemKind = ""; row.rowHighlight = ""; return; }
         all++;
@@ -376,14 +378,14 @@ sap.ui.define([
         row.rowHighlight = p ? p.severity : (row.itemType === "ZKIT" ? "Information" : (priced ? "Success" : "None"));
         if (p) {
           attention++;
-          var g = groups[p.key] = groups[p.key] || { key: p.key, severity: p.severity, count: 0, parts: [], reason: p.key.indexOf("norecord:") === 0 ? (row.noRecordText || "") : (row.missingReason || "") };
+          var g = groups[p.key] = groups[p.key] || { key: p.key, severity: p.severity, count: 0, parts: [], reason: p.key === "writefail" ? (row.writeError || "") : p.key.indexOf("norecord:") === 0 ? (row.noRecordText || "") : (row.missingReason || "") };
           g.count++;
           if (g.parts.length < 4) { g.parts.push(row.partNumber); }
         } else if (priced) { ok++; }
       });
       var list = Object.keys(groups).map(function (k) {
         var g = groups[k];
-        var base = k.indexOf("norecord:") === 0 ? g.reason : k.indexOf("missing:") === 0
+        var base = k === "writefail" ? bundle.getText("problemWriteFail", [(g.reason || "").slice(0, 160)]) : k.indexOf("norecord:") === 0 ? g.reason : k.indexOf("missing:") === 0
           ? ((g.reason || "").replace(/\s*\[[A-Z_]+\]$/, "").split(/\.\s/)[0].replace(/\.$/, "") || bundle.getText("problemMissingGeneric"))
           : bundle.getText(LABEL[k] || "problemMissingGeneric");
         var fix = k.indexOf("norecord:") === 0 ? ["remove", "problemFixRemove"] : FIX[k];
@@ -1814,11 +1816,32 @@ sap.ui.define([
       return out;
     },
 
+    /** The lines C4C did not accept, each with C4C's own reason, in one dialog (the same lines also stay red in the grid / panel). */
+    _showRefused: function (refused) {
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+      var items = refused.map(function (r) {
+        return "<li><strong>" + bundle.getText("writeRefusedLine", [esc(r.itemNo), esc(r.part)]) + "</strong><br>" + esc(r.reason) + "</li>";
+      }).join("");
+      MessageBox.warning(bundle.getText("writeRefusedIntro", [refused.length]), {
+        title: bundle.getText("writeRefusedTitle"),
+        details: "<ul>" + items + "</ul>",
+        styleClass: "sapUiSizeCompact"
+      });
+    },
+
     /** Small requests, each far below the gateway's timeout: a new item costs C4C about 3-4 s, an update about 1-1.5 s, so a chunk
      *  is ten new items or twenty-five updates (a mix fills a chunk by weight). More lines = more chunks, never a longer request. */
     _chunkForWrite: function (rows) {
+      var that = this;
       var chunks = [], cur = [], weight = 0;
       rows.forEach(function (r) {
+        // a line C4C refused before and that did not change since goes alone: it must not make a group of good lines fail again
+        if (r.writeError && r.writeErrorSig === that._writeSig(r)) {
+          if (cur.length) { chunks.push(cur); cur = []; weight = 0; }
+          chunks.push([r]);
+          return;
+        }
         cur.push(r);
         weight += r.fromC4c ? WRITE_UNITS_UPDATE : WRITE_UNITS_CREATE;
         if (weight >= WRITE_UNITS_PER_REQUEST) { chunks.push(cur); cur = []; weight = 0; }
@@ -1876,59 +1899,119 @@ sap.ui.define([
       // e.g. pressing Write Back again after a stop continues with the rest.
       var already = lines.filter(function (r) { return r.writtenSig && r.writtenSig === that._writeSig(r); });
       var todo = this._orderForWrite(lines.filter(function (r) { return already.indexOf(r) < 0; }));
+      // a refusal from an earlier run is tried again only if the line changed since (the chunking keeps a known-refused line alone)
+      lines.forEach(function (r) { if (r.writeError && r.writeErrorSig !== that._writeSig(r)) { r.writeError = ""; r.writeErrorSig = ""; } });
       if (todo.length === 0) { this._message(bundle.getText("writeBackNothingNew", [already.length]), "Information"); return; }
       var chunks = this._chunkForWrite(todo);
       vm.busyStart();
       var progress = this._openWriteProgress(todo.length);
-      var tally = { done: 0, written: 0, created: 0, warnings: [] };
+      // done = lines handled (written or refused: drives the progress), ok = lines really written in C4C, refused = lines C4C did not accept
+      var tally = { done: 0, ok: 0, written: 0, created: 0, warnings: [], refused: [] };
+      var failedNos = {}; // item numbers (as sent) of the lines C4C did not accept in this run: a line that belongs to one of them is not sent
       var objectType = session.getProperty("/objectType");
 
-      // One request per chunk, one after the other (C4C refuses parallel creates on one quote). Returns null when every chunk
-      // went through, else the answer that stopped the run.
-      var step = function (i) {
-        if (i >= chunks.length) { return Promise.resolve(null); }
-        progress.update(tally.done, todo.length, chunks[i].length);
+      var send = function (rows) {
         return that.callRest("/rest/pricing/writeBackToC4C", {
-          body: { payload: { objectType: objectType, objectId: objectId, items: chunks[i].map(function (row) { return that._writeItemOf(row); }) } }
-        }).then(function (res) {
-          if (!res || (res.status && res.status !== "OK")) { that._adoptC4cItemNumbers(res && res.items); return res || { status: "C4C_ERROR", message: "No answer." }; }
-          that._adoptC4cItemNumbers(res.items);
-          chunks[i].forEach(function (row) {
-            that._afterWritten(row);
-            row.writtenSig = that._writeSig(row);
-          });
-          that._saveSnapshot(true); // each written chunk is kept at once: a frame rebuilt mid-write must not lose which lines are already in C4C
-          tally.done += chunks[i].length;
-          tally.written += res.written || 0;
-          tally.created += res.created || 0;
-          tally.noCost = (tally.noCost || 0) + (res.noCost || 0);
-          if (res.warning) { tally.warnings.push(res.warning); }
-          return step(i + 1);
+          body: { payload: { objectType: objectType, objectId: objectId, items: rows.map(function (row) { return that._writeItemOf(row); }) } }
+        });
+      };
+      var reasonOf = function (res) { return String((res && (res.reason || res.message)) || "").replace(/^Line\s+\d+:\s*/i, "").trim(); };
+      var accept = function (rows, res) {
+        that._adoptC4cItemNumbers(res.items);
+        rows.forEach(function (row) {
+          that._afterWritten(row);
+          row.writtenSig = that._writeSig(row);
+          row.writeError = ""; row.writeErrorSig = "";
+        });
+        that._saveSnapshot(true); // each written chunk is kept at once: a frame rebuilt mid-write must not lose which lines are already in C4C
+        tally.done += rows.length;
+        tally.ok += rows.length;
+        tally.written += res.written || 0;
+        tally.created += res.created || 0;
+        tally.noCost = (tally.noCost || 0) + (res.noCost || 0);
+        if (res.warning) { tally.warnings.push(res.warning); }
+      };
+      var refuse = function (row, reason) {
+        row.writeError = reason || bundle.getText("writeRefusedNoReason");
+        row.writeErrorSig = that._writeSig(row);
+        failedNos[String(row.itemNo)] = true;
+        tally.refused.push({ itemNo: String(row.itemNo), part: (row.partNumber || "").trim(), reason: row.writeError });
+        tally.done += 1;
+      };
+      // A line that belongs to a line C4C did not accept (price break / alternative) is not sent: C4C would only refuse it for that.
+      var withoutOrphans = function (rows) {
+        return rows.filter(function (row) {
+          if (row.alternativeToLine && failedNos[String(row.alternativeToLine)]) { refuse(row, bundle.getText("writeRefusedBecauseMain", [row.alternativeToLine])); return false; }
+          return true;
+        });
+      };
+      // C4C refused a whole group (one line is enough: the group is saved as one unit and nothing of it was saved): try the lines one by
+      // one, so every line C4C accepts is written and every line it refuses is named with C4C's own reason.
+      var isolate = function (rows, i, before) {
+        if (i >= rows.length) {
+          // every line refused for the same reason (a wrong field name, a missing right ...) = not about the lines: stop instead of asking N times
+          var mine = tally.refused.slice(before);
+          var norm = function (r) { return r.reason.replace(/"[^"]*"/g, "?").replace(/\d+/g, "#"); };
+          if (rows.length >= 3 && mine.length === rows.length && mine.every(function (r) { return norm(r) === norm(mine[0]); })) {
+            return Promise.resolve({ status: "C4C_ERROR", message: bundle.getText("writeRefusedAll", [mine[0].reason]) });
+          }
+          return Promise.resolve(null);
+        }
+        var row = rows[i];
+        if (row.alternativeToLine && failedNos[String(row.alternativeToLine)]) { withoutOrphans([row]); progress.update(tally.done, todo.length, 1); return isolate(rows, i + 1, before); }
+        progress.update(tally.done, todo.length, 1);
+        return send([row]).then(function (res) {
+          if (res && res.status === "OK") { accept([row], res); return isolate(rows, i + 1, before); }
+          if (res && res.status === "C4C_ERROR") { refuse(row, reasonOf(res)); return isolate(rows, i + 1, before); }
+          that._adoptC4cItemNumbers(res && res.items);
+          return res || { status: "C4C_ERROR", message: "No answer." }; // conflict / locked / not set up: stops the run as before
         });
       };
 
-      var partial = function () { return tally.done > 0 ? " " + bundle.getText("writeBackPartial", [tally.done, todo.length]) : ""; };
+      // One request per chunk, one after the other (C4C refuses parallel creates on one quote). Returns null when every chunk
+      // was handled, else the answer that stopped the run. A refused chunk is retried line by line, the run goes on.
+      var step = function (i) {
+        if (i >= chunks.length) { return Promise.resolve(null); }
+        var chunk = withoutOrphans(chunks[i]);
+        if (chunk.length === 0) { return step(i + 1); }
+        progress.update(tally.done, todo.length, chunk.length);
+        return send(chunk).then(function (res) {
+          if (res && res.status === "OK") { accept(chunk, res); return step(i + 1); }
+          if (res && res.status === "C4C_ERROR") {
+            that._adoptC4cItemNumbers(res.items);
+            if (chunk.length === 1) { refuse(chunk[0], reasonOf(res)); return step(i + 1); }
+            return isolate(chunk, 0, tally.refused.length).then(function (stopped) { return stopped || step(i + 1); });
+          }
+          that._adoptC4cItemNumbers(res && res.items);
+          return res || { status: "C4C_ERROR", message: "No answer." };
+        });
+      };
+
+      var partial = function () { return tally.ok > 0 ? " " + bundle.getText("writeBackPartial", [tally.ok, todo.length]) : ""; };
+      var refusedNote = function () { return tally.refused.length ? " " + bundle.getText("writeRefusedSummary", [tally.refused.length]) : ""; };
       step(0)
         .then(function (stopped) {
           if (stopped) {
             if (stopped.status === "C4C_NOT_CONFIGURED" || stopped.status === "C4C_CREDENTIALS_MISSING") { that._message(stopped.message, "Warning"); }
-            else if (stopped.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial(), "Error"); }
-            else if (stopped.status === "C4C_LOCKED") { that._message(stopped.message + partial(), "Warning"); }
-            else { that._message(stopped.message + partial(), "Error"); }
+            else if (stopped.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial() + refusedNote(), "Error"); }
+            else if (stopped.status === "C4C_LOCKED") { that._message(stopped.message + partial() + refusedNote(), "Warning"); }
+            else { that._message(stopped.message + partial() + refusedNote(), "Error"); }
+            if (tally.refused.length) { that._showRefused(tally.refused); }
             return;
           }
           var updated = Math.max(0, tally.written - tally.created);
           var done = bundle.getText("writeBackDone", [tally.written]) + " " + bundle.getText("writeBackCounts", [tally.created, updated]);
           if (already.length) { done += " " + bundle.getText("writeBackAlready", [already.length]); }
-          var noValues = todo.filter(function (r) { return !that._isPricedCurrent(r); }).length;
+          var noValues = todo.filter(function (r) { return !that._isPricedCurrent(r) && !r.writeError; }).length;
           if (noValues) { done += " " + bundle.getText("writeBackNoValues", [noValues]); }
           var left = that._writeLeftOut || [];
           if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.slice(0, 3).join(", ") + (left.length > 3 ? " …" : "")]); }
-          var refreshHint = " " + bundle.getText("writeBackRefreshHint");
+          var refreshHint = tally.ok > 0 ? " " + bundle.getText("writeBackRefreshHint") : "";
           var warning = tally.warnings.join(" ");
           // Lines without a cost: C4C's RFQ checkbox is transient (not in OData), so the user is told what to do there.
           if (tally.noCost) { warning = (warning ? warning + " " : "") + bundle.getText("writeBackNoCostConfirm", [tally.noCost]); }
-          if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }
+          if (tally.refused.length) { that._message(done + refusedNote() + (warning ? " " + warning : "") + refreshHint, tally.ok > 0 ? "Warning" : "Error"); that._showRefused(tally.refused); }
+          else if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }
           else { that._message(done + refreshHint, "Success"); }
           that._lastSync = Date.now();
         })

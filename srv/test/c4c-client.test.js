@@ -849,6 +849,24 @@ test('a refused create says why; the group is one unit, so nothing from it is re
   assert.match(res.message, /one unit/);
   assert.equal(res.created, 0);
   assert.deepEqual(res.items, []);
+  // the screen retries the group line by line: it needs C4C's own words alone and the line numbers of the refused group
+  assert.equal(res.reason, "Property 'Foo' not found");
+  assert.equal(res.httpStatus, 400);
+  assert.deepEqual(res.failedLines, ['10', '20']);
+  // one line alone: the good one is accepted, the bad one is refused with the same reason (what the retry relies on)
+  const good = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: fakeC4cCreate({ failCreateFor: 'BAD' }).fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [{ lineNo: '10', create: true, partNumber: 'GOOD', quantity: 1, landedCost: '1', currency: 'USD' }],
+  });
+  assert.equal(good.status, 'OK');
+  assert.equal(good.created, 1);
+  const bad = await createC4cClient({ resolveDestination: () => DEST, fetchImpl: fakeC4cCreate({ failCreateFor: 'BAD' }).fetchImpl }).writeBack({
+    objectType: 'QUOTE', objectId: 'Q-1', user: 'alice',
+    items: [{ lineNo: '20', create: true, partNumber: 'BAD', quantity: 1, landedCost: '1', currency: 'USD' }],
+  });
+  assert.equal(bad.status, 'C4C_ERROR');
+  assert.equal(bad.reason, "Property 'Foo' not found");
+  assert.deepEqual(bad.failedLines, ['20']);
 });
 
 // Write-back speed: C4C needs several seconds per created item and refuses parallel creates on one quote, so the whole
