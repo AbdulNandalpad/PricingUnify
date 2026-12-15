@@ -18,11 +18,13 @@ const SUPPLIERS = [
   { MaterialID: 'ONLY-SAP', OriginOfDataID: 'SAP', OriginOfDataID1: 'SAP', GlobalSupplierCode: 'A_NBO', ExternalID: '111', SupplierName: 'Nbo', DefaultSupplier: true },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', OriginOfDataID1: 'SMA', GlobalSupplierCode: 'X_TUI', ExternalID: '222', SupplierName: 'Tui', DefaultSupplier: true },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', OriginOfDataID1: 'SAP', GlobalSupplierCode: 'A_NBO', ExternalID: '111', SupplierName: 'Nbo', DefaultSupplier: true },
+  { MaterialID: 'HAS-CN', OriginOfDataID: 'CN', OriginOfDataID1: 'CN', GlobalSupplierCode: 'C_SHA', ExternalID: '333', SupplierName: 'Sha', DefaultSupplier: true },
 ];
 const WAREHOUSES = [
   { MaterialID: 'ONLY-SAP', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z4', PreferredWarehouse: false },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', WarehouseID: 'LG01', StockClass: 'MTS', Strategy_code: '2', PreferredWarehouse: true },
   { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z8', PreferredWarehouse: false },
+  { MaterialID: 'HAS-CN', OriginOfDataID: 'CN', WarehouseID: 'CN77', StockClass: 'MTO', Strategy_code: '0', PreferredWarehouse: false },
 ];
 
 before(async () => {
@@ -127,4 +129,24 @@ test('China\'s general default warehouse is CNSHF1 on the latest version (owner 
     const latest = docs.filter((d) => d.region === region).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)) || a.version.localeCompare(b.version, undefined, { numeric: true })).pop();
     assert.equal(latest.defaultWarehouse, wh, region);
   }
+});
+
+test('China quote: a new line looks at CN first (warehouse = CN default), and moves to SAP (origin + warehouse 1020) only when CN has no record', async () => {
+  const res = await lookup('CHINA', [{ partNumber: 'HAS-CN' }, { partNumber: 'ONLY-SAP' }]);
+  assert.equal(res.status, 'OK', JSON.stringify(res));
+  const [cn, sap] = res.results;
+  assert.equal(cn.ood, 'CN');
+  assert.equal(cn.oodFallback, undefined);
+  assert.equal(cn.warehouse, 'CNSHF1'); // no preferred warehouse at CN -> China's default
+  assert.equal(cn.supplier.id, 'C_SHA');
+  assert.equal(sap.ood, 'SAP');
+  assert.deepEqual(sap.oodFallback, { from: 'CN', to: 'SAP' });
+  assert.equal(sap.warehouse, '1020');
+  assert.equal(sap.supplier.id, 'A_NBO');
+});
+
+test('China quote: a line that already holds an origin (e.g. SAP written by C4C) is not moved or re-checked', async () => {
+  const res = await lookup('CHINA', [{ partNumber: 'HAS-CN', ood: 'SAP' }]);
+  assert.equal(res.results[0].ood, 'SAP');
+  assert.equal(res.results[0].oodFallback, undefined);
 });
