@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-needs-attention";
+  var BUILD = "2026-12-15-region-visible";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -1088,11 +1088,14 @@ sap.ui.define([
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       var moved = notes.__moved || [];
       var keys = Object.keys(notes).filter(function (k) { return k !== "__moved"; });
+      // One message: a line moved to another origin is said together with the warnings (the message strip holds one text, a later
+      // warning used to replace the "moved" information so the user never saw that the origin had been changed).
+      var movedText = "";
       if (moved.length > 0) {
         var shownMoved = moved.slice(0, 4).join(", ") + (moved.length > 4 ? " … +" + (moved.length - 4) + " more" : "");
-        this._message(bundle.getText("originMoved", [moved.length, shownMoved]), "Information");
+        movedText = bundle.getText("originMoved", [moved.length, shownMoved]);
       }
-      if (keys.length === 0) { return; }
+      if (keys.length === 0) { if (movedText) { this._message(movedText, "Information"); } return; }
       // Group by reason so a 27-line quote reads as 2-3 short sentences, not one wall of text.
       var byReason = {};
       keys.forEach(function (k) {
@@ -1106,7 +1109,7 @@ sap.ui.define([
         var shown = parts.slice(0, 4).join(", ") + (parts.length > 4 ? " … +" + (parts.length - 4) + " more" : "");
         return (reason || "see lines") + " — " + parts.length + " line" + (parts.length === 1 ? "" : "s") + " (" + shown + ")";
       }).join("; ");
-      this._message(bundle.getText("originOfDataNotes", [text]), "Warning");
+      this._message((movedText ? movedText + " " : "") + bundle.getText("originOfDataNotes", [text]), "Warning");
     },
 
     // Master data (supplier / stock class / warehouse / product text) changes rarely, and a quote is opened many times: the answers

@@ -116,6 +116,8 @@
         <headerToolbar>
           <OverflowToolbar>
             <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} || ${prob>/chip} !== 'all' ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' + (${vm>/selectedCount} > 0 ? ' - ' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} : '') }" level="H4" tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>selectedActsOn} : '' }"/>
+            <ObjectStatus text="{= 'Region ' + ${session>/region} }" state="Information" class="sapUiSmallMarginBegin" tooltip="{i18n>regionTagTip}"
+              visible="{= ${session>/embedded} &amp;&amp; !!${session>/region} }"/>
             <SearchField width="12rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
             <SegmentedButton selectedKey="{prob>/chip}" selectionChange=".onChipChange" class="sapUiSmallMarginBegin" visible="{= ${vm>/itemCount} > 1 }">
               <items>
@@ -311,7 +313,7 @@
               </t:Column>
               <t:Column width="5.6rem" visible="{= ${vm>/wide} }">
                 <Label text="{i18n>colDataOrigin}"/>
-                <t:template><Input value="{vm>ood}" change=".onRowEdited"/></t:template>
+                <t:template><Input value="{vm>ood}" change=".onRowEdited" tooltip="{= ${vm>oodNote} ? ${i18n>oodMovedTip} + ' ' + ${vm>oodNote} : '' }"/></t:template>
               </t:Column>
               <t:Column width="6.4rem" visible="{= ${vm>/wide} }">
                 <Label text="{i18n>colWarehouse}"/>
