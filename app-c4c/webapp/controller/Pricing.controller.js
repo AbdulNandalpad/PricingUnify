@@ -1583,7 +1583,11 @@ sap.ui.define([
           that._saveSnapshot(true);
           if (res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
           var bundle = that.getView().getModel("i18n").getResourceBundle();
-          var summary = bundle.getText(fillPrices ? "pricedSummary" : "costedSummary", [priced, (res.items || []).length]);
+          // "priced" only when a selling price really came out of it; a run that gave costs (no margin / price typed) says "costed" - a line with its
+          // cost found is not "not priced".
+          var summary = (fillPrices && pricedWithMargin > 0)
+            ? bundle.getText("pricedSummary", [priced, (res.items || []).length, pricedWithMargin])
+            : bundle.getText("costedSummary", [priced, (res.items || []).length]);
           var recorded = res.api6Mode === "recorded";
           if (priced > 0 && pricedWithMargin === 0) { summary += " " + bundle.getText("enterMarginHint"); }
           if (qtyRaised > 0) { summary += " " + bundle.getText("qtyRaisedSummary", [qtyRaised]); }
