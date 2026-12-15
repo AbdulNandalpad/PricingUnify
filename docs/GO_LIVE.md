@@ -32,7 +32,7 @@ Owner decision 2026-12-01: first make the app work well (performance), then logi
 - [x] Additional Cost: option 3 goes out as 0, option 5 = 1 (owner 2026-12-02); with no tariff step option 4 = 1.
 - [ ] Margin ≤ 30 "validate manually" warning, ZSRV/ZTOL zero picks.
 - [x] Americas LCA handling: one 6.7 % for every supplier country (owner 2026-12-02, matches the gateway's "Non Local 6.7 %"); the 34 USD pick is kept (owner).
-- [ ] Hardcoded C4C routing still to become config: OOD → SAP fallbacks, warehouse defaults (CNSHS1 vs CNSHF1), L_LCE rerouting.
+- [ ] Hardcoded C4C routing still to become config: OOD → SAP fallbacks, warehouse defaults (China is CNSHF1 since 2026-12-15), L_LCE rerouting.
 - [ ] Kits: write-back of priced kit rows; recognising kits on a loaded quote; C4C kit numbering. China cost-based line value (sample pending). SPU and quote-level approval total/margin stay parked.
 
 - [ ] PROD write-back user: the technical user C4C's AfterModify scripts skip (`_C4C_DEV_ODA` in QUA) — confirm the PROD user name and set `C4C_WRITE_USERNAME_PROD` / `C4C_WRITE_PASSWORD_PROD`; check what that user's writes still skip in PROD scripts (price flags, derived totals, operational cost component).

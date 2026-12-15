@@ -119,3 +119,12 @@ test('the custom-product warehouse is configuration on the latest version of eve
     assert.equal(latest.customProductWarehouse, wh, region);
   }
 });
+
+test('China\'s general default warehouse is CNSHF1 on the latest version (owner 2026-12-15); the other regions keep theirs', () => {
+  const docs = require(path.join(__dirname, '..', '..', 'config', 'region-config.json'));
+  const want = { EUROPE: '1020', AMERICAS: 'LG01', CHINA: 'CNSHF1', INDIA: 'LCI' };
+  for (const [region, wh] of Object.entries(want)) {
+    const latest = docs.filter((d) => d.region === region).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)) || a.version.localeCompare(b.version, undefined, { numeric: true })).pop();
+    assert.equal(latest.defaultWarehouse, wh, region);
+  }
+});

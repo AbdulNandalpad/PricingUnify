@@ -36,7 +36,7 @@
 The fallback is just the order: China MTS `C4C, JDE_CHINA, ERP, CCP, PRICE_LIST`, India MTS `C4C, FS, ERP, ...`, Americas MTS `C4C, JDE_E1, ERP, ...`. SAP-origin lines (Europe) list no ERP after SAP, so they never fall back; no cost = MISSING + the RFQ message.
 
 What happens when a source row's **Origin of Data** differs from the line's (China line reaching the `ERP` = SAP row):
-1. The question is asked with **that origin's default warehouse** (config `defaultWarehouse`: SAP 1020, SMA LG01, CN CNSHS1, IN LCI) — never the line's own, which that ERP does not know.
+1. The question is asked with **that origin's default warehouse** (config `defaultWarehouse`: SAP 1020, SMA LG01, CN CNSHF1, IN LCI) — never the line's own, which that ERP does not know.
 2. If a cost comes back, the part is classified again **at that origin** (its stock-type rules / raw class). The cost is kept only if the new stock type lists this source in its own order (SAP says Non-MTS and China's Non-MTS order has no `ERP` -> the SAP cost does not apply and the line carries on down its order). If the stock type cannot be looked up (C4C not reachable) the cost is kept and the trace says "NOT_CHECKED" with the reason.
 3. Kept: the line itself is moved — Origin of Data, warehouse and stock type — so the rules table (China's SAP route: freight & duty, LCS + LCE markup, exchange rate), the supplier terms and the stock rules all see the new origin. The grid cells change, the calculation message says how many lines moved, and the trace (`trace.repointed`, and each call's `askedAt`) names what changed and which source caused it.
 
