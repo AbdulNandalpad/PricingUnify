@@ -94,7 +94,7 @@ const api6 = {
   fetchLandedCostRates: (args) => record('API6 getLandedCostRates', () => current().fetchLandedCostRates(args)),
   fetchKitComponents: (args) => record('API6 getKitComponents', () => current().fetchKitComponents(args)),
   fetchBiPriceList: (body) => record('API6 getPriceList', () => current().fetchBiPriceList(body)),
-  fetchBiCosts: (body) => record('API6 getPriceList (cost)', () => current().fetchBiCosts(body)),
+  fetchBiCosts: (body, options) => record(options && options.calculated ? 'API6 getPriceList (calculated)' : 'API6 getPriceList (cost)', () => current().fetchBiCosts(body, options)),
 };
 
 module.exports = { api6, DEFAULT_BASE_URL: environment.PROFILES.QUA.api6BaseUrl };

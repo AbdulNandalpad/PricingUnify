@@ -39,6 +39,12 @@ function costText({ trace, result, quantity, priceUnit, additionalCost }) {
   const cc = trace.costCandidate;
   const cur = (result && result.currency) || (cc && cc.currency) || '';
   const qty = num(quantity);
+  if (trace.calculatedCost) {
+    // The price service (getPriceList) did the whole calculation: say so, with its own explanation (nothing recalculated here).
+    const c = trace.calculatedCost;
+    const unitTxt = Number(priceUnit) > 1 ? ` per ${fmt(priceUnit)} pcs` : '';
+    return `${c.optionSent !== '0' ? `[AddCost ${c.optionSent}] ` : ''}Calculated by the price service (getPriceList, ${c.picksSent} pick${c.picksSent === 1 ? '' : 's'}): ${c.explain || 'no explanation returned'} = ${fmt(result && (result.unitPrice !== undefined ? result.unitPrice : result.landedCost))} ${cur}${unitTxt}; qty ${fmt(quantity)}`;
+  }
   const parts = [];
   const baseFx = ((trace.steps || []).find((s) => s.type === 'BASE') || {}).note;
   const fxNote = baseFx && baseFx.fx;

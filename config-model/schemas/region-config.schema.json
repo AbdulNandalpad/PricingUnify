@@ -246,6 +246,17 @@
       "required": ["source"],
       "additionalProperties": false
     },
+    "calculatedCost": {
+      "type": "object",
+      "description": "TEMPORARY: for the lines in scope the older getPriceList call does the WHOLE calculation (markup, landed cost, pick) with the line's Additional Cost option and picks; its answer is the line's cost and the engine adds no charges of its own (only the margin on top). Used until a region's own services exist (Americas: the landed-cost service). Live mode only; a line the call finds no cost for continues the normal way.",
+      "properties": {
+        "source": { "enum": ["PRICE_CALL"] },
+        "stockClass": { "enum": ["MTS", "NonMTS"], "description": "Only lines of this stock type. Absent = both." },
+        "origins": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true, "description": "Only lines of these Origins of Data. Absent = every origin." }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    },
     "fx": {
       "type": "object",
       "description": "Explicit currency-conversion step: rate type, date, and position in the build-up sequence — never implicit in an adapter (requirements §5.3).",

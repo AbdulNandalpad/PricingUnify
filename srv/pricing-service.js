@@ -3,7 +3,7 @@ const { collect, logLine } = require('./lib/timing');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
 const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
-const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
+const { buildBiBody, applyBiCandidates, biCalcFlag } = require('./lib/bi-cost');
 const { applySourceCosts } = require('./lib/source-costs');
 const { applyFxRates } = require('./lib/fx');
 const { resolveSupplierId } = require('./lib/supplier-id');
@@ -421,7 +421,7 @@ async function applyLandedCostService(facts, items, config, { region, priceDate 
   const fields = Array.isArray(cfg.fields) && cfg.fields.length ? cfg.fields : ['freight', 'duty', 'tariff'];
   // Optional scope: only lines of the listed Origins of Data use the service; the others keep the supplier table untouched.
   const origins = Array.isArray(cfg.origins) && cfg.origins.length ? cfg.origins.map(String) : null;
-  const inScope = (it) => !origins || !String(it.ood || '').trim() || origins.includes(String(it.ood).trim());
+  const inScope = (it) => !it.costCalculated && (!origins || !String(it.ood || '').trim() || origins.includes(String(it.ood).trim())); // a line the price call calculated needs no rates
   items = items.filter(inScope);
   if (!items.length) return out;
   const answer = await api6.fetchLandedCostRates({
@@ -689,8 +689,34 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
     // mode; in recorded mode nothing changes.
     const biRouting = new Map();
     if (api6.mode === 'live') {
-      const eligible = passItems.filter((it) => !it.selectedCostId && it.pricingType !== 'PRICE_LIST'
-        && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError);
+      // TEMPORARY (owner 2026-12-15, Americas until the landed-cost service exists; region-config.calculatedCost): for the lines in scope the
+      // older getPriceList call does the WHOLE calculation with the line's own Additional Cost option and picks. Its answer is the cost, and
+      // the engine then adds no charges of its own (Additional Cost 0 = hand the cost back 1:1) - only the margin comes on top. A line the
+      // call finds no cost for continues the normal way below.
+      const cc = config.calculatedCost;
+      const clean = (it) => it.pricingType !== 'PRICE_LIST' && !it.stockClassError && !it.pricingTypeError && !it.additionalCostError;
+      const inCalcScope = (it) => !!cc && cc.source === 'PRICE_CALL' && clean(it)
+        && (!it.selectedCostId || /^C4C_INPUT_/.test(it.selectedCostId)) // an explicit choice other than a cost typed in C4C stays as chosen
+        && (!cc.stockClass || it.stockClass === cc.stockClass)
+        && (!Array.isArray(cc.origins) || cc.origins.length === 0 || cc.origins.map(String).includes(String(it.ood || '').trim()));
+      const calcLines = passItems.filter(inCalcScope);
+      const calcDone = new Set();
+      if (calcLines.length) {
+        const bi = await api6.fetchBiCosts(buildBiBody({ items: calcLines, ...biContext, calculated: true }), { calculated: true });
+        const before = new Map(calcLines.map((it) => [it, it.selectedCostId]));
+        for (const [item, routing] of applyBiCandidates(passFacts, calcLines, bi, 'BI_CALCULATED')) biRouting.set(item, routing);
+        calcLines.forEach((item, i) => {
+          if (item.selectedCostId === before.get(item)) return; // no cost came back: the line continues the normal way
+          const cand = bi.candidates && bi.candidates[String(i + 1)];
+          const sent = biCalcFlag(item);
+          item.costCalculated = { source: 'PRICE_CALL', endpoint: bi.endpoint, optionSent: sent.flag, picksSent: sent.picks, explain: (cand && cand.explain) || '' };
+          item.additionalCostAsked = item.additionalCost === undefined ? null : item.additionalCost;
+          item.additionalCost = '0'; // nothing is added on top of what the service calculated
+          applyAdditionalCostFlags([item], config);
+          calcDone.add(item);
+        });
+      }
+      const eligible = passItems.filter((it) => !calcDone.has(it) && !it.selectedCostId && clean(it));
       // 1. The real per-system services named in the connection setting `costSources`, in each line's own source order.
       // A source row of type PRICE_CALL (e.g. CCD until API6 delivers its own service) is answered by the older getPriceList call.
       const priceCall = async (lines) => {
@@ -734,6 +760,7 @@ async function priceWithKits({ region, salesOrg, priceDate, facts, config, reque
       if (passItems[i].repointed && line.trace) line.trace.repointed = passItems[i].repointed;
       const landed = landedByItem.get(passItems[i]);
       if (landed && line.trace) line.trace.landedCostRates = landed;
+      if (passItems[i].costCalculated && line.trace) line.trace.calculatedCost = passItems[i].costCalculated;
     });
     return out;
   };

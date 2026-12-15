@@ -154,10 +154,12 @@ function createApi6Client({
      * cannot prove. VERIFIED live (2026-12-01, real Americas call, pinned in bi-price-request.test.js):
      * with flag 0 costPlusUnitAmt equals the raw cost found. Goes away when the cost-only endpoints exist.
      */
-    async fetchBiCosts(c4cBody) {
+    async fetchBiCosts(c4cBody, { calculated = false } = {}) {
       const forced = JSON.parse(JSON.stringify(c4cBody || {}));
       const arr = Array.isArray(forced.item) ? forced.item : (forced.item ? [forced.item] : []);
-      for (const it of arr) { it.useCostPlusFlag = '0'; it.c4cPickCount = 0; }
+      // calculated = the gateway does the WHOLE calculation (markup, landed cost, pick) with the flag and picks the caller sent
+      // (owner 2026-12-15, Americas until the landed-cost service exists); otherwise the flag is forced to 0 = the raw cost, 1:1.
+      if (!calculated) for (const it of arr) { it.useCostPlusFlag = '0'; it.c4cPickCount = 0; }
       forced.item = arr;
       const res = await this.fetchBiPriceList(forced);
       if (res.status !== 'OK') return { status: res.status, endpoint: res.endpoint, message: res.message, request: res.request, candidates: {} };
@@ -175,8 +177,9 @@ function createApi6Client({
           value: l.costPlusUnitAmt,
           currency: l.costCurrencyCode,
           basis: fromC4c ? 'MANUAL' : 'SUPPLIER_CATALOG',
-          source: { system: fromC4c ? 'C4C' : (ccd ? 'CCD' : 'BI_PRICE_LIST'), table: 'getPriceList', field: 'costPlusUnitAmt', key: `BI_${l.lineId}` },
+          source: { system: calculated ? 'BI_CALCULATED' : (fromC4c ? 'C4C' : (ccd ? 'CCD' : 'BI_PRICE_LIST')), table: 'getPriceList', field: 'costPlusUnitAmt', key: `BI_${l.lineId}` },
           confidence: 'EXACT',
+          explain: l.explainCost || '',
           fetchedFrom: l.costFetchedFrom,
           fromQty: l.fromQty,
           costAvailableFromQty: l.costAvailableFromQty,
