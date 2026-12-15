@@ -81,6 +81,11 @@ sap.ui.define([
       // Opened from C4C with a quote/opportunity: load it straight away (no extra click) — the
       // host already told us which object this is. Standalone (no objectId) waits for a search.
       var session = this.getSession();
+      // Keep the screen's work in this browser tab (see _saveSnapshot): shortly after every change, and at once when the frame is hidden or unloaded.
+      var that = this;
+      vm.attachPropertyChange(function () { that._saveSnapshot(false); });
+      window.addEventListener("pagehide", function () { that._saveSnapshot(true); });
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") { that._saveSnapshot(true); } });
       if (session.getProperty("/hostContext") && session.getProperty("/objectId")) {
         this._loadObject(session.getProperty("/objectId"));
         this._watchC4cItems();
@@ -726,7 +731,7 @@ sap.ui.define([
      *  region's own stock-class map; anything unresolved is reported, never guessed. A typed
      *  non-OK outcome (C4C not connected, lookup error) just skips it. Returns a promise so a
      *  caller keeps the grid busy until it's done. */
-    _enrichFromProductMaster: function () {
+    _enrichFromProductMaster: function (force) {
       // The two lookups do not depend on each other (supplier / stock type / warehouse vs description / UoM / category), so
       // they run side by side: one round trip of waiting instead of two. Runs in the background (see enrichStart).
       var vm = this._vm();
@@ -736,7 +741,7 @@ sap.ui.define([
       var lineCount = vm.getProperty("/items").filter(function (r) { return (r.partNumber || "").trim(); }).length;
       var that = this;
       vm.enrichStart();
-      return Promise.all([this._enrichFromOriginOfData(fresh), this._enrichFromProductDetails(fresh)])
+      return Promise.all([this._enrichFromOriginOfData(fresh, force), this._enrichFromProductDetails(fresh)])
         .finally(function () {
           vm.enrichEnd();
           if (lineCount > 0) { that._recordStep("Lines ready — supplier / stock type / warehouse / description lookups (" + lineCount + " line" + (lineCount === 1 ? "" : "s") + (fresh ? ", fresh" : "") + ")", t0); }
@@ -747,7 +752,7 @@ sap.ui.define([
      *  Origin of Data object (the same lookup C4C's own Supplier Information does), per line:
      *  needs the line's Origin of Data. Fills only BLANK cells — a user's entry always wins.
      *  Ambiguous suppliers / unmapped stock classes are reported, never guessed. */
-    _enrichFromOriginOfData: function (fresh) {
+    _enrichFromOriginOfData: function (fresh, force) {
       var that = this;
       var vm = this._vm();
       var rows = vm.getProperty("/items");
@@ -759,7 +764,7 @@ sap.ui.define([
       var region = session.getProperty("/region");
       rows.forEach(function (r) {
         if (!(r.partNumber || "").trim()) { return; }
-        if ((r.supplier || "").trim() && (r.supplierExternalId || "").trim() && r.stockClassSel && (r.warehouse || "").trim()) { return; }
+        if (!force && (r.supplier || "").trim() && (r.supplierExternalId || "").trim() && r.stockClassSel && (r.warehouse || "").trim()) { return; }
         var line = { partNumber: r.partNumber.trim(), ood: (r.ood || "").trim(), warehouse: (r.warehouse || "").trim() };
         var key = ["O", region, line.partNumber, line.ood, line.warehouse].join("|");
         // Looked up in the last minutes on this computer: the answer is reused at once instead of asking C4C again every time the
@@ -809,6 +814,14 @@ sap.ui.define([
     _fillFromOrigin: function (r, o, notes) {
       // A line that had no Origin of Data gets its region's own (shown in the column).
       if (o.ood && !(r.ood || "").trim()) { r.ood = o.ood; }
+      if (o.oodFallback) {
+        // The part has no record at the origin the quote's region uses (e.g. SMA): the line moves to the fallback origin (SAP) and takes
+        // ITS warehouse too (the old warehouse code means nothing there). Said on screen, never silent.
+        r.warehouse = o.warehouse || "";
+        r.oodNote = o.oodFallback.from + " → " + o.oodFallback.to;
+        (notes.__moved = notes.__moved || []).push(r.partNumber + " (" + o.oodFallback.from + " → " + o.oodFallback.to + ")");
+        if (!r.stockClassSel || !/^(Chosen by you|Imported)/.test(r.stockClassHow || "")) { r.stockClassSel = ""; r.stockClassHow = ""; }
+      }
       if (o.warehouse && !(r.warehouse || "").trim()) { r.warehouse = o.warehouse; }
       // Ship pack unit of the part at this Origin of Data: only a WARNING when the quantity is below it (no price effect).
       if (o.spu) { r.spu = o.spu.qty ? String(o.spu.qty) : ""; r.spuLarge = o.spu.large ? String(o.spu.large) : ""; r.spuUom = o.spu.uom || ""; }
@@ -836,9 +849,14 @@ sap.ui.define([
     },
 
     _reportOriginNotes: function (notes) {
-      var keys = Object.keys(notes);
-      if (keys.length === 0) { return; }
       var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var moved = notes.__moved || [];
+      var keys = Object.keys(notes).filter(function (k) { return k !== "__moved"; });
+      if (moved.length > 0) {
+        var shownMoved = moved.slice(0, 4).join(", ") + (moved.length > 4 ? " … +" + (moved.length - 4) + " more" : "");
+        this._message(bundle.getText("originMoved", [moved.length, shownMoved]), "Information");
+      }
+      if (keys.length === 0) { return; }
       // Group by reason so a 27-line quote reads as 2-3 short sentences, not one wall of text.
       var byReason = {};
       keys.forEach(function (k) {
@@ -1094,6 +1112,38 @@ sap.ui.define([
       this._customerPending.then(go, go);
     },
 
+    /** Why a line is MISSING, in plain words with what to do about it (the engine's typed reason stays in brackets at the end, for support).
+     *  A line can have a cost and still be MISSING: the cost was found, a LATER step (a freight / duty rate, a rule, a stock type ...) was not. */
+    _explainMissing: function (row, line) {
+      var m = line.missing || {};
+      var has = function (v) { return v !== undefined && v !== null && String(v).trim() !== ""; };
+      var supplier = has(row.supplier) ? row.supplier : "no supplier entered";
+      var where = "supplier " + supplier + ", warehouse " + (has(row.warehouse) ? row.warehouse : "none") + ", origin " + (has(row.ood) ? row.ood : "none");
+      var rateName = function (from, element) { var n = String(from || element || "").replace(/^item\./, ""); return n || "rate"; };
+      var text;
+      switch (m.reason) {
+        case "NO_CANDIDATES": text = "No cost was found from any cost source for this part. Check the origin of data / warehouse / supplier, type a cost yourself, or raise an RFQ."; break;
+        case "RATE_MISSING": {
+          var viaService = line.trace && line.trace.landedCostRates && line.trace.landedCostRates.source === "API6";
+          text = "The cost was found, but the " + rateName(m.from, m.element) + " rate is not on file for " + where + " (step " + (m.element || "?") + "). "
+            + (viaService ? "The landed-cost service returned none for it. Check supplier and warehouse." : "Enter the supplier, or add that supplier's rate for this warehouse in Administration → Freight/duty.");
+          break;
+        }
+        case "AMOUNT_MISSING": text = "The cost was found, but step " + (m.element || "?") + " needs the value \"" + (m.from || "?") + "\" and there is none for " + where + "."; break;
+        case "NO_RULE_MATCHED": text = "No rule of this region's rules table fits the line" + (m.detail ? " (" + m.detail + ")" : "") + ". Check origin, warehouse, stock type and supplier, or add a rule in Administration → Region rules."; break;
+        case "STOCK_CLASS_UNRESOLVED": text = "The stock type (MTS / Non-MTS) is unknown for this part" + (m.detail ? " (" + m.detail + ")" : "") + ". Pick it in the Stock type column."; break;
+        case "MULTIPLIER_MISSING": text = "The number of picks is empty and the region has no default for it. Enter the picks (0 for none)."; break;
+        case "FX_RATE_MISSING": text = "No exchange rate was available" + (m.pair ? " for " + m.pair : "") + (m.detail ? " (" + m.detail + ")" : "") + ". Try again later."; break;
+        case "QUANTITY_INVALID": text = "The quantity is empty or not a number above 0."; break;
+        case "PRICE_UNIT_INVALID": text = "The price/cost unit is not a number above 0."; break;
+        case "ADDITIONAL_COST_UNRESOLVED": text = "The Additional Cost option is not known to this region" + (m.detail ? " (" + m.detail + ")" : "") + "."; break;
+        case "CONFIDENCE_BLOCKED_BY_PURPOSE": text = "The only cost found is an estimate, which a binding quote does not accept."; break;
+        case "MARGIN_INVALID": case "MANUAL_PRICE_INVALID": case "MANUAL_PRICE_BELOW_CHARGES": text = (m.detail || "The typed price or margin cannot be used.") + " Correct the Price or Margin % cell."; break;
+        default: text = (m.detail ? m.detail : "The line could not be priced") + (m.element ? " (step " + m.element + (m.from ? ", needs \"" + m.from + "\"" : "") + ")" : "") + ".";
+      }
+      return text + (m.reason ? " [" + m.reason + "]" : "");
+    },
+
     /** Display-only order summary (sum of (price||landed cost) x rule-adjusted qty, per
      *  currency) — plain Number math, deliberately: the engine owns all real pricing math. */
     _orderTotal: function (rows) {
@@ -1120,7 +1170,7 @@ sap.ui.define([
       var counts = { priced: 0, withMargin: 0, qtyRaised: 0, moved: 0 };
       row.line = line;
       row.status = line.status;
-      row.missingReason = line.status === "PRICED" ? "" : (line.missing ? (line.missing.reason || "") + (line.missing.element ? " — step " + line.missing.element + (line.missing.from ? " needs \"" + line.missing.from + "\"" : "") : "") + (line.missing.detail ? " — " + line.missing.detail : "") : "");
+      row.missingReason = line.status === "PRICED" ? "" : this._explainMissing(row, line);
       row.stale = false;
       // No cost from any source: remember it so the write-back can say "check Create RFQ and raise an RFQ" (C4C's RFQ checkbox is a transient
       // field that cannot be ticked over OData — owner 2026-12-02). A cost found later clears it.
@@ -1181,6 +1231,7 @@ sap.ui.define([
         if (!row.parentItemNo && row.itemType !== "ZKIT" && Number.isFinite(resultQty) && resultQty > Number(row.quantity)) {
           var rep = line.trace && line.trace.repricing;
           row.qtyNote = this.getView().getModel("i18n").getResourceBundle().getText(rep ? "qtyRaisedRepriced" : "qtyRaised", [row.quantity, resultQty, rep ? rep.passes.length : 0]);
+          row.qtyOriginal = row.quantity; // C4C still holds this quantity until the line is written (used to recognise the line after a reload)
           row.quantity = String(resultQty);
           counts.qtyRaised = 1;
         }
@@ -1286,6 +1337,7 @@ sap.ui.define([
           vm.setProperty("/hasResults", priced > 0);
           vm.setProperty("/orderTotal", that._orderTotal(rows));
           that._updateWritable();
+          that._saveSnapshot(true);
           if (res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
           var bundle = that.getView().getModel("i18n").getResourceBundle();
           var summary = bundle.getText(fillPrices ? "pricedSummary" : "costedSummary", [priced, (res.items || []).length]);
@@ -1297,6 +1349,18 @@ sap.ui.define([
           if (rfqLines > 0) { summary += " " + bundle.getText("rfqSummary", [rfqLines]); }
           var spuLines = vm.getProperty("/items").filter(function (r) { return !!r.spuWarn; }).length;
           if (spuLines > 0) { summary += " " + bundle.getText("spuSummary", [spuLines]); }
+          // Lines left MISSING: say WHY in words, grouped (a line can have a cost and still be missing a later step, e.g. a freight rate).
+          var groups = {};
+          vm.getProperty("/items").forEach(function (r) {
+            if (!r.line || r.line.status === "PRICED" || !r.line.missing || r.parentItemNo) { return; }
+            var g = groups[r.line.missing.reason || "?"] = groups[r.line.missing.reason || "?"] || { rows: [], text: r.missingReason };
+            g.rows.push(r.partNumber);
+          });
+          var why = Object.keys(groups).slice(0, 3).map(function (k) {
+            var g = groups[k];
+            return g.rows.length + " × " + g.text.replace(/\s*\[[A-Z_]+\]$/, "") + " (" + g.rows.slice(0, 3).join(", ") + (g.rows.length > 3 ? " …" : "") + ")";
+          });
+          if (why.length > 0) { summary += " " + bundle.getText("missingSummary", [why.join(" · ")]); }
           if (recorded) { summary += " " + bundle.getText("recordedModeNote"); }
           that._message(summary, (priced === (res.items || []).length && !recorded) ? "Success" : "Warning");
         })
@@ -1509,6 +1573,7 @@ sap.ui.define([
             that._afterWritten(row);
             row.writtenSig = that._writeSig(row);
           });
+          that._saveSnapshot(true); // each written chunk is kept at once: a frame rebuilt mid-write must not lose which lines are already in C4C
           tally.done += chunks[i].length;
           tally.written += res.written || 0;
           tally.created += res.created || 0;
@@ -1568,6 +1633,7 @@ sap.ui.define([
       var localOnly = this._vm().getProperty("/items").filter(function (r) { return (r.partNumber || "").trim() && !r.fromC4c; }).length;
       var go = function () {
         that._freshLookups = true; // the user asked to reload: do not serve supplier/warehouse rows from the few-minute cache
+        that._skipSnapshot = true; // and what the app kept is not merged back: the quote is what C4C holds now
         that._loadObject(objectId);
       };
       if (localOnly === 0) { go(); return; }
@@ -1578,6 +1644,169 @@ sap.ui.define([
         emphasizedAction: bundle.getText("reloadObject"),
         onClose: function (action) { if (action !== MessageBox.Action.CANCEL) { go(); } }
       });
+    },
+
+    // ---- Keeping the work when the frame is reloaded --------------------------------------------------------------------------
+    // C4C may rebuild the frame when another tab is opened and the user comes back. Everything on the screen — lines, their
+    // calculation, typed values, lines not yet in C4C — is therefore kept in this browser tab (sessionStorage: gone when the tab is
+    // closed) and put back on opening, MERGED with what C4C holds now: a line comes back with its calculation only if C4C still has
+    // the same item with the same product and quantity; a line deleted in C4C is not brought back; lines that exist only in the
+    // app stay (and a line a write that was cut off had already created in C4C is recognised, so it is never created twice).
+    SNAPSHOT_TTL_MS: 12 * 60 * 60 * 1000,
+
+    _snapshotKey: function () {
+      var s = this.getSession();
+      var id = s.getProperty("/objectId");
+      return id ? "tssSnap|" + s.getProperty("/objectType") + "|" + id : "";
+    },
+
+    /** Save the screen's lines now (`now`) or shortly after the last change. Does nothing until the first load has finished,
+     *  so the blank starting screen can never overwrite what was kept. */
+    _saveSnapshot: function (now) {
+      var that = this;
+      if (!this._snapshotReady) { return; }
+      clearTimeout(this._snapTimer);
+      var run = function () {
+        var key = that._snapshotKey();
+        if (!key) { return; }
+        try {
+          var items = that._vm().getProperty("/items").filter(function (r) { return (r.partNumber || "").trim(); });
+          if (items.length === 0) { window.sessionStorage.removeItem(key); return; }
+          var body = { v: 1, t: Date.now(), items: items };
+          try { window.sessionStorage.setItem(key, JSON.stringify(body)); }
+          catch (e) { window.sessionStorage.setItem(key, JSON.stringify(body, function (k, v) { return k === "payload" ? undefined : v; })); } // too big: leave out the API6 request/answer copies
+          // old snapshots of other quotes: only a few are kept, none older than the limit
+          var mine = key;
+          var all = [];
+          for (var i = 0; i < window.sessionStorage.length; i++) {
+            var k = window.sessionStorage.key(i);
+            if (k && k.indexOf("tssSnap|") === 0 && k !== mine) {
+              var m = /"t":(\d+)/.exec((window.sessionStorage.getItem(k) || "").slice(0, 40));
+              all.push({ k: k, t: m ? Number(m[1]) : 0 });
+            }
+          }
+          all.sort(function (a, b) { return b.t - a.t; });
+          all.forEach(function (e, idx) { if (idx >= 5 || Date.now() - e.t > that.SNAPSHOT_TTL_MS) { window.sessionStorage.removeItem(e.k); } });
+        } catch (e) { /* storage blocked or full: the screen then simply does not keep its state */ }
+      };
+      if (now) { run(); } else { this._snapTimer = setTimeout(run, 1500); }
+    },
+
+    _clearSnapshot: function () {
+      try { var key = this._snapshotKey(); if (key) { window.sessionStorage.removeItem(key); } } catch (e) { /* ignore */ }
+    },
+
+    _readSnapshot: function () {
+      try {
+        var key = this._snapshotKey();
+        var raw = key ? window.sessionStorage.getItem(key) : null;
+        if (!raw) { return null; }
+        var snap = JSON.parse(raw);
+        if (!snap || snap.v !== 1 || !Array.isArray(snap.items) || Date.now() - snap.t > this.SNAPSHOT_TTL_MS) { window.sessionStorage.removeItem(key); return null; }
+        return snap;
+      } catch (e) { return null; }
+    },
+
+    /** Put the kept work back on the lines C4C just delivered. Returns { rows, calculated, local }. */
+    _mergeSnapshot: function (c4cRows) {
+      var snap = this._readSnapshot();
+      var out = { rows: c4cRows, calculated: 0, local: 0 };
+      if (!snap) { return out; }
+      var up = function (v) { return String(v || "").trim().toUpperCase(); };
+      var rows = c4cRows.slice();
+      var snapByNo = {};
+      snap.items.forEach(function (s) { if (String(s.itemNo || "").trim()) { snapByNo[String(s.itemNo).trim()] = s; } });
+      var sameQty = function (r, s) { var a = Number(r.quantity); return a === Number(s.quantity) || (s.qtyOriginal !== undefined && a === Number(s.qtyOriginal)); };
+      var claimed = new Set();
+      var restoredAt = new Set();
+      // 1. the same C4C item (number, product, quantity) comes back with everything the app had on it
+      rows.forEach(function (r, i) {
+        var s = snapByNo[String(r.itemNo).trim()];
+        if (s && s.fromC4c && !claimed.has(s) && up(s.partNumber) === up(r.partNumber) && sameQty(r, s)) {
+          claimed.add(s); restoredAt.add(i);
+          rows[i] = Object.assign({}, s);
+          if (s.line) { out.calculated += 1; }
+        }
+      });
+      // 2. lines that only existed in the app: kept — unless a write that was cut off had already created them in C4C
+      var renamed = {};
+      var locals = [];
+      snap.items.forEach(function (s) {
+        if (claimed.has(s) || s.fromC4c || !(s.partNumber || "").trim()) { return; } // fromC4c and not claimed = changed or deleted in C4C: C4C wins
+        var hit = -1;
+        rows.forEach(function (r, i) {
+          if (hit < 0 && !restoredAt.has(i) && !snapByNo[String(r.itemNo).trim()] && up(r.partNumber) === up(s.partNumber) && Number(r.quantity) === Number(s.quantity)) { hit = i; }
+        });
+        if (hit >= 0) {
+          renamed[String(s.itemNo)] = String(rows[hit].itemNo);
+          rows[hit] = Object.assign({}, s, { itemNo: rows[hit].itemNo, fromC4c: true });
+          restoredAt.add(hit);
+          if (s.line) { out.calculated += 1; }
+        } else { locals.push(Object.assign({}, s)); }
+      });
+      var max = 0;
+      rows.forEach(function (r) { var n = parseInt(r.itemNo, 10); if (n > max) { max = n; } });
+      var used = {};
+      rows.forEach(function (r) { used[String(r.itemNo)] = true; });
+      locals.forEach(function (l) {
+        if (used[String(l.itemNo)] || !(parseInt(l.itemNo, 10) > 0)) {
+          max = Math.floor(max / 10) * 10 + 10;
+          renamed[String(l.itemNo)] = String(max);
+          l.itemNo = String(max);
+        }
+        used[String(l.itemNo)] = true;
+      });
+      var fix = function (r) {
+        if (r.alternativeToLine && renamed[String(r.alternativeToLine)]) { r.alternativeToLine = renamed[String(r.alternativeToLine)]; }
+        if (r.parentItemNo && renamed[String(r.parentItemNo)]) { r.parentItemNo = renamed[String(r.parentItemNo)]; }
+      };
+      rows.forEach(fix);
+      locals.forEach(fix);
+      var headers = {};
+      rows.concat(locals).forEach(function (r) { if (r.itemType === "ZKIT") { headers[String(r.itemNo)] = true; } });
+      locals = locals.filter(function (l) { return !l.parentItemNo || headers[String(l.parentItemNo)]; }); // a kit component without its kit is dropped
+      out.local = locals.length;
+      out.rows = rows.concat(locals);
+      return out;
+    },
+
+    /** "Refresh": starts the screen over WITHOUT reading the quote's items from C4C — sign-in is checked again, the customer and the
+     *  lookups (supplier / stock type / warehouse / SPU / description) are asked fresh, messages are cleared. The lines, typed values
+     *  and calculations stay as they are; a calculation is marked outdated only when the customer data it used has changed. */
+    onRefreshApp: function () {
+      var that = this;
+      var session = this.getSession();
+      var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var objectId = session.getProperty("/objectId");
+      this._saveSnapshot(true);
+      vm.setProperty("/message", "");
+      vm.busyStart();
+      fetch("/rest/pricing/me", { headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } })
+        .then(function (res) { session.setProperty("/sessionExpired", res.status === 401); })
+        .catch(function () { /* offline: the next call says so */ })
+        .then(function () {
+          if (session.getProperty("/sessionExpired")) { return null; }
+          return objectId ? that._readCustomer(objectId, true) : null;
+        })
+        .then(function (res) {
+          if (res && res.status === "OK" && res.customer) {
+            var before = JSON.stringify(vm.getProperty("/customer") || null);
+            vm.setProperty("/customer", res.customer);
+            if (before !== JSON.stringify(res.customer) && before !== "null") {
+              vm.getProperty("/items").forEach(function (r) { if (r.line) { r.stale = true; } });
+              vm.setProperty("/items", vm.getProperty("/items"));
+              vm.setProperty("/hasResults", false);
+              that._updateWritable();
+              that._message(bundle.getText("refreshCustomerChanged"), "Warning");
+            }
+          }
+          that._freshLookups = true;
+          return that._enrichFromProductMaster(true);
+        })
+        .then(function () { if (!vm.getProperty("/message")) { that._message(bundle.getText("refreshed"), "Success"); } })
+        .catch(function (err) { that._enrichmentFailed(err); })
+        .finally(function () { vm.busyEnd(); that._saveSnapshot(false); });
     },
 
     _loadObject: function (value) {
@@ -1683,10 +1912,18 @@ sap.ui.define([
             if (noId.length) {
               that._message(bundle.getText("customIdMissing", [noId.map(function (r) { return r.itemNo; }).join(", "), noId[0].c4cProduct]), "Warning");
             }
+            // The work kept in this browser tab (frame rebuilt by C4C, tab switched, ...) comes back on the lines C4C delivered.
+            var merged = that._skipSnapshot ? { rows: rows, calculated: 0, local: 0 } : that._mergeSnapshot(rows);
+            if (that._skipSnapshot) { that._clearSnapshot(); }
+            that._skipSnapshot = false;
+            rows = merged.rows;
             if (rows.length === 0) { rows.push(that._newRow()); }
             vm.setProperty("/items", that._renumber(rows));
-            vm.setProperty("/hasResults", false);
-            vm.setProperty("/orderTotal", "");
+            vm.setProperty("/hasResults", merged.calculated > 0);
+            vm.setProperty("/orderTotal", merged.calculated > 0 ? that._orderTotal(rows) : "");
+            if (merged.calculated > 0) { that._updateWritable(); }
+            if (merged.calculated > 0 || merged.local > 0) { that._message(bundle.getText("restoredSession", [merged.calculated, merged.local]), "Information"); }
+            that._snapshotReady = true;
             if (!that._itemsRecorded) { that._itemsRecorded = true; that._recordOpening("Opening the app — page start to items on screen"); }
             // The items' Origin of Data resolves the pricing region via region-route (e.g.
             // SMA -> AMERICAS) — set it so the right region config prices this quote.

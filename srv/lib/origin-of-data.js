@@ -110,6 +110,33 @@ function defaultWarehouseForOod({ store, ood, pricingDefault, date }) {
 }
 
 /**
+ * The origins a line may move to when its part has no record at its own Origin of Data (region-config.originFallback, e.g. ["SAP"]
+ * for the Americas). Taken from the region that OWNS the line's origin (SMA -> AMERICAS), falling back to the pricing region's own.
+ */
+function originFallbackForOod({ store, ood, pricingFallback, date }) {
+  const clean = (l) => (Array.isArray(l) ? l.map((x) => String(x || '').trim()).filter(Boolean) : []);
+  try {
+    const key = stripZeros(ood);
+    const route = key ? store.getEffectiveRegionRoute(key, '*', date) : null;
+    const owner = route ? store.getEffectiveAsOf(route.region, '*', date) : null;
+    return clean((owner && owner.originFallback) || pricingFallback);
+  } catch (e) {
+    return clean(pricingFallback);
+  }
+}
+
+/** True when the picked record shows the part is not really there at that origin: no supplier row and/or no warehouse row in C4C
+ *  (C4C's own price script switches such a line to the SAP node). An AMBIGUOUS supplier is a record that exists - not a gap. */
+function lacksRecord(picked) {
+  return picked.supplierNote === 'NO_SUPPLIER_IN_C4C' || picked.warehouseNote === 'NO_WAREHOUSE_IN_C4C';
+}
+
+/** True when the picked record has something to use (a supplier, or a warehouse record). */
+function hasRecord(picked) {
+  return !(picked.supplierNote === 'NO_SUPPLIER_IN_C4C' && picked.warehouseNote === 'NO_WAREHOUSE_IN_C4C');
+}
+
+/**
  * The stock-class rules that apply to a line: those of the region that OWNS the line's Origin
  * of Data (via region-route, e.g. SAP -> EUROPE), so a China / Americas / India quote buying a
  * SAP-sourced part gets the Europe answer; falling back to the pricing region's own rules.
@@ -125,4 +152,4 @@ function stockClassRulesForOod({ store, ood, pricingRules, date }) {
   }
 }
 
-module.exports = { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod };
+module.exports = { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord };

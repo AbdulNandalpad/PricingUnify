@@ -1,7 +1,7 @@
 const { describeLine } = require('./lib/explain');
 const { collect, logLine } = require('./lib/timing');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
-const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod } = require('./lib/origin-of-data');
+const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
 const { applySourceCosts } = require('./lib/source-costs');
@@ -1125,20 +1125,39 @@ module.exports = (srv) => {
     let map = null;
     let pricingRules = null;
     let pricingDefaultWarehouse = null;
+    let pricingFallback = null;
     try {
       const cfg = (region && store.getEffectiveAsOf(region, salesOrg || '*', todayIso())) || {};
       map = cfg.stockClassMap || null;
       pricingRules = cfg.stockClassRules || null;
       pricingDefaultWarehouse = cfg.defaultWarehouse || null;
-    } catch (e) { map = null; pricingRules = null; pricingDefaultWarehouse = null; }
+      pricingFallback = cfg.originFallback || null;
+    } catch (e) { map = null; pricingRules = null; pricingDefaultWarehouse = null; pricingFallback = null; }
     // The stock-class rule belongs to the part's ORIGIN of data, not to the quote's region: a
     // China / Americas / India quote buying a SAP-sourced part must get the Europe (SAP) answer.
     // So the rules come from the region that owns the line's Origin of Data (via region-route,
     // e.g. SAP -> EUROPE), falling back to the pricing region's own.
     const rulesForOod = (ood) => stockClassRulesForOod({ store, ood, pricingRules, date: todayIso() });
-    const results = lines.map((line) => {
-      const picked = pickOriginOfData(rows, line, { knownStockClasses: map ? new Set(Object.keys(map)) : null });
-      const res = { partNumber: line.partNumber, ood: line.ood || '', oodDefaulted: !!line.oodDefaulted, ...picked };
+    const results = lines.map((ownLine) => {
+      const pickOpts = { knownStockClasses: map ? new Set(Object.keys(map)) : null };
+      let line = ownLine;
+      let picked = pickOriginOfData(rows, line, pickOpts);
+      // The part has no record at the origin the line was given automatically (SMA for an Americas quote): it moves to the first
+      // fallback origin that does have one (config: region-config.originFallback, e.g. SAP) with that origin's warehouse and stock-type
+      // rules. Only a line whose origin was filled in HERE (blank when added) moves - an origin the user typed or C4C holds never changes.
+      let oodFallback = null;
+      if (ownLine.oodDefaulted && lacksRecord(picked)) {
+        for (const fb of originFallbackForOod({ store, ood: ownLine.ood, pricingFallback, date: todayIso() })) {
+          if (String(fb).toUpperCase() === String(ownLine.ood).toUpperCase()) continue;
+          const candidate = pickOriginOfData(rows, { ...ownLine, ood: fb }, pickOpts);
+          if (!hasRecord(candidate)) continue;
+          line = { ...ownLine, ood: fb, warehouse: '' }; // the own origin's warehouse means nothing at the new one
+          picked = candidate;
+          oodFallback = { from: ownLine.ood, to: fb };
+          break;
+        }
+      }
+      const res = { partNumber: line.partNumber, ood: line.ood || '', oodDefaulted: !!line.oodDefaulted, ...(oodFallback ? { oodFallback } : {}), ...picked };
       // Stock class: see stockClassFromPicked (region rules on Origin of Data + strategy group).
       const sc = stockClassFromPicked(picked, map, { rules: rulesForOod(line.ood), ood: line.ood });
       if (sc.stockClass) res.stockClass = sc.stockClass;

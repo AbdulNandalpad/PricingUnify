@@ -108,6 +108,13 @@
       },
       "additionalProperties": false
     },
+    "originFallback": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "When a part added to a quote has NO record at the line's own Origin of Data (no supplier and/or no warehouse in C4C's Origin-of-Data object), the line is moved to the first of these origins that does have a record (e.g. [\"SAP\"] for the Americas: an SMA line whose part exists only at SAP becomes a SAP line, with that origin's warehouse and stock-type rules). Looked up from the region that owns the line's Origin of Data (SMA -> AMERICAS), so it applies to every region's quotes for such a part. Only a line whose Origin of Data was filled in automatically (blank when added) is moved - an origin the user typed or C4C holds is never changed. Optional: without it nothing moves."
+    },
     "defaultWarehouse": {
       "type": "string",
       "minLength": 1,

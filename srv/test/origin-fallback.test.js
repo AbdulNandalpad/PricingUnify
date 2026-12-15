@@ -1,0 +1,91 @@
+// End to end against a stand-in C4C Origin-of-Data service: a line ADDED to an Americas quote (blank origin -> SMA) whose part has
+// no record at SMA moves to SAP, with SAP's warehouse and stock-type rule; parts that do have an SMA record, lines whose origin the
+// user typed, and parts that exist nowhere stay as they are. The fallback list is config (region-config.originFallback).
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { hermeticEnv } = require('./hermetic-env');
+
+const PORT = 4985;
+const C4C_PORT = 4984;
+const BASE = `http://127.0.0.1:${PORT}`;
+const auth = { Authorization: `Basic ${Buffer.from('alice:x').toString('base64')}`, 'Content-Type': 'application/json' };
+let child; let c4c;
+
+const SUPPLIERS = [
+  { MaterialID: 'ONLY-SAP', OriginOfDataID: 'SAP', OriginOfDataID1: 'SAP', GlobalSupplierCode: 'A_NBO', ExternalID: '111', SupplierName: 'Nbo', DefaultSupplier: true },
+  { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', OriginOfDataID1: 'SMA', GlobalSupplierCode: 'X_TUI', ExternalID: '222', SupplierName: 'Tui', DefaultSupplier: true },
+  { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', OriginOfDataID1: 'SAP', GlobalSupplierCode: 'A_NBO', ExternalID: '111', SupplierName: 'Nbo', DefaultSupplier: true },
+];
+const WAREHOUSES = [
+  { MaterialID: 'ONLY-SAP', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z4', PreferredWarehouse: false },
+  { MaterialID: 'HAS-SMA', OriginOfDataID: 'SMA', WarehouseID: 'LG01', StockClass: 'MTS', Strategy_code: '2', PreferredWarehouse: true },
+  { MaterialID: 'HAS-SMA', OriginOfDataID: 'SAP', WarehouseID: '1020', StockClass: 'MTS', Strategy_code: 'Z8', PreferredWarehouse: false },
+];
+
+before(async () => {
+  c4c = http.createServer((req, res) => {
+    const decoded = decodeURIComponent(req.url);
+    const rows = decoded.includes('OriginOfDataSupplierCollection') ? SUPPLIERS : decoded.includes('OriginOfDataWarehouseCollection') ? WAREHOUSES : [];
+    const wanted = rows.filter((r) => decoded.includes(`MaterialID eq '${r.MaterialID}'`));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ d: { results: wanted } }));
+  });
+  await new Promise((r) => c4c.listen(C4C_PORT, '127.0.0.1', r));
+  child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: hermeticEnv({ PORT: String(PORT), C4C_URL: `http://127.0.0.1:${C4C_PORT}`, C4C_USERNAME: 'u', C4C_PASSWORD: 'p', C4C_LOOKUP_CACHE_SECONDS: '0' }), stdio: 'ignore',
+  });
+  const deadline = Date.now() + 20000;
+  for (;;) {
+    try { if ((await fetch(`${BASE}/health`)).ok) break; } catch { /* not up yet */ }
+    if (Date.now() > deadline) throw new Error('srv did not become healthy');
+    await new Promise((r) => setTimeout(r, 300));
+  }
+});
+after(() => { child.kill('SIGKILL'); c4c.close(); });
+
+const lookup = (region, items) => fetch(`${BASE}/rest/pricing/fetchC4cOriginOfData`, {
+  method: 'POST', headers: auth, body: JSON.stringify({ payload: { region, salesOrg: '*', items } }),
+}).then((r) => r.json());
+
+test('Americas: a part with no SMA record moves to SAP (origin, warehouse and stock type), a part with an SMA record stays', async () => {
+  const res = await lookup('AMERICAS', [{ partNumber: 'ONLY-SAP' }, { partNumber: 'HAS-SMA' }]);
+  assert.equal(res.status, 'OK', JSON.stringify(res));
+  const [moved, stays] = res.results;
+  assert.equal(moved.ood, 'SAP');
+  assert.deepEqual(moved.oodFallback, { from: 'SMA', to: 'SAP' });
+  assert.equal(moved.warehouse, '1020'); // SAP's default warehouse (Europe's config), not Americas' LG01
+  assert.equal(moved.supplier.id, 'A_NBO');
+  assert.equal(moved.stockClass, 'MTS'); // SAP strategy group Z4 -> MTS by the SAP rule
+  assert.equal(stays.ood, 'SMA');
+  assert.equal(stays.oodFallback, undefined);
+  assert.equal(stays.warehouse, 'LG01'); // its preferred SMA warehouse
+  assert.equal(stays.supplier.id, 'X_TUI');
+});
+
+test('the origin a user typed is never moved, and a part that exists nowhere stays at its own origin with the usual note', async () => {
+  const res = await lookup('AMERICAS', [{ partNumber: 'ONLY-SAP', ood: 'SMA' }, { partNumber: 'NOWHERE' }]);
+  const [typed, nowhere] = res.results;
+  assert.equal(typed.ood, 'SMA');
+  assert.equal(typed.oodFallback, undefined);
+  assert.equal(typed.supplierNote, 'NO_SUPPLIER_IN_C4C');
+  assert.equal(nowhere.ood, 'SMA');
+  assert.equal(nowhere.oodFallback, undefined);
+  assert.equal(nowhere.supplierNote, 'NO_SUPPLIER_IN_C4C');
+});
+
+test('Europe has no fallback: its default origin is SAP already', async () => {
+  const res = await lookup('EUROPE', [{ partNumber: 'ONLY-SAP' }]);
+  assert.equal(res.results[0].ood, 'SAP');
+  assert.equal(res.results[0].oodFallback, undefined);
+});
+
+test('the fallback list is configuration: AMERICAS, CHINA and INDIA carry ["SAP"], EUROPE and AEROSPACE none', async () => {
+  const docs = require(path.join(__dirname, '..', '..', 'config', 'region-config.json'));
+  for (const region of ['AMERICAS', 'CHINA', 'INDIA', 'EUROPE']) {
+    const latest = docs.filter((d) => d.region === region).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)) || a.version.localeCompare(b.version, undefined, { numeric: true })).pop();
+    assert.deepEqual(latest.originFallback, region === 'EUROPE' ? undefined : ['SAP'], region);
+  }
+});

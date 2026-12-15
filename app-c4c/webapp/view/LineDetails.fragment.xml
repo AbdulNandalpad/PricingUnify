@@ -146,6 +146,8 @@
           <f:content>
             <Label text="{i18n>colStatus}"/>
             <ObjectStatus text="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusText'}" state="{parts: ['vm>status', 'vm>confidence'], formatter: '.formatter.statusState'}"/>
+            <Label text="{i18n>missingWhy}" visible="{= !!${vm>missingReason} }"/>
+            <Text text="{vm>missingReason}" visible="{= !!${vm>missingReason} }"/>
             <Label text="{i18n>colSourceErp}"/>
             <Text text="{vm>sourceErp}"/>
             <Label text="{i18n>colStockType}"/>
