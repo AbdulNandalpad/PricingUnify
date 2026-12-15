@@ -255,7 +255,7 @@ test('fetchObjectItems returns the header context and every grid column the Prod
   const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl: c4c.fetchImpl });
   const res = await client.fetchObjectItems({ objectType: 'QUOTE', objectId: 'Q-140981' });
   assert.equal(res.status, 'OK');
-  assert.deepEqual(res.header, { account: 'Boston Scientific', currency: 'EUR' });
+  assert.deepEqual(res.header, { account: 'Boston Scientific', currency: 'EUR', salesOrg: null });
   assert.equal(res.items.length, 2);
   assert.deepEqual(res.items[0], {
     itemId: '10', partNumber: 'EU-T100', description: 'Seal kit', quantity: '10.00000000000000', uom: 'EA',

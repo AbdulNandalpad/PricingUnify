@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-fill-frame";
+  var BUILD = "2026-12-15-region-salesorg";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -2118,7 +2118,8 @@ sap.ui.define([
             if (!res) { return; }
             if (res.status !== "OK") { if (res.message) { that._message(res.message, "Warning"); } return; }
             vm.setProperty("/customer", res.customer || null);
-            if (!regionFromItems && res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
+            // The sales organisation decides the region whichever call delivers it; the customer's Origin of Data only when nothing else did.
+            if (res.region && res.region.value && (!regionFromItems || String(res.region.derivedBy || "").indexOf("SALES_ORG:") === 0)) { that._setRegion(res.region); }
           })
           .then(function () { that._customerPending = null; }, function () { that._customerPending = null; });
       };
@@ -2214,7 +2215,7 @@ sap.ui.define([
             if (!that._itemsRecorded) { that._itemsRecorded = true; that._recordOpening("Opening the app — page start to items on screen"); }
             // The items' Origin of Data resolves the pricing region via region-route (e.g.
             // SMA -> AMERICAS) — set it so the right region config prices this quote.
-            if (res.region && res.region.value) { that.getSession().setProperty("/region", res.region.value); }
+            if (res.region && res.region.value) { that._setRegion(res.region); }
             // "N items loaded ... region set" is a standalone confirmation; inside the C4C tab the quote is simply there, so it stays quiet
             // (warnings and errors still show).
             if (!that.getSession().getProperty("/embedded")) {
@@ -2234,6 +2235,18 @@ sap.ui.define([
           that._message(String(err.message || err), "Error");
         })
         .finally(function () { applyCustomer(true); vm.busyEnd(); }); // whatever happened to the items, the customer read is settled and its indicator released
+    },
+
+    /** The pricing region of a quote opened from C4C, with HOW it was decided (shown as the tag's tooltip): the quote's sales
+     *  organisation (TSS China -> CHINA), else the Origin of Data of its lines / the customer. */
+    _setRegion: function (region) {
+      var session = this.getSession();
+      session.setProperty("/region", region.value);
+      var by = String(region.derivedBy || "");
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var tip = by.indexOf("SALES_ORG:") === 0 ? bundle.getText("regionTipSalesOrg", [by.slice(10), region.entityLabel || region.value])
+        : bundle.getText("regionTipOod", [by.replace("ROUTE:", "")]) + (region.note ? " " + region.note : "");
+      session.setProperty("/regionTip", tip);
     },
 
     /** Step 2 of opening a quote: the customer master (country, territory, class, price group, Origin of Data), read while the

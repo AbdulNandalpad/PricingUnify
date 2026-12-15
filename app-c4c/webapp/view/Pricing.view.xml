@@ -116,7 +116,7 @@
         <headerToolbar>
           <OverflowToolbar>
             <Title text="{= ${i18n>items} + ' (' + ( ${vm>/search} || ${prob>/chip} !== 'all' ? ${vm>/shownCount} + ' / ' + ${vm>/itemCount} : ${vm>/itemCount} ) + ')' + (${vm>/selectedCount} > 0 ? ' - ' + ${vm>/selectedCount} + ' ' + ${i18n>selectedWord} : '') }" level="H4" tooltip="{= ${vm>/selectedCount} > 0 ? ${i18n>selectedActsOn} : '' }"/>
-            <ObjectStatus text="{= 'Region ' + ${session>/region} }" state="Information" class="sapUiSmallMarginBegin" tooltip="{i18n>regionTagTip}"
+            <ObjectStatus text="{= 'Region ' + ${session>/region} }" state="Information" class="sapUiSmallMarginBegin" tooltip="{= ${session>/regionTip} || ${i18n>regionTagTip} }"
               visible="{= ${session>/embedded} &amp;&amp; !!${session>/region} }"/>
             <SearchField width="12rem" placeholder="{i18n>searchLinesPlaceholder}" liveChange=".onSearchItems" search=".onSearchItems" class="sapUiSmallMarginBegin"/>
             <SegmentedButton selectedKey="{prob>/chip}" selectionChange=".onChipChange" class="sapUiSmallMarginBegin" visible="{= ${vm>/itemCount} > 1 }">

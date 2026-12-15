@@ -1243,9 +1243,19 @@ module.exports = (srv) => {
     if (res.status === 'OK') {
       if (res.customer) res.customer.userIdentifier = String((req.user && req.user.id) || '');
       // The line items' Origin of Data wins; with none on the lines, the customer's own does.
-      const ood = (res.items.find((it) => it.ood) || {}).ood || (res.customer && res.customer.originOfData) || '';
-      const route = ood ? store.getEffectiveRegionRoute(ood, '*', todayIso()) : null;
-      res.region = route ? { value: route.region, derivedBy: `ROUTE:${ood}`, entityLabel: route.entityLabel || null } : null;
+      // The pricing region follows the quote's SALES ORGANISATION (a TSS China quote is a China quote even when its parts come
+      // from Europe — owner 2026-12-15); the lines' Origin of Data stays a per-line attribute (cost source, stock rules). A
+      // sales organisation that is not in the routing table falls back to the Origin of Data, and says so.
+      const salesOrg = (res.header && res.header.salesOrg) || '';
+      const bySalesOrg = salesOrg ? store.getEffectiveRegionRoute('*', salesOrg, todayIso()) : null;
+      if (bySalesOrg) {
+        res.region = { value: bySalesOrg.region, derivedBy: `SALES_ORG:${salesOrg}`, entityLabel: bySalesOrg.entityLabel || null };
+      } else {
+        const ood = (res.items.find((it) => it.ood) || {}).ood || (res.customer && res.customer.originOfData) || '';
+        const route = ood ? store.getEffectiveRegionRoute(ood, '*', todayIso()) : null;
+        res.region = route ? { value: route.region, derivedBy: `ROUTE:${ood}`, entityLabel: route.entityLabel || null,
+          ...(salesOrg ? { note: `Sales organisation ${salesOrg} is not in the routing table - the region follows the Origin of Data.` } : {}) } : null;
+      }
     }
     return res;
   });

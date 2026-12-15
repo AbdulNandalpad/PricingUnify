@@ -58,5 +58,50 @@
    "authoredBy": "seed@tss.example",
    "authoredAt": "2026-08-01T00:00:00Z"
   }
+ },
+ {
+  "ood": "*",
+  "salesOrg": "TSSGERMANY",
+  "region": "EUROPE",
+  "entityLabel": "TSS Germany",
+  "version": "2026.12.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-15",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "owner",
+   "authoredAt": "2026-12-15T00:00:00Z"
+  }
+ },
+ {
+  "ood": "*",
+  "salesOrg": "TSSHUNGARY",
+  "region": "EUROPE",
+  "entityLabel": "TSS Hungary",
+  "version": "2026.12.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-15",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "owner",
+   "authoredAt": "2026-12-15T00:00:00Z"
+  }
+ },
+ {
+  "ood": "*",
+  "salesOrg": "TSSCHINA",
+  "region": "CHINA",
+  "entityLabel": "TSS China",
+  "version": "2026.12.0",
+  "status": "ACTIVE",
+  "validFrom": "2026-12-15",
+  "validTo": null,
+  "provenance": {
+   "source": "HUMAN",
+   "authoredBy": "owner",
+   "authoredAt": "2026-12-15T00:00:00Z"
+  }
  }
 ]

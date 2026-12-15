@@ -281,6 +281,7 @@ const DEFAULT_FIELD_MAP = {
   // Connections field map / C4C_FIELD_MAP env.
   read: {
     headerAccount: 'BuyerPartyName',
+    headerSalesOrg: 'SalesOrganisationID', // the quote's sales organisation (TSS China, TSS Germany ...): decides the pricing region (blank = not read)
     headerCurrency: 'CurrencyCode',
     itemId: 'ItemID',
     description: 'PROD_DESC', // 'Description' carries the product id on this tenant
@@ -677,6 +678,7 @@ function createC4cClient({
         header: {
           account: val(headerRow, r.headerAccount) || null,
           currency: val(headerRow, r.headerCurrency) || null,
+          salesOrg: (r.headerSalesOrg && val(headerRow, r.headerSalesOrg)) || null,
         },
         customer,
         customProductId: r.customProductId || '', // the placeholder product: the screen shows the TSS Custom Item ID column only while a line uses it

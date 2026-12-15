@@ -194,7 +194,8 @@ class ConfigStore {
     const oods = new Set();
     for (const key of this._regionRoutes.versionsByKey.keys()) {
       const effective = this._regionRoutes.getEffectiveAsOf(key, key, date);
-      if (effective && effective.region === region) oods.add(effective.ood);
+      // A route keyed by the sales organisation alone (ood '*') says nothing about an Origin of Data.
+      if (effective && effective.region === region && effective.ood !== WILDCARD) oods.add(effective.ood);
     }
     return [...oods];
   }
