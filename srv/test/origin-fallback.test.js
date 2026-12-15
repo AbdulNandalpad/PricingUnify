@@ -89,3 +89,33 @@ test('the fallback list is configuration: AMERICAS, CHINA and INDIA carry ["SAP"
     assert.deepEqual(latest.originFallback, region === 'EUROPE' ? undefined : ['SAP'], region);
   }
 });
+
+test('a custom-product line takes the quoting region own origin and custom-product warehouse, is never moved to SAP, and reports no missing record', async () => {
+  const expected = { AMERICAS: ['SMA', 'LG01'], EUROPE: ['SAP', '1020'], CHINA: ['CN', 'CNSHF1'], INDIA: ['IN', 'LCI'] };
+  for (const [region, [ood, warehouse]] of Object.entries(expected)) {
+    const res = await lookup(region, [{ partNumber: 'CUSTOM_PROD', custom: true }]);
+    const r = res.results[0];
+    assert.equal(r.ood, ood, region);
+    assert.equal(r.warehouse, warehouse, region);
+    assert.equal(r.warehouseBy, 'CUSTOM_PRODUCT', region);
+    assert.equal(r.oodFallback, undefined, region);
+    assert.equal(r.supplierNote, undefined, region);
+    assert.equal(r.warehouseNote, undefined, region);
+  }
+});
+
+test('custom product: a warehouse or origin the user already has is left alone', async () => {
+  const res = await lookup('AMERICAS', [{ partNumber: 'CUSTOM_PROD', custom: true, ood: 'SAP', warehouse: '1030' }]);
+  const r = res.results[0];
+  assert.equal(r.ood, 'SAP');
+  assert.equal(r.warehouse, undefined); // nothing sent back for a cell that already has a value
+});
+
+test('the custom-product warehouse is configuration on the latest version of every region', () => {
+  const docs = require(path.join(__dirname, '..', '..', 'config', 'region-config.json'));
+  const want = { EUROPE: '1020', AMERICAS: 'LG01', CHINA: 'CNSHF1', INDIA: 'LCI' };
+  for (const [region, wh] of Object.entries(want)) {
+    const latest = docs.filter((d) => d.region === region).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)) || a.version.localeCompare(b.version, undefined, { numeric: true })).pop();
+    assert.equal(latest.customProductWarehouse, wh, region);
+  }
+});

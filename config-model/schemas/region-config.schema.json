@@ -108,6 +108,11 @@
       },
       "additionalProperties": false
     },
+    "customProductWarehouse": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Warehouse a CUSTOM-PRODUCT line gets by default (the placeholder product such as CUSTOM_PROD has no Origin-of-Data record in C4C, so nothing can be looked up): the quoting region's own origin and this warehouse (Americas SMA / LG01, Europe SAP / 1020, China CN / CNSHF1, India IN / LCI). Only fills a blank cell - what the user or C4C already holds is never changed - and the SAP origin fallback never moves such a line."
+    },
     "originFallback": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 },

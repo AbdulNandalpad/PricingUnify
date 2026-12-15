@@ -491,6 +491,17 @@ sap.ui.define([
       if (row.itemType === "ZKIT") { this._staleKitComponents(row); }
       this._refreshCustomIdColumn();
       this._updateWritable();
+      // CUSTOM_PROD typed by hand: the origin and warehouse of the quoting region are filled in (blank cells only), once per line.
+      if (this._isCustomRow(row) && (!(row.ood || "").trim() || !(row.warehouse || "").trim()) && !row.customDefaulted) {
+        row.customDefaulted = true;
+        this._enrichFromProductMaster();
+      }
+    },
+
+    /** A line for the CUSTOM_PROD placeholder article (loaded from C4C with a TSS Custom Item ID, or typed by hand). */
+    _isCustomRow: function (r) {
+      var marker = (this._vm().getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      return !!r.c4cProduct || (r.partNumber || "").trim().toUpperCase() === marker;
     },
 
     /** Show the TSS Custom Item ID column again after a product was typed (e.g. CUSTOM_PROD) or changed. */
@@ -766,7 +777,10 @@ sap.ui.define([
         if (!(r.partNumber || "").trim()) { return; }
         if (!force && (r.supplier || "").trim() && (r.supplierExternalId || "").trim() && r.stockClassSel && (r.warehouse || "").trim()) { return; }
         var line = { partNumber: r.partNumber.trim(), ood: (r.ood || "").trim(), warehouse: (r.warehouse || "").trim() };
-        var key = ["O", region, line.partNumber, line.ood, line.warehouse].join("|");
+        // A custom-product line (the CUSTOM_PROD placeholder) has no record in C4C: it gets the quoting region's own origin and
+        // custom-product warehouse (Americas SMA / LG01, Europe SAP / 1020, China CN / CNSHF1, India IN / LCI - config), blank cells only.
+        if (that._isCustomRow(r)) { line.custom = true; }
+        var key = ["O", region, line.partNumber, line.ood, line.warehouse, line.custom ? "custom" : ""].join("|");
         // Looked up in the last minutes on this computer: the answer is reused at once instead of asking C4C again every time the
         // quote is opened ("Reload from C4C" always asks again).
         var hit = fresh ? null : that._lookupCacheGet(key);

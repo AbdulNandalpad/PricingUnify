@@ -1,7 +1,7 @@
 const { describeLine } = require('./lib/explain');
 const { collect, logLine } = require('./lib/timing');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
-const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord } = require('./lib/origin-of-data');
+const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates } = require('./lib/bi-cost');
 const { applySourceCosts } = require('./lib/source-costs');
@@ -1126,13 +1126,15 @@ module.exports = (srv) => {
     let pricingRules = null;
     let pricingDefaultWarehouse = null;
     let pricingFallback = null;
+    let pricingCustomWarehouse = null;
     try {
       const cfg = (region && store.getEffectiveAsOf(region, salesOrg || '*', todayIso())) || {};
       map = cfg.stockClassMap || null;
       pricingRules = cfg.stockClassRules || null;
       pricingDefaultWarehouse = cfg.defaultWarehouse || null;
       pricingFallback = cfg.originFallback || null;
-    } catch (e) { map = null; pricingRules = null; pricingDefaultWarehouse = null; pricingFallback = null; }
+      pricingCustomWarehouse = cfg.customProductWarehouse || null;
+    } catch (e) { map = null; pricingRules = null; pricingDefaultWarehouse = null; pricingFallback = null; pricingCustomWarehouse = null; }
     // The stock-class rule belongs to the part's ORIGIN of data, not to the quote's region: a
     // China / Americas / India quote buying a SAP-sourced part must get the Europe (SAP) answer.
     // So the rules come from the region that owns the line's Origin of Data (via region-route,
@@ -1146,6 +1148,19 @@ module.exports = (srv) => {
       // fallback origin that does have one (config: region-config.originFallback, e.g. SAP) with that origin's warehouse and stock-type
       // rules. Only a line whose origin was filled in HERE (blank when added) moves - an origin the user typed or C4C holds never changes.
       let oodFallback = null;
+      // A CUSTOM-PRODUCT line (the placeholder article has no record in C4C): never moved to the fallback origin - it quotes at the
+      // quoting region's own origin with that region's custom-product warehouse (config: region-config.customProductWarehouse).
+      if (ownLine.custom) {
+        const res0 = { partNumber: ownLine.partNumber, ood: ownLine.ood || '', oodDefaulted: !!ownLine.oodDefaulted, custom: true, ...picked };
+        delete res0.supplierNote; delete res0.warehouseNote; // 'no record' is expected for a custom article, not a problem to report
+        const sc0 = stockClassFromPicked(picked, map, { rules: rulesForOod(ownLine.ood), ood: ownLine.ood });
+        if (sc0.stockClass) { res0.stockClass = sc0.stockClass; res0.stockClassBy = sc0.stockClassBy; }
+        if (!String(ownLine.warehouse || '').trim()) {
+          const w = customProductWarehouseForOod({ store, ood: ownLine.ood, pricingWarehouse: pricingCustomWarehouse, date: todayIso() });
+          if (w) { res0.warehouse = w; res0.warehouseBy = 'CUSTOM_PRODUCT'; }
+        }
+        return res0;
+      }
       if (ownLine.oodDefaulted && lacksRecord(picked)) {
         for (const fb of originFallbackForOod({ store, ood: ownLine.ood, pricingFallback, date: todayIso() })) {
           if (String(fb).toUpperCase() === String(ownLine.ood).toUpperCase()) continue;

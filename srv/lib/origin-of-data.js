@@ -125,6 +125,19 @@ function originFallbackForOod({ store, ood, pricingFallback, date }) {
   }
 }
 
+/** The warehouse a custom-product line gets (region-config.customProductWarehouse of the region that owns the line's origin,
+ *  else the pricing region's own). Nothing configured = nothing (never invented). */
+function customProductWarehouseForOod({ store, ood, pricingWarehouse, date }) {
+  try {
+    const key = stripZeros(ood);
+    const route = key ? store.getEffectiveRegionRoute(key, '*', date) : null;
+    const owner = route ? store.getEffectiveAsOf(route.region, '*', date) : null;
+    return (owner && owner.customProductWarehouse) || pricingWarehouse || null;
+  } catch (e) {
+    return pricingWarehouse || null;
+  }
+}
+
 /** True when the picked record shows the part is not really there at that origin: no supplier row and/or no warehouse row in C4C
  *  (C4C's own price script switches such a line to the SAP node). An AMBIGUOUS supplier is a record that exists - not a gap. */
 function lacksRecord(picked) {
@@ -152,4 +165,4 @@ function stockClassRulesForOod({ store, ood, pricingRules, date }) {
   }
 }
 
-module.exports = { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord };
+module.exports = { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod };
