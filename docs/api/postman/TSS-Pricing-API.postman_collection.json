@@ -1,0 +1,1181 @@
+{
+  "info": {
+    "name": "TSS Pricing Engine API",
+    "description": "Landed cost and price calculation. Every amount is a decimal STRING. A line is PRICED or MISSING with a typed reason - MISSING is a normal 200 answer. Read-only / calculate-only: no configuration or write-back calls are included on purpose. Generated from docs/api/openapi.json by scripts/build-postman.js. Guide: docs/API.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const token = pm.environment.get('token');",
+          "if (token) {",
+          "  pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + token });",
+          "} else if (pm.environment.get('username')) {",
+          "  const basic = btoa(pm.environment.get('username') + ':' + (pm.environment.get('password') || ''));",
+          "  pm.request.headers.upsert({ key: 'Authorization', value: 'Basic ' + basic });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4004"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Start here",
+      "item": [
+        {
+          "name": "Who am I (GET /me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const me = pm.response.json();",
+                  "pm.test('has roles', () => pm.expect(me.roles).to.have.property('PricingViewer'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "me"
+              ]
+            },
+            "description": "Identity and roles of the caller. Run this first: it proves the credentials work."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "me"
+                  ]
+                },
+                "description": "Identity and roles of the caller. Run this first: it proves the credentials work."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"alice\",\n  \"environment\": \"QUA\",\n  \"configEditable\": true,\n  \"roles\": {\n    \"PricingViewer\": true,\n    \"PricingAdmin\": false\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Price",
+      "item": [
+        {
+          "name": "Europe - cost + 20 % margin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"margin\": {\n          \"marginPct\": \"20\"\n        }\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Landed cost plus a selling price from a typed margin. unitPrice is the landed cost; sellingPrice appears because a margin was given."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"margin\": {\n          \"marginPct\": \"20\"\n        }\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Landed cost plus a selling price from a typed margin. unitPrice is the landed cost; sellingPrice appears because a margin was given."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"EUROPE\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.7\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"EU-T100\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"121.91\",\n        \"currency\": \"EUR\",\n        \"quantity\": 10,\n        \"sellingPrice\": \"152.39\",\n        \"marginPct\": \"20\",\n        \"priceBy\": \"MARGIN\"\n      },\n      \"trace\": {\n        \"region\": \"EUROPE\",\n        \"configVersion\": \"2026.12.7\",\n        \"costCandidate\": {\n          \"value\": \"100.00\",\n          \"currency\": \"EUR\",\n          \"basis\": \"SUPPLIER_CATALOG\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"CCD\",\n            \"table\": \"EINE\",\n            \"field\": \"NETPR\",\n            \"key\": \"PIR_1\"\n          },\n          \"validFrom\": \"2026-08-01\",\n          \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n          \"selectedBy\": \"ACCESS_SEQUENCE:CCD\"\n        },\n        \"stockClass\": \"NonMTS\",\n        \"rule\": {\n          \"no\": 2,\n          \"id\": null,\n          \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"100\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"SCM_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"4.8\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0.048\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"skipped\": true,\n              \"noRuleValue\": \"landedCostPct\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"1.4148\",\n            \"runningTotal\": \"106.2148\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"SCM_MARKUP\"\n              ],\n              \"basisAmount\": \"104.8\",\n              \"rate\": \"0.0135\",\n              \"rateSource\": \"freight\"\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 EUR (Unit Cost) + 4.8% (SCM_MARKUP) + 1.35% (FREIGHT) + 6.5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 21 EUR per order (× 1 picks) ÷ 10 pcs (PICK_CHARGE) = 121.91 EUR; qty 10; not applied: FREIGHT_DUTY, TARIFF [config 2026.12.7, rule 2]\",\n        \"source\": \"Cost from CCD (cost source order → CCD)\",\n        \"price\": \"Price = landed cost 121.91 ÷ (1 − 20%) = 152.39 EUR (margin entered by the user)\",\n        \"margin\": \"Margin 20% of the selling price (entered by the user)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Europe - two picks, Non-MTS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"picks\": 2\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The pick charge is per pick (21 EUR x 2), spread over the quantity."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"picks\": 2\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "The pick charge is per pick (21 EUR x 2), spread over the quantity."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"EUROPE\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.7\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"EU-T100\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"124.01\",\n        \"currency\": \"EUR\",\n        \"quantity\": 10\n      },\n      \"trace\": {\n        \"region\": \"EUROPE\",\n        \"configVersion\": \"2026.12.7\",\n        \"costCandidate\": {\n          \"value\": \"100.00\",\n          \"currency\": \"EUR\",\n          \"basis\": \"SUPPLIER_CATALOG\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"CCD\",\n            \"table\": \"EINE\",\n            \"field\": \"NETPR\",\n            \"key\": \"PIR_1\"\n          },\n          \"validFrom\": \"2026-08-01\",\n          \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n          \"selectedBy\": \"ACCESS_SEQUENCE:CCD\"\n        },\n        \"stockClass\": \"NonMTS\",\n        \"rule\": {\n          \"no\": 2,\n          \"id\": null,\n          \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"100\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"SCM_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"4.8\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0.048\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"skipped\": true,\n              \"noRuleValue\": \"landedCostPct\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"1.4148\",\n            \"runningTotal\": \"106.2148\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"SCM_MARKUP\"\n              ],\n              \"basisAmount\": \"104.8\",\n              \"rate\": \"0.0135\",\n              \"rateSource\": \"freight\"\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 EUR (Unit Cost) + 4.8% (SCM_MARKUP) + 1.35% (FREIGHT) + 6.5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 42 EUR per order (× 2 picks) ÷ 10 pcs (PICK_CHARGE) = 124.01 EUR; qty 10; not applied: FREIGHT_DUTY, TARIFF [config 2026.12.7, rule 2]\",\n        \"source\": \"Cost from CCD (cost source order → CCD)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Europe - price in another currency",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-USD01\",\n        \"quantity\": 10,\n        \"priceCurrency\": \"EUR\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Cost in USD, priced in EUR: the base cost is converted first (rate, date and source on the BASE step of the trace)."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-USD01\",\n        \"quantity\": 10,\n        \"priceCurrency\": \"EUR\"\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Cost in USD, priced in EUR: the base cost is converted first (rate, date and source on the BASE step of the trace)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"EUROPE\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.7\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"EU-USD01\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"117.08\",\n        \"currency\": \"EUR\",\n        \"quantity\": 10\n      },\n      \"trace\": {\n        \"region\": \"EUROPE\",\n        \"configVersion\": \"2026.12.7\",\n        \"costCandidate\": {\n          \"value\": \"100.00\",\n          \"currency\": \"USD\",\n          \"basis\": \"SUPPLIER_CATALOG\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"CCD\",\n            \"table\": \"EINE\",\n            \"field\": \"NETPR\",\n            \"key\": \"PIR_USD\"\n          },\n          \"validFrom\": \"2026-08-01\",\n          \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n          \"selectedBy\": \"ACCESS_SEQUENCE:CCD\"\n        },\n        \"stockClass\": \"NonMTS\",\n        \"rule\": {\n          \"no\": 4,\n          \"id\": null,\n          \"description\": \"Customer: Europe / Warehouse: outside Europe / Supplier: not India — Non-MTS\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"90\",\n            \"runningTotal\": \"90\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null,\n              \"fx\": {\n                \"from\": \"USD\",\n                \"to\": \"EUR\",\n                \"rate\": \"0.9\",\n                \"asOf\": \"2026-12-01\",\n                \"source\": \"RECORDED (demo)\",\n                \"original\": \"100\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"SCM_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"4.32\",\n            \"runningTotal\": \"94.32\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"90\",\n              \"rate\": \"0.048\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 4,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: outside Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"94.32\",\n            \"note\": {\n              \"skipped\": true,\n              \"noRuleValue\": \"landedCostPct\",\n              \"rule\": {\n                \"no\": 4,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: outside Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"9.432\",\n            \"runningTotal\": \"103.752\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"SCM_MARKUP\"\n              ],\n              \"basisAmount\": \"94.32\",\n              \"rate\": \"0.1\",\n              \"rateSource\": \"freight\"\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 USD (Unit Cost) × 0.9 (USD/EUR 2026-12-01) = 90 EUR + 4.8% (SCM_MARKUP) + 10% (FREIGHT) + 5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 21 EUR per order (× 1 picks) ÷ 10 pcs (PICK_CHARGE) = 117.08 EUR; qty 10; not applied: FREIGHT_DUTY, TARIFF [config 2026.12.7, rule 4]\",\n        \"source\": \"Cost from CCD (cost source order → CCD)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Europe - typed cost (custom product)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"CUSTOM-1\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"stockClass\": \"NonMTS\",\n        \"hostCost\": {\n          \"value\": \"100\",\n          \"currency\": \"EUR\"\n        }\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A cost typed by the user instead of one fetched from a cost source; freight/duty/pick/markup are still applied on top."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"CUSTOM-1\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\",\n        \"stockClass\": \"NonMTS\",\n        \"hostCost\": {\n          \"value\": \"100\",\n          \"currency\": \"EUR\"\n        }\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A cost typed by the user instead of one fetched from a cost source; freight/duty/pick/markup are still applied on top."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"EUROPE\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.7\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"CUSTOM-1\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"121.91\",\n        \"currency\": \"EUR\",\n        \"quantity\": 10\n      },\n      \"trace\": {\n        \"region\": \"EUROPE\",\n        \"configVersion\": \"2026.12.7\",\n        \"costCandidate\": {\n          \"value\": \"100\",\n          \"currency\": \"EUR\",\n          \"basis\": \"MANUAL\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"C4C\",\n            \"table\": \"REQUEST\",\n            \"field\": \"c4cUnitCostAmt\",\n            \"key\": \"C4C_INPUT_CUSTOM-1\"\n          },\n          \"selectedBy\": \"USER\"\n        },\n        \"stockClass\": \"NonMTS\",\n        \"rule\": {\n          \"no\": 2,\n          \"id\": null,\n          \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"100\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"SCM_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"4.8\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0.048\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"skipped\": true,\n              \"noRuleValue\": \"landedCostPct\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"1.4148\",\n            \"runningTotal\": \"106.2148\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"SCM_MARKUP\"\n              ],\n              \"basisAmount\": \"104.8\",\n              \"rate\": \"0.0135\",\n              \"rateSource\": \"freight\"\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 EUR (Unit Cost) + 4.8% (SCM_MARKUP) + 1.35% (FREIGHT) + 6.5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 21 EUR per order (× 1 picks) ÷ 10 pcs (PICK_CHARGE) = 121.91 EUR; qty 10; not applied: FREIGHT_DUTY, TARIFF [config 2026.12.7, rule 2]\",\n        \"source\": \"Cost from C4C (USER)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Opportunity - cost only",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"hostObjectType\": \"OPPORTUNITY\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "OPPORTUNITY = cost only: landedCost is returned, never a price or a margin."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"hostObjectType\": \"OPPORTUNITY\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\"\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "OPPORTUNITY = cost only: landedCost is returned, never a price or a margin."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"EUROPE\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.7\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"costOnly\": true,\n  \"items\": [\n    {\n      \"partNumber\": \"EU-T100\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"landedCost\": \"121.91\",\n        \"currency\": \"EUR\",\n        \"quantity\": 10\n      },\n      \"trace\": {\n        \"region\": \"EUROPE\",\n        \"configVersion\": \"2026.12.7\",\n        \"costCandidate\": {\n          \"value\": \"100.00\",\n          \"currency\": \"EUR\",\n          \"basis\": \"SUPPLIER_CATALOG\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"CCD\",\n            \"table\": \"EINE\",\n            \"field\": \"NETPR\",\n            \"key\": \"PIR_1\"\n          },\n          \"validFrom\": \"2026-08-01\",\n          \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n          \"selectedBy\": \"ACCESS_SEQUENCE:CCD\"\n        },\n        \"stockClass\": \"NonMTS\",\n        \"rule\": {\n          \"no\": 2,\n          \"id\": null,\n          \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"100\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"SCM_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"4.8\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0.048\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"104.8\",\n            \"note\": {\n              \"skipped\": true,\n              \"noRuleValue\": \"landedCostPct\",\n              \"rule\": {\n                \"no\": 2,\n                \"id\": null,\n                \"description\": \"Customer: Europe / Warehouse: Europe / Supplier: not India — Non-MTS\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"1.4148\",\n            \"runningTotal\": \"106.2148\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"SCM_MARKUP\"\n              ],\n              \"basisAmount\": \"104.8\",\n              \"rate\": \"0.0135\",\n              \"rateSource\": \"freight\"\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 EUR (Unit Cost) + 4.8% (SCM_MARKUP) + 1.35% (FREIGHT) + 6.5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 21 EUR per order (× 1 picks) ÷ 10 pcs (PICK_CHARGE) = 121.91 EUR; qty 10; not applied: FREIGHT_DUTY, TARIFF [config 2026.12.7, rule 2]\",\n        \"source\": \"Cost from CCD (cost source order → CCD)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "China - one region per call",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"items\": [\n      {\n        \"partNumber\": \"CN-T100\",\n        \"quantity\": 5,\n        \"ood\": \"CN\",\n        \"stockClass\": \"MTS\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "One request prices one region. One request prices one region; send a second request for another region."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"items\": [\n      {\n        \"partNumber\": \"CN-T100\",\n        \"quantity\": 5,\n        \"ood\": \"CN\",\n        \"stockClass\": \"MTS\"\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "One request prices one region. One request prices one region; send a second request for another region."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"CHINA\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.8\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"CHINA\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"CN-T100\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"103.7\",\n        \"currency\": \"CNY\",\n        \"quantity\": 5\n      },\n      \"trace\": {\n        \"region\": \"CHINA\",\n        \"configVersion\": \"2026.12.8\",\n        \"costCandidate\": {\n          \"value\": \"100.00\",\n          \"currency\": \"CNY\",\n          \"basis\": \"MOVING_AVG\",\n          \"confidence\": \"EXACT\",\n          \"source\": {\n            \"system\": \"JDE_CHINA\",\n            \"table\": \"F4105\",\n            \"field\": \"UNIT_COST\",\n            \"key\": \"JDE_CHINA_1\"\n          },\n          \"validFrom\": \"2026-08-01\",\n          \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n          \"selectedBy\": \"ACCESS_SEQUENCE:JDE_CHINA\"\n        },\n        \"stockClass\": \"MTS\",\n        \"rule\": {\n          \"no\": 1,\n          \"id\": null,\n          \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n        },\n        \"steps\": [\n          {\n            \"id\": \"BASE_COST\",\n            \"type\": \"BASE\",\n            \"delta\": \"100\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": null,\n              \"rate\": null\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT_DUTY\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"100\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 1,\n                \"id\": null,\n                \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"LCS_MARKUP\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"3.7\",\n            \"runningTotal\": \"103.7\",\n            \"note\": {\n              \"basis\": [\n                \"BASE_COST\",\n                \"FREIGHT_DUTY\"\n              ],\n              \"basisAmount\": \"100\",\n              \"rate\": \"0.037\",\n              \"rateSource\": \"CONFIG\",\n              \"rule\": {\n                \"no\": 1,\n                \"id\": null,\n                \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n              }\n            },\n            \"missing\": null\n          },\n          {\n            \"id\": \"FREIGHT\",\n            \"type\": \"FACTOR\",\n            \"delta\": \"0\",\n            \"runningTotal\": \"103.7\",\n            \"note\": {\n              \"skipped\": true,\n              \"when\": [\n                \"item.includeLandedCost !== false\",\n                \"rule.freight === true\"\n              ]\n            },\n            \"missing\": null\n          }\n        ],\n        \"constraintPasses\": [],\n        \"constraintSkipped\": [],\n        \"...\": \"trace shortened in this example\"\n      },\n      \"explanation\": {\n        \"cost\": \"100 CNY (Unit Cost) + 3.7% (LCS_MARKUP) = 103.7 CNY; qty 5; not applied: FREIGHT, DUTY, TARIFF, LCE_MARKUP, PICK_CHARGE [config 2026.12.8, rule 1]\",\n        \"source\": \"Cost from JDE_CHINA (cost source order → JDE_CHINA)\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Price a kit (components given)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('every line is PRICED or MISSING with a reason', () => {",
+                  "  (body.items || []).forEach((l) => {",
+                  "    pm.expect(['PRICED', 'MISSING']).to.include(l.status);",
+                  "    if (l.status === 'MISSING') pm.expect(l.missing && l.missing.reason).to.be.a('string');",
+                  "  });",
+                  "});",
+                  "pm.test('amounts are decimal strings', () => {",
+                  "  (body.items || []).filter((l) => l.status === 'PRICED' && l.result).forEach((l) => pm.expect(l.result.unitPrice).to.be.a('string'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/price",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "price"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"items\": [\n      {\n        \"partNumber\": \"CN-K001\",\n        \"quantity\": 1,\n        \"itemType\": \"ZKIT\",\n        \"components\": [\n          {\n            \"partNumber\": \"CN-K001-A\",\n            \"quantity\": 2\n          },\n          {\n            \"partNumber\": \"CN-K001-B\",\n            \"quantity\": 1\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A kit header: the header carries the roll-up of its components."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/price",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"items\": [\n      {\n        \"partNumber\": \"CN-K001\",\n        \"quantity\": 1,\n        \"itemType\": \"ZKIT\",\n        \"components\": [\n          {\n            \"partNumber\": \"CN-K001-A\",\n            \"quantity\": 2\n          },\n          {\n            \"partNumber\": \"CN-K001-B\",\n            \"quantity\": 1\n          }\n        ]\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A kit header: the header carries the roll-up of its components."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"config\": {\n    \"region\": \"CHINA\",\n    \"salesOrg\": \"*\",\n    \"version\": \"2026.12.8\",\n    \"status\": \"ACTIVE\"\n  },\n  \"region\": {\n    \"value\": \"CHINA\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"priceDate\": \"2026-12-15\",\n  \"api6Mode\": \"recorded\",\n  \"requestedBy\": \"alice\",\n  \"items\": [\n    {\n      \"partNumber\": \"CN-K001\",\n      \"status\": \"PRICED\",\n      \"result\": {\n        \"unitPrice\": \"186.66\",\n        \"currency\": \"CNY\",\n        \"quantity\": 1\n      },\n      \"trace\": {\n        \"kit\": true,\n        \"region\": \"CHINA\",\n        \"configVersion\": \"2026.12.8\",\n        \"ood\": \"CN\",\n        \"components\": [\n          {\n            \"partNumber\": \"CN-K001-A\",\n            \"status\": \"PRICED\",\n            \"result\": {\n              \"unitPrice\": \"51.85\",\n              \"currency\": \"CNY\",\n              \"quantity\": 2\n            },\n            \"trace\": {\n              \"region\": \"CHINA\",\n              \"configVersion\": \"2026.12.8\",\n              \"costCandidate\": {\n                \"value\": \"50.00\",\n                \"currency\": \"CNY\",\n                \"basis\": \"MOVING_AVG\",\n                \"confidence\": \"EXACT\",\n                \"source\": {\n                  \"system\": \"JDE_CHINA\",\n                  \"table\": \"F4105\",\n                  \"field\": \"UNIT_COST\",\n                  \"key\": \"JDE_CHINA_1\"\n                },\n                \"validFrom\": \"2026-08-01\",\n                \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n                \"selectedBy\": \"ACCESS_SEQUENCE:JDE_CHINA\"\n              },\n              \"stockClass\": \"MTS\",\n              \"rule\": {\n                \"no\": 1,\n                \"id\": null,\n                \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n              },\n              \"steps\": [\n                {\n                  \"id\": \"BASE_COST\",\n                  \"type\": \"BASE\",\n                  \"delta\": \"50\",\n                  \"runningTotal\": \"50\",\n                  \"note\": {\n                    \"basis\": null,\n                    \"rate\": null\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"FREIGHT_DUTY\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"50\",\n                  \"note\": {\n                    \"basis\": [\n                      \"BASE_COST\"\n                    ],\n                    \"basisAmount\": \"50\",\n                    \"rate\": \"0\",\n                    \"rateSource\": \"CONFIG\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"LCS_MARKUP\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"1.85\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"basis\": [\n                      \"BASE_COST\",\n                      \"FREIGHT_DUTY\"\n                    ],\n                    \"basisAmount\": \"50\",\n                    \"rate\": \"0.037\",\n                    \"rateSource\": \"CONFIG\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"FREIGHT\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"rule.freight === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"DUTY\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"rule.duty === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"TARIFF\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"item.includeTariff !== false\",\n                      \"rule.tariff === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"LCE_MARKUP\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"noRuleValue\": \"extraFactorPct\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"PICK_CHARGE\",\n                  \"type\": \"PER_LINE\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"51.85\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includePick !== false\",\n                      \"rule.pick === true\"\n                    ]\n                  },\n                  \"missing\": null\n                }\n              ],\n              \"constraintPasses\": [],\n              \"constraintSkipped\": [],\n              \"costRouting\": {\n                \"sequence\": [\n                  \"C4C\",\n                  \"JDE_CHINA\",\n                  \"ERP\",\n                  \"CCP\"\n                ],\n                \"calls\": [\n                  {\n                    \"system\": \"C4C\",\n                    \"endpoint\": \"/costs/c4c\",\n                    \"found\": 0\n                  },\n                  {\n                    \"system\": \"JDE_CHINA\",\n                    \"endpoint\": \"/costs/jde_china\",\n                    \"found\": 1\n                  }\n                ]\n              }\n            },\n            \"perKitQuantity\": 2\n          },\n          {\n            \"partNumber\": \"CN-K001-B\",\n            \"status\": \"PRICED\",\n            \"result\": {\n              \"unitPrice\": \"82.96\",\n              \"currency\": \"CNY\",\n              \"quantity\": 1\n            },\n            \"trace\": {\n              \"region\": \"CHINA\",\n              \"configVersion\": \"2026.12.8\",\n              \"costCandidate\": {\n                \"value\": \"80.00\",\n                \"currency\": \"CNY\",\n                \"basis\": \"MOVING_AVG\",\n                \"confidence\": \"EXACT\",\n                \"source\": {\n                  \"system\": \"JDE_CHINA\",\n                  \"table\": \"F4105\",\n                  \"field\": \"UNIT_COST\",\n                  \"key\": \"JDE_CHINA_1\"\n                },\n                \"validFrom\": \"2026-08-01\",\n                \"retrievedAt\": \"2026-08-20T00:00:00Z\",\n                \"selectedBy\": \"ACCESS_SEQUENCE:JDE_CHINA\"\n              },\n              \"stockClass\": \"MTS\",\n              \"rule\": {\n                \"no\": 1,\n                \"id\": null,\n                \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n              },\n              \"steps\": [\n                {\n                  \"id\": \"BASE_COST\",\n                  \"type\": \"BASE\",\n                  \"delta\": \"80\",\n                  \"runningTotal\": \"80\",\n                  \"note\": {\n                    \"basis\": null,\n                    \"rate\": null\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"FREIGHT_DUTY\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"80\",\n                  \"note\": {\n                    \"basis\": [\n                      \"BASE_COST\"\n                    ],\n                    \"basisAmount\": \"80\",\n                    \"rate\": \"0\",\n                    \"rateSource\": \"CONFIG\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"LCS_MARKUP\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"2.96\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"basis\": [\n                      \"BASE_COST\",\n                      \"FREIGHT_DUTY\"\n                    ],\n                    \"basisAmount\": \"80\",\n                    \"rate\": \"0.037\",\n                    \"rateSource\": \"CONFIG\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"FREIGHT\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"rule.freight === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"DUTY\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"rule.duty === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"TARIFF\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includeLandedCost !== false\",\n                      \"item.includeTariff !== false\",\n                      \"rule.tariff === true\"\n                    ]\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"LCE_MARKUP\",\n                  \"type\": \"FACTOR\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"noRuleValue\": \"extraFactorPct\",\n                    \"rule\": {\n                      \"no\": 1,\n                      \"id\": null,\n                      \"description\": \"Customer = China / Warehouse = China / MTS: cost handed over (moving average), markup only, no supplier MOLV\"\n                    }\n                  },\n                  \"missing\": null\n                },\n                {\n                  \"id\": \"PICK_CHARGE\",\n                  \"type\": \"PER_LINE\",\n                  \"delta\": \"0\",\n                  \"runningTotal\": \"82.96\",\n                  \"note\": {\n                    \"skipped\": true,\n                    \"when\": [\n                      \"item.includePick !== false\",\n                      \"rule.pick === true\"\n                    ]\n                  },\n                  \"missing\": null\n                }\n              ],\n              \"constraintPasses\": [],\n              \"constraintSkipped\": [],\n              \"costRouting\": {\n                \"sequence\": [\n                  \"C4C\",\n                  \"JDE_CHINA\",\n                  \"ERP\",\n                  \"CCP\"\n                ],\n                \"calls\": [\n                  {\n                    \"system\": \"C4C\",\n                    \"endpoint\": \"/costs/c4c\",\n                    \"found\": 0\n                  },\n                  {\n                    \"system\": \"JDE_CHINA\",\n                    \"endpoint\": \"/costs/jde_china\",\n                    \"found\": 1\n                  }\n                ]\n              }\n            },\n            \"perKitQuantity\": 1\n          }\n        ]\n      }\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Look up",
+      "item": [
+        {
+          "name": "Preview item attributes (no price)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/fetchItemAttributes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "fetchItemAttributes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Resolved supplier, supplier country, warehouse and stock class per part - nothing is priced."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/fetchItemAttributes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "fetchItemAttributes"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"EUROPE\",\n    \"items\": [\n      {\n        \"partNumber\": \"EU-T100\",\n        \"quantity\": 10,\n        \"supplier\": \"A_NBO\",\n        \"warehouse\": \"1020\",\n        \"ood\": \"SAP\"\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Resolved supplier, supplier country, warehouse and stock class per part - nothing is priced."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"region\": {\n    \"value\": \"EUROPE\",\n    \"derivedBy\": \"EXPLICIT\",\n    \"entityLabel\": null\n  },\n  \"attributes\": {\n    \"EU-T100\": {\n      \"supplier\": \"A_NBO\",\n      \"supplierCountry\": null,\n      \"warehouse\": \"1020\",\n      \"stockClass\": \"NonMTS\",\n      \"stockClassError\": null\n    }\n  },\n  \"lines\": [\n    {\n      \"partNumber\": \"EU-T100\",\n      \"supplier\": \"A_NBO\",\n      \"supplierCountry\": null,\n      \"warehouse\": \"1020\",\n      \"stockClass\": \"NonMTS\",\n      \"stockClassError\": null\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search products (type-ahead)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/searchC4cProducts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "searchC4cProducts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"query\": \"EU-T\",\n    \"region\": \"EUROPE\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "At least 2 characters. Answers from the C4C product master, or the local catalog (source says which)."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/searchC4cProducts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "searchC4cProducts"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"query\": \"EU-T\",\n    \"region\": \"EUROPE\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "At least 2 characters. Answers from the C4C product master, or the local catalog (source says which)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"OK\",\n  \"source\": \"LOCAL_CATALOG\",\n  \"note\": \"C4C URL is set but the technical user is not — provide credentials via the BTP destination or the C4C_USERNAME / C4C_PASSWORD environment variables (never in config).\",\n  \"products\": [\n    {\n      \"id\": \"EU-T100\",\n      \"description\": \"\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Kit components",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/rest/pricing/fetchKitComponents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rest",
+                "pricing",
+                "fetchKitComponents"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"kits\": [\n      {\n        \"partNumber\": \"PQ0301400-T46NK\",\n        \"ood\": \"CN\",\n        \"itemNo\": 10\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Components of a kit from the ERP behind its Origin of Data, with SAP-style item numbers (11, 12, ...)."
+          },
+          "response": [
+            {
+              "name": "Example answer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/rest/pricing/fetchKitComponents",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "rest",
+                    "pricing",
+                    "fetchKitComponents"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payload\": {\n    \"region\": \"CHINA\",\n    \"kits\": [\n      {\n        \"partNumber\": \"PQ0301400-T46NK\",\n        \"ood\": \"CN\",\n        \"itemNo\": 10\n      }\n    ]\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Components of a kit from the ERP behind its Origin of Data, with SAP-style item numbers (11, 12, ...)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"kits\": [\n    {\n      \"partNumber\": \"PQ0301400-T46NK\",\n      \"ood\": \"CN\",\n      \"status\": \"OK\",\n      \"endpoint\": \"/core/item/rest/v1/getKitComponents\",\n      \"components\": [\n        {\n          \"partNumber\": \"ORAR00351-N7083\",\n          \"quantity\": 20,\n          \"itemNo\": 11\n        },\n        {\n          \"partNumber\": \"PQ0301400-T46\",\n          \"quantity\": 10,\n          \"itemNo\": 12\n        },\n        {\n          \"partNumber\": \"QRAR04250-N7004\",\n          \"quantity\": 10,\n          \"itemNo\": 13\n        }\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Contract",
+      "item": [
+        {
+          "name": "OpenAPI document (no login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('answers JSON', () => pm.response.to.be.json);",
+                  "pm.test('is OpenAPI', () => pm.expect(pm.response.json().openapi).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/openapi.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "openapi.json"
+              ]
+            },
+            "description": "The machine-readable contract."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Get a token (BTP, machine client)",
+      "item": [
+        {
+          "name": "XSUAA client-credentials token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token received', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().access_token;",
+                  "if (t) { pm.environment.set('token', t); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{xsuaaUrl}}/oauth/token",
+              "host": [
+                "{{xsuaaUrl}}"
+              ],
+              "path": [
+                "oauth",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{clientSecret}}"
+                }
+              ]
+            },
+            "description": "Only for a BTP deployment. Stores the token in the environment variable `token`; every other request then sends it as Bearer. The client needs the PricingViewer scope (see docs/API.md, Authentication). Keep clientSecret in the environment only - never commit it."
+          }
+        }
+      ]
+    }
+  ]
+}

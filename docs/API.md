@@ -47,6 +47,44 @@ curl -s -X POST "$BASE/rest/pricing/price" \
               "trace": { "costCandidate": { "...": "..." }, "steps": [ "..." ] } }] }
 ```
 
+### Postman collection
+
+`docs/api/postman/` holds a ready collection (`TSS-Pricing-API.postman_collection.json`) with a saved example answer on every request, plus
+two environments (`Local-dev`, `BTP`). Import all three into Postman (or give them to an agent), pick the environment and run **Who am I** first.
+Local dev signs in with Basic (`alice` / `x`); on BTP run **Get a token** (client credentials) once - the token is then sent as Bearer.
+The collection is generated from `docs/api/openapi.json`: `node scripts/build-postman.js` (add `CAPTURE_URL=http://localhost:4004` with the
+backend running to refresh the saved answers). It contains no configuration or write-back calls.
+
+### Sample: price one line with a 20 % margin
+
+Request (`POST /rest/pricing/price`):
+
+```json
+{ "payload": { "region": "EUROPE",
+    "items": [ { "partNumber": "EU-T100", "quantity": 10, "supplier": "A_NBO",
+                 "warehouse": "1020", "ood": "SAP", "margin": { "marginPct": "20" } } ] } }
+```
+
+Answer (trace shortened):
+
+```json
+{ "config": { "region": "EUROPE", "version": "2026.12.7", "status": "ACTIVE" },
+  "region": { "value": "EUROPE", "derivedBy": "EXPLICIT" },
+  "api6Mode": "recorded",
+  "items": [ { "partNumber": "EU-T100", "status": "PRICED",
+    "result": { "unitPrice": "121.91", "currency": "EUR", "quantity": 10,
+                "sellingPrice": "152.39", "marginPct": "20", "priceBy": "MARGIN" },
+    "explanation": {
+      "cost": "100 EUR (Unit Cost) + 4.8% (SCM_MARKUP) + 1.35% (FREIGHT) + 6.5% (DUTY) + 6% (ANTICIPATED_COST_INCREASE) + 21 EUR per order (x 1 picks) / 10 pcs (PICK_CHARGE) = 121.91 EUR; qty 10 [config 2026.12.7, rule 2]",
+      "source": "Cost from CCD (cost source order -> CCD)",
+      "price": "Price = landed cost 121.91 / (1 - 20%) = 152.39 EUR (margin entered by the user)",
+      "margin": "Margin 20% of the selling price (entered by the user)" },
+    "trace": { "costCandidate": { "...": "..." }, "steps": [ "..." ] } } ] }
+```
+
+A line that cannot be priced is still HTTP 200: `{ "status": "MISSING", "missing": { "reason": "RATE_MISSING", "message": "..." } }`.
+(Values above come from the demo data in recorded mode; live mode takes costs from the cost services.)
+
 ### Rules every caller must know
 
 - **Amounts are decimal strings**, never floats. Do not parse them into binary floating point for math.
