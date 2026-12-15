@@ -210,7 +210,7 @@
               <t:Column minWidth="144">
                 <Label text="{i18n>colProduct}"/>
                 <t:template>
-                  <Input value="{vm>partNumber}" change=".onRowEdited" tooltip="{vm>description}"/>
+                  <Input value="{vm>partNumber}" change=".onProductEdited" tooltip="{= ${vm>partInvalid} ? ${i18n>productNotInSystemTip} : ${vm>description} }" valueState="{= ${vm>partInvalid} ? 'Error' : 'None' }"/>
                 </t:template>
               </t:Column>
               <t:Column width="8rem" visible="{= ${vm>/xwide} }">

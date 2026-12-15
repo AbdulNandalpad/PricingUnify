@@ -1354,7 +1354,9 @@ function createC4cClient({
       const hit = cache && !fresh ? cache.get(ckey(p)) : undefined;
       if (hit !== undefined) { if (hit) cached[p] = hit; } else { parts.push(p); }
     }
-    if (parts.length === 0) return { status: 'OK', products: cached };
+    // Parts C4C's product master does not hold (looked up now, or remembered as unknown): the screen refuses them.
+    const unknownOf = (known) => allParts.filter((p) => !Object.prototype.hasOwnProperty.call(known, p));
+    if (parts.length === 0) return { status: 'OK', products: cached, unknown: unknownOf(cached) };
 
     const r = fields.read;
     const productPath = r.productServicePath || servicePath;
@@ -1399,7 +1401,8 @@ function createC4cClient({
         }
       }
       if (cache) for (const p of parts) cache.set(ckey(p), products[p] || null); // a part C4C does not know is remembered too
-      return { status: 'OK', products: { ...cached, ...products } };
+      const all = { ...cached, ...products };
+      return { status: 'OK', products: all, unknown: unknownOf(all) };
     } catch (err) {
       return err.typed ? { status: 'C4C_ERROR', message: err.message } : { status: 'C4C_ERROR', message: `C4C call failed: ${err.message}` };
     }

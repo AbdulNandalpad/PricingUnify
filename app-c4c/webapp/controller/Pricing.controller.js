@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-02-lock-hint";
+  var BUILD = "2026-12-15-product-check";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -404,10 +404,51 @@ sap.ui.define([
     },
 
     onConfirmAddItem: function () {
+      var that = this;
       var vm = this._vm();
       var add = vm.getProperty("/addItem");
       var part = (add.partNumber || "").trim();
       if (!part) { return; }
+      // The product must exist in C4C's product master: an unknown one is refused here, in the dialog, not added as a line.
+      vm.setProperty("/addItem/checking", true);
+      vm.setProperty("/addItem/error", "");
+      var custom = part.toUpperCase() === (vm.getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      (custom ? Promise.resolve({ unknown: [] }) : this._verifyParts([part]))
+        .then(function (check) {
+          if (check.unknown.length > 0) {
+            var bundle = that.getView().getModel("i18n").getResourceBundle();
+            vm.setProperty("/addItem/error", bundle.getText("productNotInSystem", [part]));
+            return;
+          }
+          that._addItemConfirmed();
+        })
+        .catch(function (err) { that._enrichmentFailed(err); that._addItemConfirmed(); }) // the check itself failed: not a reason to block the user
+        .finally(function () { vm.setProperty("/addItem/checking", false); });
+    },
+
+    /** Which of these parts C4C's product master does not know. `unchecked` = C4C could not be asked (not connected / error): then nothing is
+     *  refused (the line can still be added) — we never claim a product is missing when we could not look. Found parts are remembered for
+     *  20 minutes on this computer (same cache the description lookup uses). */
+    _verifyParts: function (parts) {
+      var that = this;
+      var session = this.getSession();
+      var region = session.getProperty("/region");
+      var toAsk = [];
+      parts.forEach(function (p) { if (toAsk.indexOf(p) < 0 && !that._lookupCacheGet("P|" + region + "|" + p)) { toAsk.push(p); } });
+      if (toAsk.length === 0) { return Promise.resolve({ unknown: [], unchecked: false }); }
+      return this.callRest("/rest/pricing/fetchC4cProductDetails", {
+        body: { payload: { partNumbers: toAsk, region: region, salesOrg: session.getProperty("/salesOrg") } }
+      }).then(function (res) {
+        if (res.status !== "OK" || !Array.isArray(res.unknown)) { return { unknown: [], unchecked: true, message: res.message || res.status }; }
+        toAsk.forEach(function (p) { if (res.products && res.products[p]) { that._lookupCachePut("P|" + region + "|" + p, res.products[p]); } });
+        return { unknown: res.unknown, unchecked: false };
+      });
+    },
+
+    _addItemConfirmed: function () {
+      var vm = this._vm();
+      var add = vm.getProperty("/addItem");
+      var part = (add.partNumber || "").trim();
 
       var items = vm.getProperty("/items").filter(function (row) { return (row.partNumber || "").trim() !== "" || row.line; });
       var main = this._newRow();
@@ -483,6 +524,29 @@ sap.ui.define([
       this.onRowEdited(oEvent);
     },
 
+    /** Product typed into a line: must exist in C4C's product master. An unknown one is marked red on the line, said in a message, and
+     *  left out of Calculate and Write Back until it is corrected (never silently priced). C4C not reachable = not marked. */
+    onProductEdited: function (oEvent) {
+      var that = this;
+      var ctx = oEvent.getSource().getBindingContext("vm");
+      var vm = this._vm();
+      var row = ctx.getObject();
+      var part = (row.partNumber || "").trim();
+      vm.setProperty(ctx.getPath() + "/partInvalid", false);
+      this.onRowEdited(oEvent);
+      var marker = (vm.getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      if (!part || part.toUpperCase() === marker) { return; }
+      this._verifyParts([part]).then(function (check) {
+        if ((row.partNumber || "").trim() !== part) { return; } // edited again while C4C answered
+        if (check.unknown.indexOf(part) >= 0) {
+          vm.setProperty(ctx.getPath() + "/partInvalid", true);
+          var bundle = that.getView().getModel("i18n").getResourceBundle();
+          that._message(bundle.getText("productNotInSystemTyped", [part]), "Error");
+          that._updateWritable();
+        }
+      }).catch(function () { /* the check is best effort: not reaching C4C never marks a product */ });
+    },
+
     onRowEdited: function (oEvent) {
       var ctx = oEvent.getSource().getBindingContext("vm");
       if (!ctx) { return; }
@@ -550,7 +614,7 @@ sap.ui.define([
     _writableRows: function (only) {
       var that = this;
       return (only || this._vm().getProperty("/items")).filter(function (row) {
-        return (row.partNumber || "").trim() && !that._isKitRow(row);
+        return (row.partNumber || "").trim() && !row.partInvalid && !that._isKitRow(row);
       });
     },
     _updateWritable: function () {
@@ -1080,7 +1144,7 @@ sap.ui.define([
       var rowIndexes = [];
       var componentRowIndexes = []; // parallel to payloadItems: the component rows of each kit header
       rows.forEach(function (row, i) {
-        if (!(row.partNumber || "").trim() || row.parentItemNo) { return; }
+        if (!(row.partNumber || "").trim() || row.parentItemNo || row.partInvalid) { return; } // a product C4C does not know is never priced
         if (only && only.indexOf(row) < 0) { return; } // selective calculation: only the ticked lines (a kit header takes its components along)
         var item = that._rowToItem(row);
         var compIdx = [];
@@ -2025,16 +2089,43 @@ sap.ui.define([
     },
 
     onRunImport: function () {
-      var count = this._importRows(this._vm().getProperty("/importText") || "");
+      var that = this;
+      var vm = this._vm();
       var bundle = this.getView().getModel("i18n").getResourceBundle();
-      this._message(count > 0 ? bundle.getText("importDone", [count]) : bundle.getText("importNone"), count > 0 ? "Success" : "Warning");
-      if (count > 0) { this.onCloseImport(); this._enrichFromProductMaster(); }
+      var rows = this._importRows(vm.getProperty("/importText") || "");
+      if (rows.length === 0) { this._message(bundle.getText("importNone"), "Warning"); return; }
+      var marker = (vm.getProperty("/customProductId") || "CUSTOM_PROD").toUpperCase();
+      var parts = rows.map(function (r) { return r.partNumber.trim(); }).filter(function (p) { return p.toUpperCase() !== marker; });
+      vm.busyStart();
+      // Products C4C does not know are not imported; the others are, and the message names what was left out.
+      this._verifyParts(parts)
+        .catch(function (err) { that._enrichmentFailed(err); return { unknown: [], unchecked: true }; })
+        .then(function (check) {
+          var bad = {};
+          check.unknown.forEach(function (p) { bad[p] = true; });
+          var kept = rows.filter(function (r) { return !bad[r.partNumber.trim()]; });
+          if (kept.length > 0) {
+            vm.setProperty("/items", that._renumber(kept));
+            vm.setProperty("/hasResults", false);
+            vm.setProperty("/orderTotal", "");
+          }
+          var missing = check.unknown;
+          var missingText = missing.length > 0 ? " " + bundle.getText("importNotInSystem", [missing.length, missing.slice(0, 8).join(", ") + (missing.length > 8 ? " … +" + (missing.length - 8) : "")]) : "";
+          if (kept.length > 0) {
+            that.onCloseImport();
+            that._message(bundle.getText("importDone", [kept.length]) + missingText, missing.length > 0 ? "Warning" : "Success");
+            that._enrichFromProductMaster();
+          } else {
+            that._message(bundle.getText("importNone") + missingText, "Error");
+          }
+        })
+        .finally(function () { vm.busyEnd(); });
     },
 
     _importRows: function (text) {
       var that = this;
       var lines = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
-      if (lines.length === 0) { return 0; }
+      if (lines.length === 0) { return []; }
       var delim = lines[0].indexOf("\t") >= 0 ? "\t" : (lines[0].indexOf(";") >= 0 && lines[0].indexOf(",") < 0 ? ";" : ",");
 
       function parseLine(line) {
@@ -2160,13 +2251,7 @@ sap.ui.define([
         if (typed.itemNo) { row.fromC4c = false; }
         if ((row.partNumber || "").trim()) { rows.push(row); }
       }
-      if (rows.length > 0) {
-        var vm = this._vm();
-        vm.setProperty("/items", this._renumber(rows));
-        vm.setProperty("/hasResults", false);
-        vm.setProperty("/orderTotal", "");
-      }
-      return rows.length;
+      return rows; // not applied here: onRunImport checks the products against C4C first
     },
 
     onRegionChange: function () {

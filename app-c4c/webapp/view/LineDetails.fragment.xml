@@ -25,7 +25,7 @@
               <core:Item key="{vm>key}" text="{vm>text}"/>
             </Select>
             <Label text="{i18n>colProduct}"/>
-            <Input value="{vm>partNumber}" change=".onRowEdited"/>
+            <Input value="{vm>partNumber}" change=".onProductEdited" valueState="{= ${vm>partInvalid} ? 'Error' : 'None' }" valueStateText="{i18n>productNotInSystemTip}"/>
             <Label text="{i18n>colDescription}"/>
             <Input value="{vm>description}"/>
             <Label text="{i18n>colCustPart}"/>

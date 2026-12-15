@@ -7,12 +7,14 @@
         <Label text="{i18n>colProduct}" required="true"/>
         <Input id="addItemProduct" value="{vm>/addItem/partNumber}" width="100%"
           placeholder="{i18n>addItemSearchPlaceholder}"
+          valueState="{= ${vm>/addItem/error} ? 'Error' : 'None' }" valueStateText="{vm>/addItem/error}"
           showSuggestion="true" filterSuggests="false" suggest=".onAddItemSuggest" suggestionItemSelected=".onAddItemSuggestionPicked"
           suggestionItems="{vm>/addItem/suggestions}">
           <suggestionItems>
             <core:ListItem key="{vm>id}" text="{vm>id}" additionalText="{vm>description}"/>
           </suggestionItems>
         </Input>
+        <MessageStrip text="{vm>/addItem/error}" type="Error" showIcon="true" visible="{= !!${vm>/addItem/error} }" class="sapUiTinyMarginBottom"/>
         <BusyIndicator size="1rem" visible="{vm>/addItem/searching}" class="sapUiTinyMarginBottom"/>
         <Text text="{vm>/addItem/sourceNote}" class="traceNote sapUiTinyMarginBottom" visible="{= !!${vm>/addItem/sourceNote} }"/>
 
@@ -34,7 +36,7 @@
       </VBox>
     </content>
     <beginButton>
-      <Button text="{i18n>addItemConfirm}" type="Emphasized" press=".onConfirmAddItem"/>
+      <Button text="{i18n>addItemConfirm}" type="Emphasized" press=".onConfirmAddItem" enabled="{= !${vm>/addItem/checking} }"/>
     </beginButton>
     <endButton>
       <Button text="{i18n>close}" press=".onCloseAddItem"/>

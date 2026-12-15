@@ -335,6 +335,20 @@ test('fetchProductDetails looks up a set of parts in one or-filtered call and ma
   assert.equal((await offline.fetchProductDetails({ partNumbers: ['X'] })).status, 'C4C_NOT_CONFIGURED');
 });
 
+test('fetchProductDetails names the parts C4C\'s product master does not hold (also from the cache), so the screen can refuse them', async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls++; return jsonRes({ d: { results: [{ ID: 'KNOWN-1', Description: 'Known', UnitOfMeasureCode: 'EA' }] } }); };
+  const client = createC4cClient({ resolveDestination: () => DEST, fetchImpl, cache: undefined });
+  const res = await client.fetchProductDetails({ partNumbers: ['KNOWN-1', 'ORAR00446-V6T81', 'ORIE86000-N7003'] });
+  assert.equal(res.status, 'OK');
+  assert.deepEqual(res.unknown, ['ORAR00446-V6T81', 'ORIE86000-N7003']);
+  assert.deepEqual(Object.keys(res.products), ['KNOWN-1']);
+  // all found -> nothing unknown
+  const ok = await client.fetchProductDetails({ partNumbers: ['KNOWN-1'] });
+  assert.deepEqual(ok.unknown, []);
+  assert.ok(calls >= 2);
+});
+
 test('fetchProductDetails returns the raw stock class per sales org when productSalesExpand is switched on, and retries without $expand if the tenant rejects it', async () => {
   const urls = [];
   const withSales = async (url) => {
