@@ -84,6 +84,61 @@
         </f:SimpleForm>
       </Panel>
 
+      <!-- Where this part is sourced: loaded ONLY when this panel is opened (on demand: no extra call while lines load or are calculated). -->
+      <Panel headerText="{i18n>secSourcing}" expandable="true" expanded="false" expand=".onSourcingExpand" class="sapUiNoContentPadding lineSection">
+        <VBox class="sapUiSmallMargin" busy="{vm>/sourcing/loading}" busyIndicatorDelay="0">
+          <MessageStrip text="{vm>/sourcing/message}" type="{vm>/sourcing/type}" showIcon="true" visible="{= !!${vm>/sourcing/message} }" class="sapUiTinyMarginBottom"/>
+          <Text text="{vm>/sourcing/reason}" visible="{= !!${vm>/sourcing/reason} }" class="sapUiTinyMarginBottom"/>
+          <VBox items="{vm>/sourcing/origins}">
+            <VBox class="sourcingOrigin">
+              <HBox alignItems="Center" wrapping="true">
+                <Title text="{vm>ood}" level="H5" class="sapUiTinyMarginEnd"/>
+                <ObjectStatus text="{i18n>sourcingUsed}" state="Success" visible="{vm>used}" class="sapUiTinyMarginEnd"/>
+                <Text text="{= (${vm>shortNumber} ? ${i18n>sourcingShort} + ' ' + ${vm>shortNumber} + '  ·  ' : '') + (${vm>stockType} ? ${i18n>sourcingStocking} + ' ' + ${vm>stockType} + '  ·  ' : '') + (${vm>uom} ? ${vm>uom} : '') + (${vm>spu} ? '  ·  SPU ' + ${vm>spu} : '') + (${vm>spuLarge} ? ' / ' + ${vm>spuLarge} : '') }" wrapping="true"/>
+              </HBox>
+              <Table items="{vm>warehouses}" growing="false" noDataText="{i18n>sourcingNoWarehouse}" class="sapUiTinyMarginBottom">
+                <columns>
+                  <Column><Text text="{i18n>colWarehouse}"/></Column>
+                  <Column width="6rem" hAlign="Center"><Text text="{i18n>sourcingPreferred}"/></Column>
+                  <Column width="5rem"><Text text="{i18n>sourcingStockClass}"/></Column>
+                  <Column><Text text="{i18n>sourcingStrategy}"/></Column>
+                  <Column width="6.5rem" hAlign="End"><Text text="{i18n>sourcingLeadDays}"/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem highlight="{= ${vm>used} ? 'Success' : 'None' }">
+                    <cells>
+                      <ObjectIdentifier title="{vm>id}"/>
+                      <core:Icon src="sap-icon://accept" visible="{vm>preferred}" color="#2b7d2b"/>
+                      <Text text="{vm>stockClassRaw}"/>
+                      <Text text="{= ${vm>strategyCode} + (${vm>strategyDesc} ? ' ' + ${vm>strategyDesc} : '') }"/>
+                      <Text text="{vm>leadTime}"/>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
+              <Table items="{vm>suppliers}" growing="false" noDataText="{i18n>sourcingNoSupplier}" class="sapUiSmallMarginBottom">
+                <columns>
+                  <Column><Text text="{i18n>colSupplier}"/></Column>
+                  <Column><Text text="{i18n>colSupplierExt}"/></Column>
+                  <Column><Text text="{i18n>colSupplierName}"/></Column>
+                  <Column width="4.5rem" hAlign="Center"><Text text="{i18n>sourcingDefault}"/></Column>
+                </columns>
+                <items>
+                  <ColumnListItem highlight="{= ${vm>used} ? 'Success' : 'None' }">
+                    <cells>
+                      <ObjectIdentifier title="{vm>id}"/>
+                      <Text text="{vm>externalId}"/>
+                      <Text text="{vm>name}"/>
+                      <core:Icon src="sap-icon://accept" visible="{vm>isDefault}" color="#2b7d2b"/>
+                    </cells>
+                  </ColumnListItem>
+                </items>
+              </Table>
+            </VBox>
+          </VBox>
+        </VBox>
+      </Panel>
+
       <Panel headerText="{i18n>secSpec}" expandable="true" expanded="false" class="sapUiNoContentPadding lineSection">
         <f:SimpleForm editable="true" layout="ColumnLayout" columnsM="1" columnsL="1" columnsXL="1" labelSpanM="4" labelSpanL="4">
           <f:content>

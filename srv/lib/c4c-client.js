@@ -375,6 +375,8 @@ const DEFAULT_FIELD_MAP = {
     // the C4C script copies them to ZSPU_Small / ZSPU). The node's collection name and the two field names are TO CONFIRM against the
     // service's $metadata — a wrong name only costs the SPU warning (a note says why), never the supplier / stock / warehouse lookup.
     originNodeCollection: 'OriginOfDataOriginOfDataCollection',
+    originShortNumber: 'ShortNumber', // TO CONFIRM (node field, shown in 'Where this part is sourced'; blank when the tenant names it otherwise)
+    originStockType: 'Stock_Type', // TO CONFIRM (the 'Stocking Type' column of the Warehouse / Supplier tab)
     originSpu: 'Spu_Qty',
     originSpuLarge: 'Large_Spu_Qty',
     originBaseUom: 'BaseMeasureUnitCode',
@@ -1470,6 +1472,8 @@ function createC4cClient({
         spu: toQty(x[r.originSpu]),
         spuLarge: toQty(x[r.originSpuLarge]),
         uom: str(x[r.originBaseUom]),
+        shortNumber: r.originShortNumber ? str(x[r.originShortNumber]) : '',
+        stockType: r.originStockType ? str(x[r.originStockType]) : '',
       }));
       const suppliers = supplierRows.map((x) => ({
         partNumber: str(x[r.originMaterial]),

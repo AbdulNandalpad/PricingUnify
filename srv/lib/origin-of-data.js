@@ -165,4 +165,41 @@ function stockClassRulesForOod({ store, ood, pricingRules, date }) {
   }
 }
 
-module.exports = { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod };
+/**
+ * Everything C4C holds for ONE part, grouped by Origin of Data (the structure of the product screen's Warehouse / Supplier tab),
+ * with what the given line uses marked. Pure - no I/O, nothing guessed: a column the tenant does not deliver stays blank.
+ *   rows: { suppliers, warehouses, spus } as returned by the C4C adapter; line: { ood, warehouse, supplier }
+ */
+function describePartSourcing(rows, partNumber, line = {}) {
+  const part = String(partNumber || '').trim();
+  const norm = stripZeros;
+  const oods = [];
+  const note = (o) => { const k = norm(o); if (k && !oods.some((x) => norm(x) === k)) oods.push(String(o).trim()); };
+  const own = (list) => (list || []).filter((x) => x.partNumber === part);
+  own(rows.spus).forEach((x) => note(x.ood));
+  own(rows.warehouses).forEach((x) => note(x.ood));
+  own(rows.suppliers).forEach((x) => note(x.ood));
+  const lineOod = norm(line.ood);
+  const origins = oods.map((ood) => {
+    const key = norm(ood);
+    const node = own(rows.spus).find((x) => norm(x.ood) === key) || {};
+    const warehouses = own(rows.warehouses).filter((w) => norm(w.ood) === key).map((w) => ({
+      id: w.warehouseId, preferred: !!w.preferred, stockClassRaw: w.stockClassRaw || '', strategyCode: w.strategyCode || '',
+      strategyDesc: w.strategyDesc || '', leadTime: w.leadTime || '', country: w.country || '',
+      used: key === lineOod && !!line.warehouse && norm(w.warehouseId) === norm(line.warehouse),
+    }));
+    // Suppliers exactly as the lookup reads them (the node's own supplier rows: own and parent origin equal).
+    const suppliers = own(rows.suppliers).filter((x) => norm(x.ood) === key && norm(x.parentOod) === key && (x.supplierId || x.externalId)).map((x) => ({
+      id: x.supplierId || '', externalId: x.externalId || '', name: x.name || '', isDefault: !!x.isDefault,
+      used: key === lineOod && !!line.supplier && norm(x.supplierId) === norm(line.supplier),
+    }));
+    return {
+      ood, used: key === lineOod, shortNumber: node.shortNumber || '', stockType: node.stockType || '', uom: node.uom || '',
+      spu: node.spu || 0, spuLarge: node.spuLarge || 0, warehouses, suppliers,
+    };
+  });
+  return origins;
+}
+
+module.exports = {
+  describePartSourcing, pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod };

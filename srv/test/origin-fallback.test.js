@@ -150,3 +150,42 @@ test('China quote: a line that already holds an origin (e.g. SAP written by C4C)
   assert.equal(res.results[0].ood, 'SAP');
   assert.equal(res.results[0].oodFallback, undefined);
 });
+
+test('Where this part is sourced: all origins of ONE part with warehouses and suppliers, the line\'s own choice marked', async () => {
+  const res = await fetch(`${BASE}/rest/pricing/fetchC4cPartSourcing`, {
+    method: 'POST', headers: auth, body: JSON.stringify({ payload: { partNumber: 'HAS-SMA', ood: 'SAP', warehouse: '1020', supplier: 'A_NBO' } }),
+  }).then((r) => r.json());
+  assert.equal(res.status, 'OK', JSON.stringify(res));
+  assert.deepEqual(res.origins.map((o) => o.ood).sort(), ['SAP', 'SMA']);
+  const sap = res.origins.find((o) => o.ood === 'SAP');
+  const sma = res.origins.find((o) => o.ood === 'SMA');
+  assert.equal(sap.used, true);
+  assert.equal(sma.used, false);
+  assert.deepEqual(sap.warehouses.map((w) => [w.id, w.used, w.strategyCode]), [['1020', true, 'Z8']]);
+  assert.deepEqual(sap.suppliers.map((x) => [x.id, x.used]), [['A_NBO', true]]);
+  assert.deepEqual(sma.warehouses.map((w) => [w.id, w.preferred, w.used]), [['LG01', true, false]]);
+  assert.deepEqual(sma.suppliers.map((x) => [x.id, x.used]), [['X_TUI', false]]);
+});
+
+test('Where this part is sourced: a part C4C holds nothing for answers an empty list; no part is a 400; unauthenticated is refused', async () => {
+  const none = await fetch(`${BASE}/rest/pricing/fetchC4cPartSourcing`, { method: 'POST', headers: auth, body: JSON.stringify({ payload: { partNumber: 'NOWHERE' } }) }).then((r) => r.json());
+  assert.equal(none.status, 'OK');
+  assert.deepEqual(none.origins, []);
+  const bad = await fetch(`${BASE}/rest/pricing/fetchC4cPartSourcing`, { method: 'POST', headers: auth, body: JSON.stringify({ payload: {} }) });
+  assert.equal(bad.status, 400);
+  const anon = await fetch(`${BASE}/rest/pricing/fetchC4cPartSourcing`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: { partNumber: 'X' } }) });
+  assert.equal(anon.status, 401);
+});
+
+test('Where this part is sourced is asked ONLY when the section is opened (on demand): the screen has exactly one caller, the expand handler', () => {
+  const fs = require('node:fs');
+  const ctl = fs.readFileSync(path.join(__dirname, '..', '..', 'app-c4c', 'webapp', 'controller', 'Pricing.controller.js'), 'utf8');
+  assert.equal((ctl.match(/fetchC4cPartSourcing/g) || []).length, 1, 'only one place may call it');
+  const at = ctl.indexOf('fetchC4cPartSourcing');
+  assert.ok(ctl.lastIndexOf('onSourcingExpand: function', at) > ctl.lastIndexOf('onSourcingExpand: function', 0) - 1);
+  const handlerStart = ctl.indexOf('onSourcingExpand: function');
+  const handlerEnd = ctl.indexOf('onDetailsPrev: function');
+  assert.ok(at > handlerStart && at < handlerEnd, 'the call sits inside onSourcingExpand');
+  const view = fs.readFileSync(path.join(__dirname, '..', '..', 'app-c4c', 'webapp', 'view', 'LineDetails.fragment.xml'), 'utf8');
+  assert.match(view, /expandable="true" expanded="false" expand="\.onSourcingExpand"/);
+});

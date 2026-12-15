@@ -1,7 +1,7 @@
 const { describeLine } = require('./lib/explain');
 const { collect, logLine } = require('./lib/timing');
 const { resolveProductStockClass } = require('./lib/product-stock-class');
-const { pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod } = require('./lib/origin-of-data');
+const { describePartSourcing, pickOriginOfData, stockClassFromPicked, stockClassRulesForOod, warehouseFromPicked, defaultWarehouseForOod, originFallbackForOod, lacksRecord, hasRecord, customProductWarehouseForOod } = require('./lib/origin-of-data');
 const Decimal = require('decimal.js');
 const { buildBiBody, applyBiCandidates, biCalcFlag } = require('./lib/bi-cost');
 const { applySourceCosts } = require('./lib/source-costs');
@@ -1223,6 +1223,19 @@ module.exports = (srv) => {
       return res;
     });
     return { status: 'OK', results, ...(rows.spuNote ? { spuNote: rows.spuNote } : {}), ...(rows.timing ? { timing: rows.timing } : {}) };
+  });
+
+  // "Where this part is sourced": every Origin of Data of ONE part with its warehouses and suppliers (the product screen's Warehouse /
+  // Supplier tab), the line's own choice marked. Read-only and asked ON DEMAND only (the screen calls it when the user opens that
+  // section) - never as part of loading, calculating or looking up lines.
+  srv.on('fetchC4cPartSourcing', async (req) => {
+    const p = req.data.payload || {};
+    const part = String(p.partNumber || '').trim();
+    if (!part) return req.reject(400, 'payload.partNumber is required.');
+    const rows = await currentC4c().fetchOriginOfDataRows({ partNumbers: [part], fresh: p.fresh === true });
+    if (rows.status !== 'OK') return rows;
+    return { status: 'OK', partNumber: part, origins: describePartSourcing(rows, part, { ood: p.ood, warehouse: p.warehouse, supplier: p.supplier }),
+      ...(rows.spuNote ? { spuNote: rows.spuNote } : {}), ...(rows.timing ? { timing: rows.timing } : {}) };
   });
 
   srv.on('fetchC4cObject', async (req) => {

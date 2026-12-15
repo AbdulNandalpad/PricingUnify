@@ -25,7 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-region-salesorg";
+  var BUILD = "2026-12-15-part-sourcing";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
   var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
@@ -2553,7 +2553,45 @@ sap.ui.define([
       var max = vm.getProperty("/items").length - 1;
       index = Math.max(0, Math.min(index, max));
       vm.setProperty("/detailIndex", index);
+      vm.setProperty("/sourcing", { loading: false, message: "", type: "Information", origins: [], reason: "" }); // asked again only when the section is opened
       this._lineDialog.bindElement({ path: "/items/" + index, model: "vm" });
+    },
+    /** "Where this part is sourced": asked of C4C ONLY when the user opens the section (never while lines load or are calculated),
+     *  for the line shown in the popup. Stepping to another line clears it; opening again asks again for that line. */
+    onSourcingExpand: function (oEvent) {
+      if (!oEvent.getParameter("expand")) { return; }
+      var that = this;
+      var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var row = vm.getProperty("/items/" + vm.getProperty("/detailIndex"));
+      if (!row) { return; }
+      var part = (row.partNumber || "").trim();
+      if (!part) { vm.setProperty("/sourcing", { loading: false, message: bundle.getText("sourcingNoPart"), type: "Information", origins: [], reason: "" }); return; }
+      vm.setProperty("/sourcing", { loading: true, message: "", type: "Information", origins: [], reason: "", part: part });
+      this.callRest("/rest/pricing/fetchC4cPartSourcing", {
+        body: { payload: { partNumber: part, ood: row.ood, warehouse: row.warehouse, supplier: row.supplier } }
+      }).then(function (res) {
+        // The popup may have moved to another line while C4C was answering: that answer is no longer wanted.
+        var cur = vm.getProperty("/sourcing") || {};
+        if (cur.part !== part) { return; }
+        if (res.status !== "OK") { vm.setProperty("/sourcing", { loading: false, message: res.message || res.status, type: "Warning", origins: [], reason: "", part: part }); return; }
+        var origins = res.origins || [];
+        var used = origins.filter(function (o) { return o.used; })[0];
+        var reason = "";
+        if (row.oodNote && /→/.test(row.oodNote)) {
+          var ft = row.oodNote.split("→");
+          reason = bundle.getText("sourcingReasonMoved", [ft[0].trim(), ft[1].trim()]);
+        } else if (used) {
+          reason = bundle.getText("sourcingReasonUses", [used.ood]);
+          var pref = used.warehouses.filter(function (w) { return w.preferred && w.used; })[0];
+          if (pref) { reason += " " + bundle.getText("sourcingReasonPreferred", [pref.id]); }
+        } else if ((row.ood || "").trim() && origins.length) {
+          reason = bundle.getText("sourcingReasonNoRecord", [row.ood]);
+        }
+        vm.setProperty("/sourcing", { loading: false, message: origins.length ? "" : bundle.getText("sourcingNone"), type: "Information", origins: origins, reason: reason, part: part });
+      }).catch(function (err) {
+        vm.setProperty("/sourcing", { loading: false, message: String((err && err.message) || err), type: "Warning", origins: [], reason: "", part: part });
+      });
     },
     onDetailsPrev: function () { this._showDetailAt(this._vm().getProperty("/detailIndex") - 1); },
     onDetailsNext: function () { this._showDetailAt(this._vm().getProperty("/detailIndex") + 1); },

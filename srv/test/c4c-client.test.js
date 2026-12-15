@@ -404,7 +404,7 @@ test('fetchOriginOfDataRows reads the OriginOfData service (supplier + warehouse
   assert.deepEqual(res.suppliers, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', parentOod: 'SMA', supplierId: 'X_TUI', externalId: '113955', name: 'Tuico Products SJC', isDefault: false }]);
   assert.deepEqual(res.warehouses, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', warehouseId: 'LG01', stockClassRaw: 'OMT', strategyCode: 'Z8', strategyDesc: 'MTS-Z & QuickSeal', leadTime: '14', country: 'US', preferred: true }]);
   // SPU (ship pack unit) comes from the Origin-of-Data node: small = Spu_Qty, large = Large_Spu_Qty
-  assert.deepEqual(res.spus, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', spu: 25, spuLarge: 100, uom: 'EA' }]);
+  assert.deepEqual(res.spus, [{ partNumber: 'ORAR00125-N7H07', ood: 'SMA', spu: 25, spuLarge: 100, uom: 'EA', shortNumber: '', stockType: '' }]);
   assert.equal(calls.length, 3);
   assert.ok(calls.every((u) => u.includes('/sap/c4c/odata/cust/v1/originofdata/')));
   assert.match(calls[0], /OriginOfDataSupplierCollection\?\$filter=MaterialID eq 'ORAR00125-N7H07'&\$top=500/);

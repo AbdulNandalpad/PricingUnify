@@ -46,6 +46,11 @@ service PricingService {
   @requires: 'authenticated-user'
   action fetchC4cOriginOfData(payload: Map) returns Map;
 
+  // All Origins of Data of ONE part with warehouses and suppliers (read-only, asked on demand when the user opens
+  // "Where this part is sourced" in the line popup).
+  @requires: 'authenticated-user'
+  action fetchC4cPartSourcing(payload: Map) returns Map;
+
   // READ a C4C quote/opportunity header + items into the pricing grid (the "replace the
   // Products tab" direction). Typed outcomes: OK | C4C_NOT_CONFIGURED |
   // C4C_CREDENTIALS_MISSING | C4C_ERROR — never a faked item list.
