@@ -92,6 +92,19 @@ test('Americas: a Non-MTS line the service has no record for is a typed MISSING 
   assert.equal(l.missing.elementId, 'FREIGHT');
 });
 
+test('Americas: a SAP-sourced line (Origin of Data SAP) takes freight and duty from the supplier table with NO tariff; an SMA line still uses the service (owner 2026-12-15)', async () => {
+  // SAP-origin, Non-MTS, ACME -> EU01 (18 % freight, 9.5 % duty): 100 + 6.7 = 106.7; freight 19.206; duty 10.1365; no tariff -> 136.0425; + 34 / 10 = 139.44
+  const sap = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1, ood: 'SAP', supplier: 'ACME', warehouse: 'EU01' });
+  assert.equal(sap.status, 'PRICED');
+  assert.equal(sap.result.unitPrice, '139.44');
+  assert.equal(sap.trace.rule.no, 15);
+  assert.equal(sap.trace.landedCostRates, undefined); // the service was not asked for this line
+  // the same part at the Americas' own origin still takes the service's rates (+ tariff): unchanged 134.64
+  const sma = await price('AMERICAS', { partNumber: 'US-T200', quantity: 10, picks: 1, ood: 'SMA' });
+  assert.equal(sma.result.unitPrice, '134.64');
+  assert.equal(sma.trace.landedCostRates.source, 'API6');
+});
+
 test('Americas cost source order (JDE E1 says MTS -> JDE cost; MTO / MTC -> the SAP cost): MTS = C4C > JDE E1 > SAP ERP (fallback) > CCP > price list; Non-MTS = C4C > SAP ERP > CCP > price list', async () => {
   const mts = await price('AMERICAS', { partNumber: 'US-P001', quantity: 10, picks: 1 });
   assert.equal(mts.trace.costCandidate.source.system, 'JDE_E1');

@@ -419,6 +419,11 @@ async function applyLandedCostService(facts, items, config, { region, priceDate 
   const out = new Map();
   if (!cfg || cfg.source !== 'API6' || !items.length) return out;
   const fields = Array.isArray(cfg.fields) && cfg.fields.length ? cfg.fields : ['freight', 'duty', 'tariff'];
+  // Optional scope: only lines of the listed Origins of Data use the service; the others keep the supplier table untouched.
+  const origins = Array.isArray(cfg.origins) && cfg.origins.length ? cfg.origins.map(String) : null;
+  const inScope = (it) => !origins || !String(it.ood || '').trim() || origins.includes(String(it.ood).trim());
+  items = items.filter(inScope);
+  if (!items.length) return out;
   const answer = await api6.fetchLandedCostRates({
     region,
     validOn: priceDate,
