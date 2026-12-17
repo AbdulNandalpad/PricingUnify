@@ -25,10 +25,13 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-15-write-refused";
+  var BUILD = "2026-12-17-write-countdown";
   // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
   // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
-  var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2; // shown at the top of Timings: tells which build is really deployed
+  var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2;
+  // Fixed time estimate shown as a countdown (measured on QUA: a new item ~3.6 s incl. its share of the request, an update ~0.7 s,
+  // ~2 s extra per request) = about 6 minutes for 100 new lines. It is NOT recalculated while writing, so it does not jump around.
+  var WRITE_SECONDS_CREATE = 3.6, WRITE_SECONDS_UPDATE = 0.7, WRITE_SECONDS_PER_REQUEST = 2; // shown at the top of Timings: tells which build is really deployed
   var SPEC_FIELDS = ["easyText", "quotedLeadTime", "productSubCategory", "discountPct", "mtoFlag", "mtsMtcFlag", "expectedAnnualQty", "dimensionUom",
       "length", "insideDia", "outsideDia", "thickness", "width", "nato", "militaryUse", "institutionalApproval", "matCode", "matType",
       "qualityCharCode", "lotSize", "requestedSupplierLevel", "initialSampling", "sampleQuantity", "shoreHardness"];
@@ -1852,32 +1855,33 @@ sap.ui.define([
 
     /** Modal progress while lines are written: percentage of lines done, what is being written now, elapsed time and an estimate
      *  of the rest (from the measured speed so far). Returns { update(done, total, next), close() }. */
-    _openWriteProgress: function (total) {
+    _openWriteProgress: function (total, estimateSeconds) {
       var bundle = this.getView().getModel("i18n").getResourceBundle();
       var started = Date.now();
       var state = { done: 0, next: 0 };
       var bar = new ProgressIndicator({ percentValue: 0, displayValue: bundle.getText("writeProgressLines", [0, total, 0]), showValue: true, state: "Information", width: "100%", displayOnly: true });
       var now = new Text({ text: "" });
       var eta = new Text({ text: "" });
+      var stay = new Text({ text: bundle.getText("writeProgressStay") });
       now.addStyleClass("sapUiTinyMarginTop");
       eta.addStyleClass("sapUiTinyMarginTop");
+      stay.addStyleClass("sapUiSmallMarginTop");
       var mmss = function (ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); };
       var draw = function () {
         var pct = total ? Math.round(state.done / total * 100) : 0;
         bar.setPercentValue(pct);
         bar.setDisplayValue(bundle.getText("writeProgressLines", [state.done, total, pct]));
         now.setText(state.next ? bundle.getText("writeProgressNow", [state.done + 1, Math.min(total, state.done + state.next)]) : "");
-        var elapsed = Date.now() - started;
-        eta.setText(state.done > 0 && state.done < total
-          ? bundle.getText("writeProgressEta", [mmss(elapsed), mmss(elapsed / state.done * (total - state.done))])
-          : bundle.getText("writeProgressElapsed", [mmss(elapsed)]));
+        // countdown from the fixed estimate; it holds at 0:01 while the write is still running, so the user never sees a number that grows
+        var left = Math.max(1000, estimateSeconds * 1000 - (Date.now() - started));
+        eta.setText(bundle.getText("writeProgressEstimate", [mmss(estimateSeconds * 1000), mmss(left)]));
       };
       var dialog = new Dialog({
         title: bundle.getText("writeProgressTitle"),
         contentWidth: "30rem",
         stretchOnPhone: true,
         escapeHandler: function () { /* not closable while the write runs */ },
-        content: [new VBox({ items: [bar, now, eta] }).addStyleClass("sapUiSmallMargin")]
+        content: [new VBox({ items: [bar, now, eta, stay] }).addStyleClass("sapUiSmallMargin")]
       });
       this.getView().addDependent(dialog);
       dialog.open();
@@ -1904,7 +1908,8 @@ sap.ui.define([
       if (todo.length === 0) { this._message(bundle.getText("writeBackNothingNew", [already.length]), "Information"); return; }
       var chunks = this._chunkForWrite(todo);
       vm.busyStart();
-      var progress = this._openWriteProgress(todo.length);
+      var estimate = chunks.length * WRITE_SECONDS_PER_REQUEST + todo.reduce(function (sum, r) { return sum + (r.fromC4c ? WRITE_SECONDS_UPDATE : WRITE_SECONDS_CREATE); }, 0);
+      var progress = this._openWriteProgress(todo.length, estimate);
       // done = lines handled (written or refused: drives the progress), ok = lines really written in C4C, refused = lines C4C did not accept
       var tally = { done: 0, ok: 0, written: 0, created: 0, warnings: [], refused: [] };
       var failedNos = {}; // item numbers (as sent) of the lines C4C did not accept in this run: a line that belongs to one of them is not sent
