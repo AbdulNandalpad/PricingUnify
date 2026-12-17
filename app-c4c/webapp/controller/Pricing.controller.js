@@ -25,13 +25,7 @@ sap.ui.define([
    * only) additionally fills Price and Margin %. An OPPORTUNITY is cost-only end to end —
    * srv already refuses to return a price for it, the UI just mirrors that.
    */
-  var BUILD = "2026-12-17-write-countdown";
-  // A write request holds 50 "units" of work: a new item (about 3-4 s in C4C) weighs 5, an updated one (about 1-1.5 s) weighs 2 —
-  // i.e. ten new items or twenty-five updates per request, a mix fills it by weight. (Whole numbers: no floating point surprises.)
-  var WRITE_UNITS_PER_REQUEST = 50, WRITE_UNITS_CREATE = 5, WRITE_UNITS_UPDATE = 2;
-  // Fixed time estimate shown as a countdown (measured on QUA: a new item ~3.6 s incl. its share of the request, an update ~0.7 s,
-  // ~2 s extra per request) = about 6 minutes for 100 new lines. It is NOT recalculated while writing, so it does not jump around.
-  var WRITE_SECONDS_CREATE = 3.6, WRITE_SECONDS_UPDATE = 0.7, WRITE_SECONDS_PER_REQUEST = 2; // shown at the top of Timings: tells which build is really deployed
+  var BUILD = "2026-12-17-write-background";
   var SPEC_FIELDS = ["easyText", "quotedLeadTime", "productSubCategory", "discountPct", "mtoFlag", "mtsMtcFlag", "expectedAnnualQty", "dimensionUom",
       "length", "insideDia", "outsideDia", "thickness", "width", "nato", "militaryUse", "institutionalApproval", "matCode", "matType",
       "qualityCharCode", "lotSize", "requestedSupplierLevel", "initialSampling", "sampleQuantity", "shoreHardness"];
@@ -1833,32 +1827,12 @@ sap.ui.define([
       });
     },
 
-    /** Small requests, each far below the gateway's timeout: a new item costs C4C about 3-4 s, an update about 1-1.5 s, so a chunk
-     *  is ten new items or twenty-five updates (a mix fills a chunk by weight). More lines = more chunks, never a longer request. */
-    _chunkForWrite: function (rows) {
-      var that = this;
-      var chunks = [], cur = [], weight = 0;
-      rows.forEach(function (r) {
-        // a line C4C refused before and that did not change since goes alone: it must not make a group of good lines fail again
-        if (r.writeError && r.writeErrorSig === that._writeSig(r)) {
-          if (cur.length) { chunks.push(cur); cur = []; weight = 0; }
-          chunks.push([r]);
-          return;
-        }
-        cur.push(r);
-        weight += r.fromC4c ? WRITE_UNITS_UPDATE : WRITE_UNITS_CREATE;
-        if (weight >= WRITE_UNITS_PER_REQUEST) { chunks.push(cur); cur = []; weight = 0; }
-      });
-      if (cur.length) { chunks.push(cur); }
-      return chunks;
-    },
-
     /** Modal progress while lines are written: percentage of lines done, what is being written now, elapsed time and an estimate
      *  of the rest (from the measured speed so far). Returns { update(done, total, next), close() }. */
-    _openWriteProgress: function (total, estimateSeconds) {
+    _openWriteProgress: function (total, estimateSeconds, elapsedMs) {
       var bundle = this.getView().getModel("i18n").getResourceBundle();
-      var started = Date.now();
-      var state = { done: 0, next: 0 };
+      var started = Date.now() - (elapsedMs || 0);
+      var state = { done: 0, next: 0, hidden: false };
       var bar = new ProgressIndicator({ percentValue: 0, displayValue: bundle.getText("writeProgressLines", [0, total, 0]), showValue: true, state: "Information", width: "100%", displayOnly: true });
       var now = new Text({ text: "" });
       var eta = new Text({ text: "" });
@@ -1880,156 +1854,188 @@ sap.ui.define([
         title: bundle.getText("writeProgressTitle"),
         contentWidth: "30rem",
         stretchOnPhone: true,
-        escapeHandler: function () { /* not closable while the write runs */ },
-        content: [new VBox({ items: [bar, now, eta, stay] }).addStyleClass("sapUiSmallMargin")]
+        escapeHandler: function (p) { p.resolve(); },
+        content: [new VBox({ items: [bar, now, eta, stay] }).addStyleClass("sapUiSmallMargin")],
+        endButton: new Button({ text: bundle.getText("writeProgressHide"), press: function () { state.hidden = true; dialog.close(); } })
       });
+      dialog.attachAfterClose(function () { state.hidden = true; clearInterval(timer); dialog.destroy(); });
       this.getView().addDependent(dialog);
       dialog.open();
       draw();
       var timer = setInterval(draw, 1000);
       return {
-        update: function (done, _total, next) { state.done = done; state.next = next; draw(); },
-        close: function () { clearInterval(timer); dialog.attachEventOnce("afterClose", function () { dialog.destroy(); }); dialog.close(); }
+        update: function (done, _total, next) { state.done = done; state.next = next; if (!state.hidden) { draw(); } },
+        isHidden: function () { return state.hidden; },
+        close: function () { clearInterval(timer); state.hidden = true; try { dialog.close(); } catch (e) { /* already gone */ } }
       };
     },
 
+    /** Write-back runs ON THE SERVER (2026-12-17): the screen hands the whole write over once and then only follows it. Leaving the
+     *  screen does not stop it; the quote is locked (this screen is busy, other writes / deletes are refused) until it has finished. */
     _doWriteBack: function (lines, objectId) {
       var that = this;
       var t0 = Date.now();
       var session = this.getSession();
       var vm = this._vm();
       var bundle = this.getView().getModel("i18n").getResourceBundle();
-      // Lines this run already wrote and that did not change since (same calculation, not outdated) are not written twice —
-      // e.g. pressing Write Back again after a stop continues with the rest.
+      // Lines an earlier write already wrote and that did not change since (same calculation, not outdated) are not written twice.
       var already = lines.filter(function (r) { return r.writtenSig && r.writtenSig === that._writeSig(r); });
       var todo = this._orderForWrite(lines.filter(function (r) { return already.indexOf(r) < 0; }));
-      // a refusal from an earlier run is tried again only if the line changed since (the chunking keeps a known-refused line alone)
       lines.forEach(function (r) { if (r.writeError && r.writeErrorSig !== that._writeSig(r)) { r.writeError = ""; r.writeErrorSig = ""; } });
       if (todo.length === 0) { this._message(bundle.getText("writeBackNothingNew", [already.length]), "Information"); return; }
-      var chunks = this._chunkForWrite(todo);
-      vm.busyStart();
-      var estimate = chunks.length * WRITE_SECONDS_PER_REQUEST + todo.reduce(function (sum, r) { return sum + (r.fromC4c ? WRITE_SECONDS_UPDATE : WRITE_SECONDS_CREATE); }, 0);
-      var progress = this._openWriteProgress(todo.length, estimate);
-      // done = lines handled (written or refused: drives the progress), ok = lines really written in C4C, refused = lines C4C did not accept
-      var tally = { done: 0, ok: 0, written: 0, created: 0, warnings: [], refused: [] };
-      var failedNos = {}; // item numbers (as sent) of the lines C4C did not accept in this run: a line that belongs to one of them is not sent
       var objectType = session.getProperty("/objectType");
+      vm.busyStart();
+      this.callRest("/rest/pricing/startWriteBack", {
+        body: { payload: { objectType: objectType, objectId: objectId, items: todo.map(function (row) { return that._writeItemOf(row); }) } }
+      })
+        .then(function (job) {
+          if (job.alreadyRunning) { that._message(bundle.getText("writeAlreadyRunning"), "Information"); }
+          return that._followJob(job, { already: already.length, count: lines.length, t0: t0 });
+        })
+        .catch(function (err) {
+          if (err && err.status === 409) { that._message(String(err.message || bundle.getText("writeAlreadyRunning")), "Warning"); }
+          else { that._message(String(err.message || err), "Error"); }
+        })
+        .finally(function () { vm.busyEnd(); });
+    },
 
-      var send = function (rows) {
-        return that.callRest("/rest/pricing/writeBackToC4C", {
-          body: { payload: { objectType: objectType, objectId: objectId, items: rows.map(function (row) { return that._writeItemOf(row); }) } }
-        });
-      };
-      var reasonOf = function (res) { return String((res && (res.reason || res.message)) || "").replace(/^Line\s+\d+:\s*/i, "").trim(); };
-      var accept = function (rows, res) {
-        that._adoptC4cItemNumbers(res.items);
-        rows.forEach(function (row) {
+    /** Follows a server-side write job until it ends (asks every 2 s), with the progress window; the window can be hidden and the
+     *  write goes on. Resolves when the job is over and its result is applied. */
+    _followJob: function (job, ctx) {
+      var that = this;
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var progress = this._openWriteProgress(job.total, job.estimateSeconds || 0, job.elapsedMs || 0);
+      var failures = 0;
+      return new Promise(function (resolve) {
+        var show = function (j) {
+          progress.update(j.done || 0, j.total, j.current ? j.current.to - j.current.from + 1 : 0);
+          if (progress.isHidden()) { that._message(bundle.getText("writeRunning", [j.done || 0, j.total]), "Information"); } // locked, running in the background
+        };
+        var poll = function (j) {
+          show(j);
+          if (j.finishedAt) { progress.close(); that._finishJob(j, ctx); resolve(); return; }
+          setTimeout(function () {
+            that.callRest("/rest/pricing/getWriteBackJob", { body: { payload: { jobId: j.id } } }).then(function (next) {
+              failures = 0;
+              if (next.status === "UNKNOWN") { progress.close(); that._message(next.message, "Warning"); resolve(); return; }
+              poll(next);
+            }).catch(function (err) {
+              if (err && err.status === 401) { progress.close(); resolve(); return; }
+              if (++failures >= 10) { progress.close(); that._message(bundle.getText("writeLostTrack"), "Warning"); resolve(); return; }
+              poll(j); // a hiccup: ask again, the write itself goes on
+            });
+          }, 2000);
+        };
+        poll(job);
+      });
+    },
+
+    /** The job is over: bring its result onto the lines and say what happened (written, refused with C4C's reason, stopped). */
+    _finishJob: function (job, ctx) {
+      var that = this;
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var vm = this._vm();
+      ctx = ctx || {};
+      var outcomes = job.outcomes || {};
+      var created = [];
+      Object.keys(outcomes).forEach(function (no) { var o = outcomes[no]; if (o.state === "WRITTEN" && o.created) { created.push({ lineNo: no, itemId: o.itemId, created: true }); } });
+      that._adoptC4cItemNumbers(created);
+      var rows = vm.getProperty("/items") || [];
+      Object.keys(outcomes).forEach(function (no) {
+        var o = outcomes[no];
+        var row = rows.find(function (r) { return (r.partNumber || "").trim() && String(r.itemNo) === String(o.state === "WRITTEN" && o.itemId ? o.itemId : no); })
+          || rows.find(function (r) { return (r.partNumber || "").trim() && String(r.itemNo) === String(no); });
+        if (!row) { return; }
+        if (o.state === "WRITTEN") {
           that._afterWritten(row);
           row.writtenSig = that._writeSig(row);
           row.writeError = ""; row.writeErrorSig = "";
-        });
-        that._saveSnapshot(true); // each written chunk is kept at once: a frame rebuilt mid-write must not lose which lines are already in C4C
-        tally.done += rows.length;
-        tally.ok += rows.length;
-        tally.written += res.written || 0;
-        tally.created += res.created || 0;
-        tally.noCost = (tally.noCost || 0) + (res.noCost || 0);
-        if (res.warning) { tally.warnings.push(res.warning); }
-      };
-      var refuse = function (row, reason) {
-        row.writeError = reason || bundle.getText("writeRefusedNoReason");
-        row.writeErrorSig = that._writeSig(row);
-        failedNos[String(row.itemNo)] = true;
-        tally.refused.push({ itemNo: String(row.itemNo), part: (row.partNumber || "").trim(), reason: row.writeError });
-        tally.done += 1;
-      };
-      // A line that belongs to a line C4C did not accept (price break / alternative) is not sent: C4C would only refuse it for that.
-      var withoutOrphans = function (rows) {
-        return rows.filter(function (row) {
-          if (row.alternativeToLine && failedNos[String(row.alternativeToLine)]) { refuse(row, bundle.getText("writeRefusedBecauseMain", [row.alternativeToLine])); return false; }
-          return true;
-        });
-      };
-      // C4C refused a whole group (one line is enough: the group is saved as one unit and nothing of it was saved): try the lines one by
-      // one, so every line C4C accepts is written and every line it refuses is named with C4C's own reason.
-      var isolate = function (rows, i, before) {
-        if (i >= rows.length) {
-          // every line refused for the same reason (a wrong field name, a missing right ...) = not about the lines: stop instead of asking N times
-          var mine = tally.refused.slice(before);
-          var norm = function (r) { return r.reason.replace(/"[^"]*"/g, "?").replace(/\d+/g, "#"); };
-          if (rows.length >= 3 && mine.length === rows.length && mine.every(function (r) { return norm(r) === norm(mine[0]); })) {
-            return Promise.resolve({ status: "C4C_ERROR", message: bundle.getText("writeRefusedAll", [mine[0].reason]) });
-          }
-          return Promise.resolve(null);
+        } else {
+          row.writeError = o.reason || bundle.getText("writeRefusedNoReason");
+          row.writeErrorSig = that._writeSig(row);
         }
-        var row = rows[i];
-        if (row.alternativeToLine && failedNos[String(row.alternativeToLine)]) { withoutOrphans([row]); progress.update(tally.done, todo.length, 1); return isolate(rows, i + 1, before); }
-        progress.update(tally.done, todo.length, 1);
-        return send([row]).then(function (res) {
-          if (res && res.status === "OK") { accept([row], res); return isolate(rows, i + 1, before); }
-          if (res && res.status === "C4C_ERROR") { refuse(row, reasonOf(res)); return isolate(rows, i + 1, before); }
-          that._adoptC4cItemNumbers(res && res.items);
-          return res || { status: "C4C_ERROR", message: "No answer." }; // conflict / locked / not set up: stops the run as before
-        });
-      };
+      });
+      vm.setProperty("/items", rows);
+      this._saveSnapshot(true);
+      this._forgetJob(job);
 
-      // One request per chunk, one after the other (C4C refuses parallel creates on one quote). Returns null when every chunk
-      // was handled, else the answer that stopped the run. A refused chunk is retried line by line, the run goes on.
-      var step = function (i) {
-        if (i >= chunks.length) { return Promise.resolve(null); }
-        var chunk = withoutOrphans(chunks[i]);
-        if (chunk.length === 0) { return step(i + 1); }
-        progress.update(tally.done, todo.length, chunk.length);
-        return send(chunk).then(function (res) {
-          if (res && res.status === "OK") { accept(chunk, res); return step(i + 1); }
-          if (res && res.status === "C4C_ERROR") {
-            that._adoptC4cItemNumbers(res.items);
-            if (chunk.length === 1) { refuse(chunk[0], reasonOf(res)); return step(i + 1); }
-            return isolate(chunk, 0, tally.refused.length).then(function (stopped) { return stopped || step(i + 1); });
-          }
-          that._adoptC4cItemNumbers(res && res.items);
-          return res || { status: "C4C_ERROR", message: "No answer." };
-        });
-      };
+      var refused = (job.refused || []).map(function (r) { return { itemNo: String(r.lineNo), part: r.part || "", reason: r.reason }; });
+      var partial = job.ok > 0 ? " " + bundle.getText("writeBackPartial", [job.ok, job.total]) : "";
+      var refusedNote = refused.length ? " " + bundle.getText("writeRefusedSummary", [refused.length]) : "";
+      if (job.stop) {
+        var st = job.stop;
+        if (st.status === "C4C_NOT_CONFIGURED" || st.status === "C4C_CREDENTIALS_MISSING") { that._message(st.message, "Warning"); }
+        else if (st.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial + refusedNote, "Error"); }
+        else if (st.status === "C4C_LOCKED") { that._message(st.message + partial + refusedNote, "Warning"); }
+        else { that._message(st.message + partial + refusedNote, "Error"); }
+        if (refused.length) { that._showRefused(refused); }
+      } else {
+        var updated = Math.max(0, job.written - job.created);
+        var done = bundle.getText("writeBackDone", [job.written]) + " " + bundle.getText("writeBackCounts", [job.created, updated]);
+        if (ctx.already) { done += " " + bundle.getText("writeBackAlready", [ctx.already]); }
+        var noValues = rows.filter(function (r) { return outcomes[String(r.itemNo)] && outcomes[String(r.itemNo)].state === "WRITTEN" && !that._isPricedCurrent(r); }).length;
+        if (noValues) { done += " " + bundle.getText("writeBackNoValues", [noValues]); }
+        var left = that._writeLeftOut || [];
+        if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.slice(0, 3).join(", ") + (left.length > 3 ? " …" : "")]); }
+        var refreshHint = job.ok > 0 ? " " + bundle.getText("writeBackRefreshHint") : "";
+        var warning = (job.warnings || []).join(" ");
+        if (job.noCost) { warning = (warning ? warning + " " : "") + bundle.getText("writeBackNoCostConfirm", [job.noCost]); }
+        if (refused.length) { that._message(done + refusedNote + (warning ? " " + warning : "") + refreshHint, job.ok > 0 ? "Warning" : "Error"); that._showRefused(refused); }
+        else if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }
+        else { that._message(done + refreshHint, "Success"); }
+      }
+      that._lastSync = Date.now();
+      if (ctx.t0) { that._recordStep("Write Back — confirm to result message (" + (ctx.count || job.total) + " line" + ((ctx.count || job.total) === 1 ? "" : "s") + ", background job)", ctx.t0); }
+    },
 
-      var partial = function () { return tally.ok > 0 ? " " + bundle.getText("writeBackPartial", [tally.ok, todo.length]) : ""; };
-      var refusedNote = function () { return tally.refused.length ? " " + bundle.getText("writeRefusedSummary", [tally.refused.length]) : ""; };
-      step(0)
-        .then(function (stopped) {
-          if (stopped) {
-            if (stopped.status === "C4C_NOT_CONFIGURED" || stopped.status === "C4C_CREDENTIALS_MISSING") { that._message(stopped.message, "Warning"); }
-            else if (stopped.status === "C4C_CONFLICT") { that._message(bundle.getText("writeBackConflict") + partial() + refusedNote(), "Error"); }
-            else if (stopped.status === "C4C_LOCKED") { that._message(stopped.message + partial() + refusedNote(), "Warning"); }
-            else { that._message(stopped.message + partial() + refusedNote(), "Error"); }
-            if (tally.refused.length) { that._showRefused(tally.refused); }
-            return;
-          }
-          var updated = Math.max(0, tally.written - tally.created);
-          var done = bundle.getText("writeBackDone", [tally.written]) + " " + bundle.getText("writeBackCounts", [tally.created, updated]);
-          if (already.length) { done += " " + bundle.getText("writeBackAlready", [already.length]); }
-          var noValues = todo.filter(function (r) { return !that._isPricedCurrent(r) && !r.writeError; }).length;
-          if (noValues) { done += " " + bundle.getText("writeBackNoValues", [noValues]); }
-          var left = that._writeLeftOut || [];
-          if (left.length) { done += " " + bundle.getText("writeBackLeftOut", [left.length, left.slice(0, 3).join(", ") + (left.length > 3 ? " …" : "")]); }
-          var refreshHint = tally.ok > 0 ? " " + bundle.getText("writeBackRefreshHint") : "";
-          var warning = tally.warnings.join(" ");
-          // Lines without a cost: C4C's RFQ checkbox is transient (not in OData), so the user is told what to do there.
-          if (tally.noCost) { warning = (warning ? warning + " " : "") + bundle.getText("writeBackNoCostConfirm", [tally.noCost]); }
-          if (tally.refused.length) { that._message(done + refusedNote() + (warning ? " " + warning : "") + refreshHint, tally.ok > 0 ? "Warning" : "Error"); that._showRefused(tally.refused); }
-          else if (warning || left.length) { that._message(done + (warning ? " " + warning : "") + refreshHint, "Warning"); }
-          else { that._message(done + refreshHint, "Success"); }
-          that._lastSync = Date.now();
+    /** Remembers (per browser tab) that this job's result was shown, so a screen opened later does not show it twice. */
+    _forgetJob: function (job) {
+      try { window.sessionStorage.setItem("tssWriteSeen:" + job.id, "1"); } catch (e) { /* storage blocked */ }
+    },
+
+    /** After the quote is on screen: a write that went on while the screen was away. Running = follow it (the screen stays locked),
+     *  locked by someone else = wait for it, finished and not yet shown = show its result. */
+    _resumeWriteJob: function () {
+      var that = this;
+      var session = this.getSession();
+      var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      var objectId = session.getProperty("/objectId");
+      if (!objectId || this._writeWatch) { return; }
+      var objectType = session.getProperty("/objectType");
+      this._writeWatch = true;
+      this.callRest("/rest/pricing/findWriteBackJob", { body: { payload: { objectType: objectType, objectId: objectId } } })
+        .then(function (job) {
+          if (!job || job.status === "NONE") { return null; }
+          if (job.lockedByOther) { return that._waitForLock(objectType, objectId); }
+          var seen = false;
+          try { seen = !!window.sessionStorage.getItem("tssWriteSeen:" + job.id); } catch (e) { /* ignore */ }
+          if (job.finishedAt) { if (!seen) { that._finishJob(job, {}); } return null; }
+          vm.busyStart();
+          that._message(bundle.getText("writeResumed"), "Information");
+          return that._followJob(job, {}).finally(function () { vm.busyEnd(); });
         })
-        .catch(function (err) {
-          // 502/503/504 = the gateway gave up waiting, but the server may well have finished that chunk: say so, never imply it failed.
-          if (err && (err.status === 502 || err.status === 503 || err.status === 504)) { that._message(bundle.getText("writeBackTimedOut") + partial(), "Warning"); }
-          else { that._message(String(err.message || err) + partial(), "Error"); }
-        })
-        .finally(function () {
-          progress.close();
-          vm.busyEnd();
-          that._recordStep("Write Back — confirm to result message (" + lines.length + " line" + (lines.length === 1 ? "" : "s") + ", " + chunks.length + " request" + (chunks.length === 1 ? "" : "s") + ")", t0);
-        });
+        .catch(function () { /* nothing to resume, or not allowed to ask: the screen works as usual */ })
+        .finally(function () { that._writeWatch = false; });
+    },
+
+    /** Someone else's write holds this quote: lock this screen and look again every 3 s until it has ended. */
+    _waitForLock: function (objectType, objectId) {
+      var that = this;
+      var vm = this._vm();
+      var bundle = this.getView().getModel("i18n").getResourceBundle();
+      vm.busyStart();
+      return new Promise(function (resolve) {
+        var look = function () {
+          that.callRest("/rest/pricing/findWriteBackJob", { body: { payload: { objectType: objectType, objectId: objectId } } }).then(function (j) {
+            if (j && j.lockedByOther) {
+              that._message(bundle.getText("writeLockedByOther", [j.done || 0, j.total]), "Information");
+              setTimeout(look, 3000);
+            } else { vm.busyEnd(); that._message(bundle.getText("writeLockedEnded"), "Information"); resolve(); }
+          }).catch(function () { vm.busyEnd(); resolve(); });
+        };
+        look();
+      });
     },
 
     /** Load a quote/opportunity's items straight from C4C (fetchC4cObject) — the
@@ -2350,6 +2356,7 @@ sap.ui.define([
             }
             that._enrichFromProductMaster(); // background: the quote is already on screen, supplier / stock type / warehouse fill in
             applyCustomer(!!(res.region && res.region.value));
+            that._resumeWriteJob(); // a write that went on while this screen was away
           } else if (res.status === "C4C_NOT_CONFIGURED" || res.status === "C4C_CREDENTIALS_MISSING") {
             that._message(res.message, "Warning");
           } else {

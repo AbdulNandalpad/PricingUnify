@@ -66,6 +66,16 @@ service PricingService {
   @requires: 'authenticated-user'
   action writeBackToC4C(payload: Map) returns Map;
 
+  // Background write-back (2026-12-17): startWriteBack hands the whole write to the server and returns a job at once; the server
+  // writes it chunk by chunk even if the user leaves the screen. getWriteBackJob / findWriteBackJob give the progress and the
+  // result (also to a screen opened later). Jobs are readable by the user who started them (and by PricingAdmin).
+  @requires: 'authenticated-user'
+  action startWriteBack(payload: Map) returns Map;
+  @requires: 'authenticated-user'
+  action getWriteBackJob(payload: Map) returns Map;
+  @requires: 'authenticated-user'
+  action findWriteBackJob(payload: Map) returns Map;
+
   // The item numbers C4C holds for an object now, and deleting items of it (the user confirmed in the app).
   @requires: 'authenticated-user'
   action listC4cItemIds(payload: Map) returns Map;

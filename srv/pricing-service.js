@@ -1293,12 +1293,42 @@ module.exports = (srv) => {
     const payload = req.data.payload || {};
     const { objectType, objectId, items } = payload;
     if (!Array.isArray(items) || items.length === 0) return req.reject(400, 'payload.items must be a non-empty array.');
+    if (require('./lib/write-job').running({ objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE', objectId })) return req.reject(409, 'A background write to this object is still running. Wait until it has finished.');
     return currentC4c().writeBack({
       objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE',
       objectId,
       items,
       user: req.user.id, // PricedBy_SDK is always the logged-in user, never caller-supplied
     });
+  });
+
+  // Background write-back: the server runs the chunked write itself (srv/lib/write-job.js); the screen polls.
+  const writeJobs = require('./lib/write-job');
+  const kindOf = (t) => (t === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE');
+  const mayRead = (req, job) => job && (job.user === req.user.id || req.user.is('PricingAdmin'));
+  const jobView = (j) => { const { user, ...rest } = j; return rest; };
+  srv.on('startWriteBack', async (req) => {
+    const { objectType, objectId, items } = req.data.payload || {};
+    if (!objectId) return req.reject(400, 'payload.objectId is required.');
+    if (!Array.isArray(items) || items.length === 0) return req.reject(400, 'payload.items must be a non-empty array.');
+    if (items.length > 500) return req.reject(413, 'At most 500 lines per write.');
+    const { job, alreadyRunning } = writeJobs.start({ c4c: currentC4c(), objectType: kindOf(objectType), objectId, items, user: req.user.id });
+    if (alreadyRunning && !mayRead(req, job)) return req.reject(409, 'A write to this object is already running (started by another user).');
+    return { ...jobView(job), alreadyRunning };
+  });
+  srv.on('getWriteBackJob', async (req) => {
+    const job = writeJobs.get(String((req.data.payload || {}).jobId || ''));
+    if (!job) return { status: 'UNKNOWN', message: 'This write is no longer known to the server (it was restarted or the result expired). What C4C accepted is written; press Write Back again to continue.' };
+    if (!mayRead(req, job)) return req.reject(403, 'Forbidden');
+    return jobView(job);
+  });
+  srv.on('findWriteBackJob', async (req) => {
+    const { objectType, objectId } = req.data.payload || {};
+    const job = writeJobs.find({ objectType: kindOf(objectType), objectId });
+    if (!job) return { status: 'NONE' };
+    // another user's running write only tells that the object is locked (no line details)
+    if (!mayRead(req, job)) return job.finishedAt ? { status: 'NONE' } : { status: 'RUNNING', lockedByOther: true, total: job.total, done: job.done, estimateSeconds: job.estimateSeconds, elapsedMs: job.elapsedMs };
+    return jobView(job);
   });
 
   // The item numbers C4C holds now (cheap read) — lets the screen drop lines that were deleted in the C4C Products tab.
@@ -1312,6 +1342,7 @@ module.exports = (srv) => {
     const { objectType, objectId, itemIds } = req.data.payload || {};
     if (!Array.isArray(itemIds) || itemIds.length === 0) return req.reject(400, 'payload.itemIds must be a non-empty array.');
     if (itemIds.length > 200) return req.reject(413, 'At most 200 items per request.');
+    if (require('./lib/write-job').running({ objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE', objectId })) return req.reject(409, 'A background write to this object is still running. Wait until it has finished.');
     return currentC4c().deleteItems({ objectType: objectType === 'OPPORTUNITY' ? 'OPPORTUNITY' : 'QUOTE', objectId, itemIds });
   });
 
